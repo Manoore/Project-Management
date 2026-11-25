@@ -1,5 +1,5 @@
 const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-function load(path, overrides = {}) { const exports = {}; vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, console, Request, URL, require: id => overrides[id] ?? require(id) }); return exports; }
+function load(path, overrides = {}) { const exports = {}; vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, console, Request, URL, require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:overrides[id] ?? require(id) }); return exports; }
 (async () => {
   const work = load('lib/work-items.ts');
   assert.ok(work.validateTaskInput({ description: 'x'.repeat(10001) }));
@@ -20,7 +20,7 @@ function load(path, overrides = {}) { const exports = {}; vm.runInNewContext(ts.
       : text.startsWith('SELECT id FROM projects WHERE id =') || (text.startsWith('SELECT id FROM projects WHERE name =') && !text.includes('ORDER BY id')) ? (assigneeAllowed ? [{ id: 3 }] : [])
       : text.startsWith('SELECT id, project_id') ? [{ id: 8, projectId: 3, startDate: '2026-12-01', endDate: '2026-12-10' }]
       : text.startsWith('SELECT id FROM projects') || text.startsWith('SELECT p.id FROM tasks') ? [{ id: 3 }]
-      : text.startsWith('INSERT INTO tasks') || text.startsWith('UPDATE tasks SET title') ? (assignmentAllowed ? [{ id: 9, title: 'Task', projectName: 'Project', cycleId: 8 }] : [])
+      : text.includes('INSERT INTO tasks') || text.includes('UPDATE tasks SET title') ? (assignmentAllowed ? [{ id: 9, title: 'Task', projectName: 'Project', cycleId: 8 }] : [])
       : text.startsWith('INSERT INTO project_cycles') || text.startsWith('UPDATE project_cycles') ? [{ id: 8, projectId: 3, archived: true }]
       : [];
     const promise = Promise.resolve(result); promise.query = query; return promise;
@@ -53,7 +53,7 @@ function load(path, overrides = {}) { const exports = {}; vm.runInNewContext(ts.
   assert.equal((await tasks.PATCH(req({ id: 9, cycleId: 8, description: 'Acceptance criteria', labels: ['qa', ' qa '] }))).status, 200);
   assert.ok(transactions.at(-1).queries[1].text.includes('AND NOT archived'));
   assert.equal((await tasks.PATCH(req({ id: 9, cycleId: null, labels: [], description: '' }))).status, 200);
-  const update = calls.filter(c => c.text.startsWith('UPDATE tasks SET title')).at(-1);
+  const update = calls.filter(c => c.text.includes('UPDATE tasks SET title')).at(-1);
   assert.ok(update.text.includes('cycle_id = CASE WHEN'));
   assert.ok(update.text.includes('labels = CASE WHEN'));
   assert.ok(update.values.includes('[]'), 'Explicit empty labels must be persisted');
@@ -70,3 +70,4 @@ function load(path, overrides = {}) { const exports = {}; vm.runInNewContext(ts.
   assert.equal((await tasks.PATCH(req({ id: 9, owner: 'Other User' }))).status, 200);
   console.log('PASS: planning validation, label normalization, cycle permissions, date ranges, archive transaction, cycle and assignee access guards, General transfer rejection, clearing metadata');
 })().catch(e => { console.error(e); process.exitCode = 1; });
+

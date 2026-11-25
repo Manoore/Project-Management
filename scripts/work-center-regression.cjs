@@ -1,7 +1,7 @@
 const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 function load(path, overrides = {}) {
   const exports = {}; const code = ts.transpileModule(fs.readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-  vm.runInNewContext(code, { exports, console, Request, URL, require: id => overrides[id] ?? require(id) }); return exports;
+  vm.runInNewContext(code, { exports, console, Request, URL, require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:overrides[id] ?? require(id) }); return exports;
 }
 (async () => {
   const input = load('lib/work-items.ts');
@@ -18,7 +18,7 @@ function load(path, overrides = {}) {
   const tasks = load('app/api/tasks/route.ts', mocks);
   assert.equal((await tasks.PATCH(request({ id: 10, dueDate: 'wrong' }))).status, 400);
   assert.equal((await tasks.PATCH(request({ id: 10, title: 'New title', dueDate: null, status: 'Done' }))).status, 200);
-  const update = calls.find(c => c.text.startsWith('UPDATE tasks'));
+  const update = calls.find(c => c.text.includes('UPDATE tasks SET'));
   assert.ok(update.text.includes('due_date = CASE WHEN'), 'Due date clearing must be supported');
   assert.ok(update.values.includes('New title')); assert.ok(update.values.includes(null));
   const comments = load('app/api/task-comments/route.ts', mocks); calls.length = 0;

@@ -1,8 +1,19 @@
+import {ensureWorkLogSchema} from './work-log-schema';
+import {ensureHierarchySchema} from './hierarchy-schema';
+import {ensureTemplateSchema} from './template-schema';
+import {ensureAutomationSchema} from './automation-schema';
+import {ensurePlatformSchema} from './platform-schema';
+import { ensureTaskExperienceSchema } from './task-experience-schema';
 import { ensureJobsSchema } from './jobs-schema';
 import { ensureDeliverySchema } from './delivery-schema';
-import { neon } from "@neondatabase/serverless";
-import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_NAME, DEMO_ADMIN_HASH } from "./demo-admin";
+import { neon,neonConfig,types as pgTypes } from "@neondatabase/serverless";
+import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_NAME, DEMO_ADMIN_HASH, DEMO_USERS } from "./demo-admin";
 
+// Explicit test-only transport; both the SQL endpoint and database must remain on localhost.
+if(process.env.PEOPLEFLOW_E2E_SQL_URL){const bridge=new URL(process.env.PEOPLEFLOW_E2E_SQL_URL),database=new URL(process.env.DATABASE_URL||'invalid:');if(!['localhost','127.0.0.1'].includes(bridge.hostname)||!['localhost','127.0.0.1'].includes(database.hostname))throw new Error('E2E transport requires localhost');neonConfig.fetchEndpoint=bridge.href;}
+// PostgreSQL DATE has no time zone. Keep it as YYYY-MM-DD instead of converting
+// local midnight to a Date, which can move a deadline to the previous UTC day.
+pgTypes?.setTypeParser(1082,(value:string)=>value);
 export const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 
 let databaseReady: Promise<boolean> | null = null;
@@ -17,7 +28,7 @@ async function initializeDatabase() {
   // Warm instances reuse the promise. Cold instances check one version row instead
   // of running all schema statements and seed queries on every API request.
   try {
-    const ready = await sql`SELECT version FROM peopleflow_schema WHERE version = '2026-11-operations-v2'`;
+    const ready = await sql`SELECT version FROM peopleflow_schema WHERE version = '2026-11-platform-v9-story-tasks'`;
     if (ready.length) return true;
   } catch (error) {
     if ((error as { code?: string }).code !== '42P01') throw error;
@@ -132,7 +143,29 @@ async function initializeDatabase() {
   }
   await ensureDeliverySchema(sql);
   await ensureJobsSchema(sql);
-  await sql`INSERT INTO peopleflow_schema (version) VALUES ('2026-11-operations-v2') ON CONFLICT DO NOTHING`;
+  await ensureTaskExperienceSchema(sql);
+  await ensurePlatformSchema(sql);
+  await ensureAutomationSchema(sql);
+  await ensureTemplateSchema(sql);
+  await ensureHierarchySchema(sql);
+  await ensureWorkLogSchema(sql);
+  if (process.env.ENABLE_DEMO_ADMIN !== 'false') {
+    for (const user of DEMO_USERS) {
+      await sql`WITH first_run AS (
+        INSERT INTO demo_seed_versions(version) VALUES (${`demo-user-v1:${user.email}`})
+        ON CONFLICT DO NOTHING RETURNING version
+      ), employee AS (
+        INSERT INTO employees(name,display_name,initials,email,role,team,access_role)
+        SELECT ${user.name},${user.displayName},${user.initials},${user.email},${user.role},'Product',${user.accessRole}
+        WHERE EXISTS(SELECT 1 FROM first_run)
+          AND NOT EXISTS(SELECT 1 FROM password_accounts WHERE email=${user.email})
+          AND NOT EXISTS(SELECT 1 FROM employees WHERE name=${user.name} OR lower(email)=${user.email})
+        ON CONFLICT DO NOTHING RETURNING name
+      ) INSERT INTO password_accounts(email,employee_name,password_hash)
+        SELECT ${user.email},name,${user.passwordHash} FROM employee ON CONFLICT DO NOTHING`;
+    }
+  }
+  await sql`INSERT INTO peopleflow_schema (version) VALUES ('2026-11-platform-v9-story-tasks') ON CONFLICT DO NOTHING`;
   return true;
 }
 

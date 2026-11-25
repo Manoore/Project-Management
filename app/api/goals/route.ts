@@ -1,28 +1,12 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
-
-export async function GET(request: Request) {
-  if (!await ensureDatabase()) return NextResponse.json([]);
-  const user = await getCurrentUser(request);
-  return NextResponse.json(await sql!`SELECT id, title, description, owner, status, progress, target_date AS "targetDate" FROM goals WHERE owner = ${user.name} OR status = 'Active' ORDER BY target_date NULLS LAST, id`);
-}
-
-export async function POST(request: Request) {
-  const user = await getCurrentUser(request); const body = await request.json();
-  if (!body.title) return NextResponse.json({ error: "Goal title is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  const rows = await sql!`INSERT INTO goals (title, description, owner, target_date) VALUES (${body.title}, ${body.description ?? null}, ${body.owner ?? user.name}, ${body.targetDate || null}) RETURNING id, title, description, owner, status, progress, target_date AS "targetDate"`;
-  await sql!`INSERT INTO audit_logs (employee_name, action, entity_type, entity_id, details) VALUES (${user.name}, 'created', 'goal', ${String(rows[0].id)}, ${JSON.stringify({ title: body.title })}::jsonb)`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
-export async function PATCH(request: Request) {
-  const user = await getCurrentUser(request); const body = await request.json();
-  if (!body.id) return NextResponse.json({ error: "Goal id is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  const rows = await sql!`UPDATE goals SET title = COALESCE(${body.title ?? null}, title), description = COALESCE(${body.description ?? null}, description), status = COALESCE(${body.status ?? null}, status), progress = COALESCE(${body.progress ?? null}, progress), target_date = COALESCE(${body.targetDate ?? null}, target_date) WHERE id = ${Number(body.id)} RETURNING id, title, description, owner, status, progress, target_date AS "targetDate"`;
-  if (rows[0]) await sql!`INSERT INTO audit_logs (employee_name, action, entity_type, entity_id, details) VALUES (${user.name}, 'updated', 'goal', ${String(body.id)}, ${JSON.stringify(body)}::jsonb)`;
-  return NextResponse.json(rows[0] ?? { error: "Goal not found" }, { status: rows[0] ? 200 : 404 });
-}
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {workspaceAccess,projectByName,failure,text,date} from '@/lib/route-access';
+import {positiveId} from '@/lib/operations-input';
+export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;const rows=await sql!`WITH visible AS(SELECT id,name FROM projects p WHERE NOT archived AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_name=p.name AND m.employee_name=${user.name}))) SELECT g.id,g.title,g.description,g.owner,g.status,g.version,g.target_date AS "targetDate",g.progress AS "manualProgress",g.owner=${user.name} AND ${user.accessRole!=='viewer'} AND NOT EXISTS(SELECT 1 FROM goal_projects hidden WHERE hidden.goal_id=g.id AND NOT EXISTS(SELECT 1 FROM visible v WHERE v.name=hidden.project_name)) AS "canEdit",COALESCE((SELECT jsonb_agg(jsonb_build_object('id',v.id,'name',v.name)) FROM goal_projects gp JOIN visible v ON v.name=gp.project_name WHERE gp.goal_id=g.id),'[]'::jsonb) AS projects,CASE WHEN EXISTS(SELECT 1 FROM goal_projects WHERE goal_id=g.id) THEN COALESCE((SELECT ROUND(100.0*COUNT(*) FILTER(WHERE t.completed)/NULLIF(COUNT(*),0))::integer FROM tasks t JOIN goal_projects gp ON gp.project_name=t.project_name JOIN visible v ON v.name=gp.project_name WHERE gp.goal_id=g.id),0) ELSE g.progress END AS progress,EXISTS(SELECT 1 FROM goal_projects gp WHERE gp.goal_id=g.id AND NOT EXISTS(SELECT 1 FROM visible v WHERE v.name=gp.project_name)) AS "partialScope" FROM goals g WHERE NOT g.archived AND(g.owner=${user.name} OR EXISTS(SELECT 1 FROM goal_projects gp JOIN visible v ON v.name=gp.project_name WHERE gp.goal_id=g.id)) ORDER BY g.target_date NULLS LAST,g.id DESC`;return NextResponse.json(rows,{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}
+async function save(request:Request,edit:boolean){try{const user=await workspaceAccess(request,true);if(user instanceof NextResponse)return user;const b=await request.json(),names=b.projectNames??[];if(!text(b.title)||typeof(b.description??'')!=='string'||(b.description||'').length>5000||!['Active','On hold','Achieved','Cancelled'].includes(b.status||'Active')||b.targetDate&&!date(b.targetDate)||!Number.isInteger(b.progress??0)||(b.progress??0)<0||(b.progress??0)>100||!Array.isArray(names)||names.length>20||new Set(names).size!==names.length||edit&&(!positiveId(b.id)||!positiveId(b.version)))return NextResponse.json({error:'Provide valid goal fields and its revision'},{status:400});
+ if(edit){const rows=await sql!`SELECT id FROM goals WHERE id=${b.id} AND owner=${user.name} AND NOT archived`;if(!rows[0])return NextResponse.json({error:'Only the goal owner can edit it'},{status:404});const linked=await sql!`SELECT project_name FROM goal_projects WHERE goal_id=${b.id}`;for(const link of linked)if(!await projectByName(user,link.project_name))return NextResponse.json({error:'Regain access to the linked projects before editing this goal'},{status:409});}for(const name of names)if(!await projectByName(user,name))return NextResponse.json({error:'One or more projects are unavailable'},{status:404});
+ const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('goals:'||${user.name}))`,edit?sql!`WITH saved AS(UPDATE goals SET title=${b.title.trim()},description=${b.description||''},status=${b.status||'Active'},progress=${b.progress??0},target_date=${b.targetDate||null}::date,version=version+1 WHERE id=${b.id} AND owner=${user.name} AND version=${b.version} AND NOT archived RETURNING *),removed AS(DELETE FROM goal_projects WHERE goal_id IN(SELECT id FROM saved) AND project_name NOT IN(SELECT jsonb_array_elements_text(${JSON.stringify(names)}::jsonb)) RETURNING id),linked AS(INSERT INTO goal_projects(goal_id,project_name) SELECT saved.id,n.name FROM saved CROSS JOIN jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) n(name) WHERE(SELECT COUNT(*) FROM removed)>=0 ON CONFLICT(goal_id,project_name) DO NOTHING) SELECT id,version FROM saved`:sql!`WITH saved AS(INSERT INTO goals(title,description,owner,status,progress,target_date) VALUES(${b.title.trim()},${b.description||''},${user.name},${b.status||'Active'},${b.progress??0},${b.targetDate||null}::date) RETURNING *),linked AS(INSERT INTO goal_projects(goal_id,project_name) SELECT saved.id,n.name FROM saved CROSS JOIN jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) n(name)) SELECT id,version FROM saved`],{isolationLevel:'ReadCommitted'});
+ return result[1][0]?NextResponse.json(result[1][0],{status:edit?200:201}):NextResponse.json({error:'Goal changed. Refresh and retry.'},{status:409});}catch(e){return failure(e);}}
+export const POST=(r:Request)=>save(r,false),PATCH=(r:Request)=>save(r,true);
+export async function DELETE(request:Request){try{const user=await workspaceAccess(request,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!positiveId(b.id)||!positiveId(b.version))return NextResponse.json({error:'Choose a goal revision'},{status:400});const rows=await sql!`UPDATE goals SET archived=TRUE,version=version+1 WHERE id=${b.id} AND owner=${user.name} AND version=${b.version} AND NOT archived RETURNING id`;return NextResponse.json({ok:Boolean(rows[0])},{status:rows[0]?200:404});}catch(e){return failure(e);}}
 

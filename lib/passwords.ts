@@ -10,4 +10,3 @@ export async function checkPassword(password: string, stored: string) {
   if (!salt || !hash || !/^[0-9a-f]{128}$/.test(hash)) return false;
   return timingSafeEqual((await derive(password, salt, 64)) as Buffer, Buffer.from(hash, "hex"));
 }
-

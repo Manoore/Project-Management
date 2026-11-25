@@ -9,4 +9,3 @@ export function matchesWork(item: WorkItem, filter: WorkFilter, today: string, s
   if (filter === 'review') return item.status === 'Review';
   return true;
 }
-

@@ -29,4 +29,3 @@ export async function POST(request: Request) {
   await sql!`INSERT INTO ideas (title, body, category, author, anonymous) VALUES (${body.title.trim()}, ${body.body.trim()}, ${["Improvement", "Culture", "Product", "Process"].includes(body.category) ? body.category : "Improvement"}, ${user.name}, ${body.anonymous === true})`;
   return NextResponse.json({ ok: true }, { status: 201 });
 }
-

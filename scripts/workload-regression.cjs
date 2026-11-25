@@ -14,4 +14,3 @@ assert.equal(matchesWork({ ...task, completed: true }, 'open', '2026-11-17', '20
 assert.equal(matchesWork({ ...task, status: 'Done' }, 'open', '2026-11-17', '2026-11-24'), false);
 assert.equal(workloadDate(new Date(2026, 10, 17, 1)), '2026-11-17');
 console.log('PASS: overdue boundaries, next-seven-day range, missing deadlines, review queue, completed task exclusion, local calendar dates');
-

@@ -1,8 +1,8 @@
 const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const output = {};
-const constants = { taskStatuses: ['To do', 'In progress', 'Review', 'Done'], taskPriorities: ['Low', 'Normal', 'High', 'Urgent'] };
-const mocks = { './project-tools':{}, './bulk-work-controls':{}, './delivery-tools.module.css':{}, '@/lib/work-items': constants, './task-dialog': {}, './cycle-panel': {}, './project-workspace.module.css': {} };
-vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/project-workspace.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: output, require: id => mocks[id] ?? require(id) });
+const constants = {workItemTypes:['Epic','Story','Task','Request'], taskStatuses: ['To do', 'In progress', 'Review', 'Done'], taskPriorities: ['Low', 'Normal', 'High', 'Urgent'] };
+const mocks = {'./hierarchy-guide':{},'./project-hierarchy':{}, './platform-ui':{}, './recurrence-panel':{}, './notification-center':{}, './project-tools':{}, './bulk-work-controls':{}, './delivery-tools.module.css':{}, '@/lib/work-items': constants, './task-dialog': {}, './cycle-panel': {}, './project-workspace.module.css': {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/project-workspace.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: output, require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:mocks[id] ?? require(id) });
 const { filterProjectWork, normalizeProjectView } = output;
 const defaults = normalizeProjectView(null);
 const task = (overrides) => ({ id: 1, projectId: 10, projectName: 'Delivery', title: 'Plan launch', description: '', priority: 'Normal', status: 'To do', completed: false, owner: 'Alex', dueDate: null, labels: [], cycleId: null, ...overrides });
@@ -27,3 +27,12 @@ assert.equal(saved.layout, 'list'); assert.equal(saved.cycleId, '7'); assert.equ
 const invalid = normalizeProjectView({ layout: 'bad', status: 'bad', priority: 'bad', sort: 'bad', cycleId: 'NaN' });
 assert.equal(invalid.layout, 'board'); assert.equal(invalid.status, 'bad', 'An unavailable saved status must stay explicit rather than masquerading as All statuses'); assert.equal(invalid.priority, ''); assert.equal(invalid.sort, 'due'); assert.equal(invalid.cycleId, '');
 console.log('PASS: project isolation, Board/List filters, IDs and description search, cycle/owner/priority/label composition, sorting, saved-view normalization, completed-task consistency');
+
+
+assert.deepEqual(Array.from(filterProjectWork([task({id:8,taskType:'Epic'}),task({id:9,taskType:'Story',epicId:8}),task({id:10,taskType:'Task'})],project,{...defaults,epicId:'8'}),x=>x.id),[8,9]);
+assert.deepEqual(Array.from(filterProjectWork([task({id:8,taskType:'Epic'}),task({id:9,taskType:'Story',epicId:8})],project,{...defaults,taskType:'Story'}),x=>x.id),[9]);
+
+const nested=[task({id:20,taskType:'Epic'}),task({id:21,taskType:'Story',epicId:20,rootEpicId:20}),task({id:22,taskType:'Task',storyId:21,rootEpicId:20}),task({id:23,taskType:'Task'})];
+assert.deepEqual(Array.from(filterProjectWork(nested,project,{...defaults,epicId:'20'}),x=>x.id),[20,21,22]);
+assert.deepEqual(Array.from(filterProjectWork(nested,project,{...defaults,storyId:'21'}),x=>x.id),[21,22]);
+assert.equal(normalizeProjectView({layout:'tree',storyId:'21'}).layout,'tree');

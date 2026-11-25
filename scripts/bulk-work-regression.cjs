@@ -1,5 +1,5 @@
 const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-function load(file, mocks = {}) { const exports = {}; vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, Request, URL, console, require: id => mocks[id] ?? require(id) }); return exports; }
+function load(file, mocks = {}) { const exports = {}; vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, Request, URL, console, require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:mocks[id] ?? require(id) }); return exports; }
 const work = load('lib/work-items.ts');
 const { validateBulkWork } = load('lib/bulk-work.ts', { './work-items': work });
 const good = { projectId: 1, ids: [1, 2], changes: { status: 'Review', labels: [], cycleId: null, dueDate: null } };

@@ -1,37 +1,7 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-import { canManageProjects, getCurrentUser } from "@/lib/auth";
-
-export async function GET(request: Request) {
-  if (!await ensureDatabase()) return NextResponse.json([]);
-  const params = new URL(request.url).searchParams;
-  if (params.get("all") === "true") {
-    const currentUser = await getCurrentUser(request);
-    if (currentUser.accessRole !== "admin") return NextResponse.json({ error: "Only admins can view workspace access" }, { status: 403 });
-    const employees = await sql!`SELECT name, email, role, team, access_role AS "accessRole" FROM employees ORDER BY name, id`;
-    return NextResponse.json(Array.from(new Map(employees.map((employee) => [employee.name, employee])).values()));
-  }
-  const project = params.get("project");
-  return NextResponse.json(await sql!`SELECT id, project_name AS "projectName", employee_name AS "employeeName", role FROM project_members WHERE project_name = ${project ?? ""} ORDER BY employee_name`);
-}
-
-export async function POST(request: Request) {
-  if (!canManageProjects(await getCurrentUser(request))) return NextResponse.json({ error: "Only managers can manage project membership" }, { status: 403 });
-  const body = await request.json();
-  if (!body.projectName || !body.employeeName) return NextResponse.json({ error: "Project and employee are required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  const rows = await sql!`INSERT INTO project_members (project_name, employee_name, role) VALUES (${body.projectName}, ${body.employeeName}, ${body.role ?? "Contributor"}) ON CONFLICT (project_name, employee_name) DO UPDATE SET role = EXCLUDED.role RETURNING id, project_name AS "projectName", employee_name AS "employeeName", role`;
-  await sql!`INSERT INTO notifications (employee_name, type, message) VALUES (${body.employeeName}, 'project_member_added', ${`You were added to ${body.projectName}`})`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
-export async function PATCH(request: Request) {
-  const currentUser = await getCurrentUser(request);
-  if (currentUser.accessRole !== "admin") return NextResponse.json({ error: "Only admins can change access roles" }, { status: 403 });
-  const body = await request.json();
-  if (!body.employeeName || !["admin", "manager", "member", "viewer"].includes(body.accessRole)) return NextResponse.json({ error: "Employee and valid access role are required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  const rows = await sql!`UPDATE employees SET access_role = ${body.accessRole} WHERE name = ${body.employeeName} RETURNING name, role, team, access_role AS "accessRole"`;
-  return NextResponse.json(rows[0] ?? { error: "Employee not found" }, { status: rows[0] ? 200 : 404 });
-}
-
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {workspaceAccess,projectByName,failure,text} from '@/lib/route-access';
+export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;const p=new URL(request.url).searchParams;if(p.get('all')==='true'){if(user.accessRole!=='admin')return NextResponse.json({error:'Administrator access required'},{status:403});return NextResponse.json(await sql!`SELECT name,email,role,team,active,access_role AS "accessRole" FROM employees ORDER BY name`);}const project=await projectByName(user,p.get('project'));if(!project)return NextResponse.json({error:'Project unavailable'},{status:404});return NextResponse.json(await sql!`SELECT m.id,m.project_name AS "projectName",m.employee_name AS "employeeName",m.role FROM project_members m JOIN employees e ON e.name=m.employee_name AND e.active WHERE project_name=${project.name} ORDER BY employee_name`,{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}
+export async function POST(request:Request){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json(),project=await projectByName(user,b.projectName);if(!project)return NextResponse.json({error:'Project unavailable'},{status:404});if(!text(b.employeeName,150)||!text(b.role||'Contributor',60))return NextResponse.json({error:'Choose a member and project role'},{status:400});const person=await sql!`SELECT name FROM employees WHERE name=${b.employeeName} AND active`;if(!person[0])return NextResponse.json({error:'Person unavailable'},{status:404});const rows=await sql!`WITH previous AS MATERIALIZED(SELECT id FROM project_members WHERE project_name=${project.name} AND employee_name=${b.employeeName}),saved AS(INSERT INTO project_members(project_name,employee_name,role) VALUES(${project.name},${b.employeeName},${b.role||'Contributor'}) ON CONFLICT(project_name,employee_name) DO UPDATE SET role=EXCLUDED.role RETURNING *),notice AS(INSERT INTO notifications(employee_name,type,message,project_id) SELECT ${b.employeeName},'project_member_added','You were added to '||${project.name},${project.id} WHERE NOT EXISTS(SELECT 1 FROM previous)) SELECT id,project_name AS "projectName",employee_name AS "employeeName",role FROM saved`;return NextResponse.json(rows[0],{status:201});}catch(e){return failure(e);}}
+export async function PATCH(request:Request){try{const user=await workspaceAccess(request,true);if(user instanceof NextResponse)return user;if(user.accessRole!=='admin')return NextResponse.json({error:'Only administrators can change workspace roles'},{status:403});const b=await request.json();if(!text(b.employeeName,150)||!['admin','manager','member','viewer'].includes(b.accessRole))return NextResponse.json({error:'Choose a member and workspace role'},{status:400});const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('peopleflow-account-access'))`,sql!`UPDATE employees SET access_role=${b.accessRole} WHERE name=${b.employeeName} AND(${b.expectedAccessRole??null}::text IS NULL OR access_role=${b.expectedAccessRole??null}) AND(access_role<>'admin' OR ${b.accessRole}='admin' OR EXISTS(SELECT 1 FROM employees WHERE active AND access_role='admin' AND name<>${b.employeeName})) RETURNING name,role,team,active,access_role AS "accessRole"`],{isolationLevel:'ReadCommitted'});return result[1][0]?NextResponse.json(result[1][0]):NextResponse.json({error:'Role changed, person unavailable, or this is the last active administrator'},{status:409});}catch(e){return failure(e);}}
+export async function DELETE(request:Request){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json(),project=await projectByName(user,b.projectName);if(!project)return NextResponse.json({error:'Project unavailable'},{status:404});if(project.owner===b.employeeName)return NextResponse.json({error:'Assign a different project owner before removing this member'},{status:409});const rows=await sql!`DELETE FROM project_members WHERE project_name=${project.name} AND employee_name=${b.employeeName} RETURNING id`;return NextResponse.json({ok:Boolean(rows[0])},{status:rows[0]?200:404});}catch(e){return failure(e);}}

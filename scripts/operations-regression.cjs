@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
-function load(file,mocks={},env={},globals={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Request,URL,URLSearchParams,Buffer,console,process:{env},require:id=>mocks[id]??require(id),...globals});return exports;}
+function load(file,mocks={},env={},globals={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports,Request,URL,URLSearchParams,Buffer,console,process:{env},require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:mocks[id]??require(id),...globals});return exports;}
 const work=load('lib/work-items.ts'),inputs=load('lib/operations-input.ts',{'./work-items':work});
 const valid={title:'Weekly review',description:'Review risks',owner:'Member',priority:'High',labels:[],moduleId:null,cadence:'weekly',everyN:1,startDate:'2027-01-01',endDate:null,enabled:true};
 assert.equal(inputs.validateRecurrence(valid),null);

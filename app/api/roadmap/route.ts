@@ -1,33 +1,14 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-
-export async function GET(request: Request) {
-  if (!await ensureDatabase()) return NextResponse.json({ milestones: [], risks: [] });
-  const project = new URL(request.url).searchParams.get("project");
-  const [milestones, risks] = await Promise.all([
-    sql!`SELECT id, project_name AS "projectName", title, due_date AS "dueDate", completed FROM project_milestones WHERE (${project ?? null}::text IS NULL OR project_name = ${project ?? null}) ORDER BY due_date NULLS LAST, id`,
-    sql!`SELECT id, project_name AS "projectName", title, severity, owner, status, mitigation FROM project_risks WHERE (${project ?? null}::text IS NULL OR project_name = ${project ?? null}) ORDER BY CASE severity WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END, id`,
-  ]);
-  return NextResponse.json({ milestones, risks });
-}
-
-export async function POST(request: Request) {
-  const body = await request.json();
-  if (!body.projectName || !body.title || !["milestone", "risk"].includes(body.type)) return NextResponse.json({ error: "Project, title, and type are required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  if (body.type === "milestone") {
-    const rows = await sql!`INSERT INTO project_milestones (project_name, title, due_date) VALUES (${body.projectName}, ${body.title}, ${body.dueDate || null}) RETURNING id, project_name AS "projectName", title, due_date AS "dueDate", completed`;
-    return NextResponse.json(rows[0], { status: 201 });
-  }
-  const rows = await sql!`INSERT INTO project_risks (project_name, title, severity, owner, mitigation) VALUES (${body.projectName}, ${body.title}, ${body.severity ?? "Medium"}, ${body.owner ?? "Maya"}, ${body.mitigation ?? null}) RETURNING id, project_name AS "projectName", title, severity, owner, status, mitigation`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
-export async function PATCH(request: Request) {
-  const body = await request.json();
-  if (!body.id || !["milestone", "risk"].includes(body.type)) return NextResponse.json({ error: "Id and type are required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  if (body.type === "milestone") return NextResponse.json((await sql!`UPDATE project_milestones SET completed = COALESCE(${body.completed ?? null}, completed), due_date = COALESCE(${body.dueDate ?? null}, due_date), title = COALESCE(${body.title ?? null}, title) WHERE id = ${Number(body.id)} RETURNING id, project_name AS "projectName", title, due_date AS "dueDate", completed`)[0] ?? { error: "Milestone not found" });
-  return NextResponse.json((await sql!`UPDATE project_risks SET status = COALESCE(${body.status ?? null}, status), severity = COALESCE(${body.severity ?? null}, severity), mitigation = COALESCE(${body.mitigation ?? null}, mitigation) WHERE id = ${Number(body.id)} RETURNING id, project_name AS "projectName", title, severity, owner, status, mitigation`)[0] ?? { error: "Risk not found" });
-}
-
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {workspaceAccess,projectByName,eligibleOwner,failure,text,date} from '@/lib/route-access';
+import {positiveId} from '@/lib/operations-input';
+export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;const name=new URL(request.url).searchParams.get('project');if(name&&!await projectByName(user,name))return NextResponse.json({error:'Project unavailable'},{status:404});const [milestones,risks]=await Promise.all([
+ sql!`SELECT m.id,m.project_name AS "projectName",p.id AS "projectId",m.title,m.due_date AS "dueDate",COALESCE(m.owner,p.owner) AS owner,m.completed,m.version FROM project_milestones m JOIN projects p ON p.name=m.project_name AND NOT p.archived WHERE NOT m.archived AND(${name}::text IS NULL OR p.name=${name}) AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_name=p.name AND pm.employee_name=${user.name})) ORDER BY m.due_date NULLS LAST,m.id`,
+ sql!`SELECT r.id,r.project_name AS "projectName",p.id AS "projectId",r.title,r.owner,r.severity,r.status,r.mitigation,r.version FROM project_risks r JOIN projects p ON p.name=r.project_name AND NOT p.archived WHERE NOT r.archived AND(${name}::text IS NULL OR p.name=${name}) AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_name=p.name AND pm.employee_name=${user.name})) ORDER BY r.id DESC`
+ ]);return NextResponse.json({milestones,risks,canWrite:user.accessRole!=='viewer'},{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}
+async function save(request:Request,edit:boolean){try{const user=await workspaceAccess(request,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!['milestone','risk'].includes(b.type)||!text(b.title)||edit&&(!positiveId(b.id)||!positiveId(b.version))||b.dueDate&&!date(b.dueDate)||b.severity&&!['Low','Medium','High'].includes(b.severity)||b.status&&!['Open','Mitigating','Resolved'].includes(b.status)||b.mitigation!=null&&(typeof b.mitigation!=='string'||b.mitigation.length>5000)||b.completed!=null&&typeof b.completed!=='boolean')return NextResponse.json({error:'Provide valid planning fields and the current revision'},{status:400});
+ const current=edit?(b.type==='milestone'?await sql!`SELECT project_name FROM project_milestones WHERE id=${b.id} AND NOT archived`:await sql!`SELECT project_name FROM project_risks WHERE id=${b.id} AND NOT archived`):null,project=await projectByName(user,current?.[0]?.project_name??b.projectName);if(!project)return NextResponse.json({error:'Project unavailable'},{status:404});const owner=b.owner||user.name;if(!await eligibleOwner(project.name,owner))return NextResponse.json({error:'Choose an active project member as owner'},{status:400});
+ const rows=b.type==='milestone'?(edit?await sql!`UPDATE project_milestones SET title=${b.title.trim()},owner=${owner},due_date=${b.dueDate||null}::date,completed=${b.completed??false},version=version+1 WHERE id=${b.id} AND version=${b.version} AND NOT archived RETURNING id,version`:await sql!`INSERT INTO project_milestones(project_name,title,owner,due_date,completed) VALUES(${project.name},${b.title.trim()},${owner},${b.dueDate||null}::date,${b.completed??false}) RETURNING id,version`):(edit?await sql!`UPDATE project_risks SET title=${b.title.trim()},owner=${owner},severity=${b.severity||'Medium'},status=${b.status||'Open'},mitigation=${b.mitigation||''},version=version+1 WHERE id=${b.id} AND version=${b.version} AND NOT archived RETURNING id,version`:await sql!`INSERT INTO project_risks(project_name,title,owner,severity,status,mitigation) VALUES(${project.name},${b.title.trim()},${owner},${b.severity||'Medium'},${b.status||'Open'},${b.mitigation||''}) RETURNING id,version`);
+ return rows[0]?NextResponse.json(rows[0],{status:edit?200:201}):NextResponse.json({error:'This item changed. Refresh before editing again.'},{status:409});}catch(e){return failure(e);}}
+export const POST=(r:Request)=>save(r,false),PATCH=(r:Request)=>save(r,true);
+export async function DELETE(request:Request){try{const user=await workspaceAccess(request,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!positiveId(b.id)||!positiveId(b.version)||!['milestone','risk'].includes(b.type))return NextResponse.json({error:'Choose a current planning item'},{status:400});const rows=b.type==='milestone'?await sql!`SELECT project_name FROM project_milestones WHERE id=${b.id}`:await sql!`SELECT project_name FROM project_risks WHERE id=${b.id}`;if(!await projectByName(user,rows[0]?.project_name))return NextResponse.json({error:'Planning item unavailable'},{status:404});const saved=b.type==='milestone'?await sql!`UPDATE project_milestones SET archived=TRUE,version=version+1 WHERE id=${b.id} AND version=${b.version} AND NOT archived RETURNING id`:await sql!`UPDATE project_risks SET archived=TRUE,version=version+1 WHERE id=${b.id} AND version=${b.version} AND NOT archived RETURNING id`;return NextResponse.json({ok:Boolean(saved[0])},{status:saved[0]?200:409});}catch(e){return failure(e);}}

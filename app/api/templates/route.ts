@@ -1,17 +1,12 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
-
-export async function GET() {
-  if (!await ensureDatabase()) return NextResponse.json([]);
-  return NextResponse.json(await sql!`SELECT id, name, description, definition, created_by AS "createdBy" FROM project_templates ORDER BY name`);
-}
-
-export async function POST(request: Request) {
-  const user = await getCurrentUser(request); const body = await request.json();
-  if (!body.name) return NextResponse.json({ error: "Template name is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  const rows = await sql!`INSERT INTO project_templates (name, description, definition, created_by) VALUES (${body.name}, ${body.description ?? null}, ${JSON.stringify(body.definition ?? {})}::jsonb, ${user.name}) RETURNING id, name, description, definition, created_by AS "createdBy"`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {workspaceAccess,projectByName,failure,text} from '@/lib/route-access';
+import {templateDefinition} from '@/lib/template-input';
+import {positiveId} from '@/lib/operations-input';
+export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;return NextResponse.json(await sql!`SELECT t.id,t.name,t.description,t.definition,t.project_id AS "projectId",t.version,t.created_by AS "createdBy",t.created_by=${user.name} AND ${['admin','manager'].includes(user.accessRole)} AS "canEdit" FROM project_templates t WHERE NOT t.archived AND(t.created_by=${user.name} OR EXISTS(SELECT 1 FROM projects p WHERE p.id=t.project_id AND NOT p.archived AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_name=p.name AND m.employee_name=${user.name})))) ORDER BY t.name`,{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}
+async function save(request:Request,edit:boolean){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!text(b.name,120)||typeof(b.description??'')!=='string'||(b.description||'').length>2000||edit&&(!positiveId(b.id)||!positiveId(b.version)))return NextResponse.json({error:'Provide a template name, description, and current revision'},{status:400});
+ if(b.projectId!=null){const p=await sql!`SELECT name FROM projects WHERE id=${b.projectId}`;if(!await projectByName(user,p[0]?.name))return NextResponse.json({error:'Sharing project unavailable'},{status:404});}let definition=b.definition;
+ if(b.captureProjectId){const p=await sql!`SELECT name FROM projects WHERE id=${b.captureProjectId}`;if(!await projectByName(user,p[0]?.name))return NextResponse.json({error:'Source project unavailable'},{status:404});const [tasks,workflow]=await Promise.all([sql!`SELECT t.title,t.description,t.priority,t.estimate_minutes AS "estimateMinutes",CASE WHEN t.due_date IS NULL THEN NULL ELSE GREATEST(0,t.due_date-CURRENT_DATE) END AS "dueOffsetDays",t.labels,COALESCE((SELECT jsonb_agg(jsonb_build_object('title',s.title)) FROM subtasks s WHERE s.task_id=t.id),'[]'::jsonb) AS subtasks FROM tasks t WHERE project_name=${p[0].name} ORDER BY t.id LIMIT 101`,sql!`SELECT name,category,is_default AS "isDefault" FROM project_workflow_states WHERE project_id=${b.captureProjectId} ORDER BY position,id`]);definition={tasks,workflow};}
+ const safe=templateDefinition(definition);if(!safe)return NextResponse.json({error:'Use up to 100 tasks, 300 subtasks, and one default workflow stage per category'},{status:400});const rows=edit?await sql!`UPDATE project_templates SET name=${b.name.trim()},description=${b.description||''},definition=${JSON.stringify(safe)}::jsonb,project_id=${b.projectId??null}::integer,version=version+1 WHERE id=${b.id} AND version=${b.version} AND created_by=${user.name} AND NOT archived RETURNING id,version`:await sql!`INSERT INTO project_templates(name,description,definition,project_id,created_by) VALUES(${b.name.trim()},${b.description||''},${JSON.stringify(safe)}::jsonb,${b.projectId??null}::integer,${user.name}) RETURNING id,version`;return rows[0]?NextResponse.json(rows[0],{status:edit?200:201}):NextResponse.json({error:'Template changed or cannot be edited by you'},{status:409});}catch(e){return failure(e);}}
+export const POST=(r:Request)=>save(r,false),PATCH=(r:Request)=>save(r,true);
+export async function DELETE(request:Request){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!positiveId(b.id)||!positiveId(b.version))return NextResponse.json({error:'Choose a template revision'},{status:400});const rows=await sql!`UPDATE project_templates SET archived=TRUE,version=version+1 WHERE id=${b.id} AND version=${b.version} AND created_by=${user.name} AND NOT archived RETURNING id`;return NextResponse.json({ok:Boolean(rows[0])},{status:rows[0]?200:404});}catch(e){return failure(e);}}

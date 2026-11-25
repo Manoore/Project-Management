@@ -1,9 +1,9 @@
 // Opt-in integration test. Uses only a disposable local PostgreSQL database.
-// npm install --prefix ../qa-runtime pg; then set PEOPLEFLOW_TEST_DATABASE_URL.
+// Run npm ci, then set PEOPLEFLOW_TEST_DATABASE_URL to a disposable localhost database.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), assert = require('node:assert/strict');
 const url = process.env.PEOPLEFLOW_TEST_DATABASE_URL;
 if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('Set PEOPLEFLOW_TEST_DATABASE_URL to a disposable local database');
-const pg = require(path.resolve(process.env.PEOPLEFLOW_TEST_PG_MODULE || '../qa-runtime/node_modules/pg'));
+const pg = require(process.env.PEOPLEFLOW_TEST_PG_MODULE || 'pg');
 pg.types.setTypeParser(1082, value => value);
 const pool = new pg.Pool({ connectionString: url, max: 3 });
 const queries = [];

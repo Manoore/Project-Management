@@ -1,33 +1,15 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-import { canManageProjects, getCurrentUser } from "@/lib/auth";
-
-export async function GET() {
-  if (!await ensureDatabase()) return NextResponse.json([]);
-  return NextResponse.json(await sql!`SELECT id, name, trigger_type AS "triggerType", conditions, actions, enabled, created_by AS "createdBy" FROM automation_rules ORDER BY id DESC`);
-}
-
-export async function POST(request: Request) {
-  const user = await getCurrentUser(request); if (!canManageProjects(user)) return NextResponse.json({ error: "Only managers can manage automations" }, { status: 403 });
-  const body = await request.json(); if (!body.name || !body.triggerType) return NextResponse.json({ error: "Name and trigger are required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  const rows = await sql!`INSERT INTO automation_rules (name, trigger_type, conditions, actions, created_by) VALUES (${body.name}, ${body.triggerType}, ${JSON.stringify(body.conditions ?? {})}::jsonb, ${JSON.stringify(body.actions ?? {})}::jsonb, ${user.name}) RETURNING id, name, trigger_type AS "triggerType", conditions, actions, enabled, created_by AS "createdBy"`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
-export async function PATCH(request: Request) {
-  const user = await getCurrentUser(request); if (!canManageProjects(user)) return NextResponse.json({ error: "Only managers can manage automations" }, { status: 403 });
-  const body = await request.json(); if (!body.id) return NextResponse.json({ error: "Automation id is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  const rows = await sql!`UPDATE automation_rules SET enabled = COALESCE(${body.enabled ?? null}, enabled), name = COALESCE(${body.name ?? null}, name), conditions = COALESCE(${body.conditions ? JSON.stringify(body.conditions) : null}::jsonb, conditions), actions = COALESCE(${body.actions ? JSON.stringify(body.actions) : null}::jsonb, actions) WHERE id = ${Number(body.id)} RETURNING id, name, trigger_type AS "triggerType", conditions, actions, enabled, created_by AS "createdBy"`;
-  return NextResponse.json(rows[0] ?? { error: "Automation not found" }, { status: rows[0] ? 200 : 404 });
-}
-
-export async function DELETE(request: Request) {
-  const user = await getCurrentUser(request); if (!canManageProjects(user)) return NextResponse.json({ error: "Only managers can manage automations" }, { status: 403 });
-  const id = Number(new URL(request.url).searchParams.get("id")); if (!id) return NextResponse.json({ error: "Automation id is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  await sql!`DELETE FROM automation_rules WHERE id = ${id}`;
-  return NextResponse.json({ ok: true });
-}
-
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {workspaceAccess,projectByName,eligibleOwner,failure,text} from '@/lib/route-access';
+import {positiveId} from '@/lib/operations-input';
+const triggers=['Task status changes','Task becomes overdue','New task is assigned','Project is archived'];
+export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;const rows=await sql!`SELECT r.id,r.name,r.project_id AS "projectId",p.name AS "projectName",r.trigger_type AS "triggerType",r.conditions,r.actions,r.enabled,r.version,r.created_by AS "createdBy",${['admin','manager'].includes(user.accessRole)} AND(r.created_by=${user.name} OR p.owner=${user.name}) AS "canEdit" FROM automation_rules r LEFT JOIN projects p ON p.id=r.project_id WHERE NOT r.archived AND(r.project_id IS NULL AND r.created_by=${user.name} OR p.id IS NOT NULL AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_name=p.name AND m.employee_name=${user.name}))) ORDER BY r.id DESC`;
+ const runs=await sql!`SELECT j.id::text AS id,j.rule_id AS "ruleId",r.name,j.status,j.attempts,j.outcome,j.error_code AS "errorCode",j.next_attempt_at AS "nextAttemptAt",j.finished_at AS "finishedAt",e.task_id AS "taskId",e.created_at AS "createdAt",COALESCE((SELECT jsonb_agg(jsonb_build_object('status',h.status,'errorCode',h.error_code,'createdAt',h.created_at) ORDER BY h.id DESC) FROM(SELECT * FROM automation_attempts WHERE job_id=j.id ORDER BY id DESC LIMIT 20) h),'[]'::jsonb) AS history FROM automation_jobs j JOIN automation_rules r ON r.id=j.rule_id JOIN automation_events e ON e.id=j.event_id JOIN projects p ON p.id=e.project_id WHERE p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_name=p.name AND m.employee_name=${user.name}) ORDER BY j.id DESC LIMIT 100`;
+ return NextResponse.json({rules:rows,runs,canManage:['admin','manager'].includes(user.accessRole)},{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}
+async function save(request:Request,edit:boolean){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!text(b.name,120)||!triggers.includes(b.triggerType)||!positiveId(b.projectId)||edit&&(!positiveId(b.id)||!positiveId(b.version))||typeof(b.enabled??true)!=='boolean'||!b.conditions||typeof b.conditions!=='object'||Array.isArray(b.conditions)||Object.keys(b.conditions).some(k=>!['status','priority','owner'].includes(k))||!b.actions||typeof b.actions!=='object'||Array.isArray(b.actions)||Object.keys(b.actions).some(k=>!['notifyOwner','setStatus','assignOwner','addLabel'].includes(k)))return NextResponse.json({error:'Provide a project, trigger, supported conditions/actions, and revision'},{status:400});
+ const projects=await sql!`SELECT name,owner FROM projects WHERE id=${b.projectId}`;const project=await projectByName(user,projects[0]?.name);if(!project)return NextResponse.json({error:'Project unavailable'},{status:404});
+ if(edit){const old=await sql!`SELECT created_by,project_id FROM automation_rules WHERE id=${b.id} AND NOT archived`;if(!old[0]||old[0].project_id!==null&&old[0].project_id!==b.projectId||old[0].created_by!==user.name&&project.owner!==user.name)return NextResponse.json({error:'Rule unavailable or owned by another manager'},{status:404});}
+ if(b.conditions.status&&!['To do','In progress','Review','Done'].includes(b.conditions.status)||b.conditions.priority&&!['Low','Normal','High','Urgent'].includes(b.conditions.priority)||b.actions.setStatus&&!['To do','In progress','Review','Done'].includes(b.actions.setStatus)||b.actions.notifyOwner!=null&&typeof b.actions.notifyOwner!=='boolean'||b.actions.addLabel!=null&&!text(b.actions.addLabel,30)||b.actions.assignOwner!=null&&!await eligibleOwner(project.name,b.actions.assignOwner)||b.conditions.owner!=null&&!await eligibleOwner(project.name,b.conditions.owner)||!Object.keys(b.actions).some(k=>b.actions[k])||b.triggerType==='Project is archived'&&(Object.keys(b.conditions).length||Object.keys(b.actions).some(k=>k!=='notifyOwner')))return NextResponse.json({error:'Choose valid task values and an available assignee. Archived-project rules support owner notification only.'},{status:400});
+ const rows=edit?await sql!`UPDATE automation_rules SET name=${b.name.trim()},project_id=${b.projectId},trigger_type=${b.triggerType},conditions=${JSON.stringify(b.conditions)}::jsonb,actions=${JSON.stringify(b.actions)}::jsonb,enabled=${b.enabled??true},version=version+1 WHERE id=${b.id} AND version=${b.version} AND NOT archived RETURNING id,version`:await sql!`INSERT INTO automation_rules(name,project_id,trigger_type,conditions,actions,enabled,created_by) VALUES(${b.name.trim()},${b.projectId},${b.triggerType},${JSON.stringify(b.conditions)}::jsonb,${JSON.stringify(b.actions)}::jsonb,${b.enabled??true},${user.name}) RETURNING id,version`;return rows[0]?NextResponse.json(rows[0],{status:edit?200:201}):NextResponse.json({error:'Rule changed. Refresh before retrying.'},{status:409});}catch(e){return failure(e);}}
+export const POST=(r:Request)=>save(r,false),PATCH=(r:Request)=>save(r,true);
+export async function DELETE(request:Request){try{const user=await workspaceAccess(request,true,true);if(user instanceof NextResponse)return user;const b=await request.json();if(!positiveId(b.id)||!positiveId(b.version))return NextResponse.json({error:'Choose a rule revision'},{status:400});const rows=await sql!`UPDATE automation_rules r SET archived=TRUE,enabled=FALSE,version=version+1 WHERE r.id=${b.id} AND r.version=${b.version} AND NOT r.archived AND(r.created_by=${user.name} OR EXISTS(SELECT 1 FROM projects p WHERE p.id=r.project_id AND p.owner=${user.name})) RETURNING id`;return NextResponse.json({ok:Boolean(rows[0])},{status:rows[0]?200:404});}catch(e){return failure(e);}}

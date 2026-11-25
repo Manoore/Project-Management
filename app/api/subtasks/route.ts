@@ -1,33 +1,12 @@
-import { NextResponse } from "next/server";
-import { ensureDatabase, sql } from "@/lib/db";
-import { getCurrentUser } from '@/lib/auth';
-import { canAccessTask } from '@/lib/task-access';
-
-export async function GET(request: Request) {
-  if (!await ensureDatabase()) return NextResponse.json([]);
-  const taskId = new URL(request.url).searchParams.get("taskId");
-  if (!await canAccessTask(await getCurrentUser(request), Number(taskId))) return NextResponse.json({ error: 'Task unavailable' }, { status: 404 });
-  return NextResponse.json(await sql!`SELECT id, task_id AS "taskId", title, completed, owner FROM subtasks WHERE task_id = ${Number(taskId ?? 0)} ORDER BY id`);
-}
-
-export async function POST(request: Request) {
-  const body = await request.json();
-  if (!body.taskId || !body.title) return NextResponse.json({ error: "Task and title are required" }, { status: 400 });
-  const user = await getCurrentUser(request);
-  if (!await canAccessTask(user, Number(body.taskId), true)) return NextResponse.json({ error: 'Task unavailable or read-only' }, { status: 403 });
-  body.owner = body.owner || user.name;
-  if (!await ensureDatabase()) return NextResponse.json({ ...body, persisted: false }, { status: 201 });
-  const rows = await sql!`INSERT INTO subtasks (task_id, title, owner) VALUES (${Number(body.taskId)}, ${body.title}, ${body.owner ?? "Maya"}) RETURNING id, task_id AS "taskId", title, completed, owner`;
-  return NextResponse.json(rows[0], { status: 201 });
-}
-
-export async function PATCH(request: Request) {
-  const body = await request.json();
-  if (!body.id) return NextResponse.json({ error: "Subtask id is required" }, { status: 400 });
-  if (!await ensureDatabase()) return NextResponse.json({ ok: true, persisted: false });
-  const parent = await sql!`SELECT task_id FROM subtasks WHERE id = ${Number(body.id)}`;
-  if (!parent.length || !await canAccessTask(await getCurrentUser(request), Number(parent[0].task_id), true)) return NextResponse.json({ error: 'Subtask unavailable or read-only' }, { status: 403 });
-  const rows = await sql!`UPDATE subtasks SET completed = COALESCE(${body.completed ?? null}, completed), owner = COALESCE(${body.owner ?? null}, owner), title = COALESCE(${body.title ?? null}, title) WHERE id = ${Number(body.id)} RETURNING id, task_id AS "taskId", title, completed, owner`;
-  return NextResponse.json(rows[0] ?? { error: "Subtask not found" }, { status: rows[0] ? 200 : 404 });
-}
-
+import {secureRoute,eligibleOwner} from '@/lib/route-access';
+import {NextResponse} from 'next/server';
+import {sql} from '@/lib/db';
+import {getCurrentUser} from '@/lib/auth';
+import {canAccessTask} from '@/lib/task-access';
+import {positiveId} from '@/lib/operations-input';
+function invalid(body:Record<string,unknown>){return ('title'in body&&(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>200))||('completed'in body&&typeof body.completed!=='boolean')||('owner'in body&&(typeof body.owner!=='string'||!body.owner.trim()||body.owner.length>150));}
+async function ownerAllowed(project:string,owner:string,parentOwner:string){return project==='General'?owner===parentOwner:eligibleOwner(project,owner);}
+async function GETImpl(request:Request){const id=Number(new URL(request.url).searchParams.get('taskId'));if(!positiveId(id))return NextResponse.json({error:'Choose a valid parent task'},{status:400});if(!await canAccessTask(await getCurrentUser(request),id))return NextResponse.json({error:'Task unavailable'},{status:404});return NextResponse.json(await sql!`SELECT id,task_id AS "taskId",title,completed,owner FROM subtasks WHERE task_id=${id} ORDER BY id`,{headers:{'Cache-Control':'no-store'}});}
+async function POSTImpl(request:Request){const body=await request.json();if(!body||!positiveId(body.taskId)||!body.title||invalid(body))return NextResponse.json({error:'Choose a task, a title of 1–200 characters, and a valid owner'},{status:400});const user=await getCurrentUser(request);if(!await canAccessTask(user,body.taskId,true))return NextResponse.json({error:'Task unavailable or read-only'},{status:403});const parent=(await sql!`SELECT project_name,owner,task_type FROM tasks WHERE id=${body.taskId}`)[0];if(!['Task','Request'].includes(parent.task_type))return NextResponse.json({error:'Create a task under the story first. Subtasks belong to tasks.'},{status:400});const owner=(body.owner||parent.owner).trim();if(!await ownerAllowed(parent.project_name,owner,parent.owner))return NextResponse.json({error:'Assign the subtask to an active project member'},{status:400});const rows=await sql!`INSERT INTO subtasks(task_id,title,owner) VALUES(${body.taskId},${body.title.trim()},${owner}) RETURNING id,task_id AS "taskId",title,completed,owner`;return NextResponse.json(rows[0],{status:201});}
+async function PATCHImpl(request:Request){const body=await request.json();if(!body||!positiveId(body.id)||invalid(body)||!['title','owner','completed'].some(k=>k in body))return NextResponse.json({error:'Choose a subtask and valid changes'},{status:400});const current=(await sql!`SELECT s.task_id,t.project_name,t.owner FROM subtasks s JOIN tasks t ON t.id=s.task_id WHERE s.id=${body.id}`)[0];if(!current||!await canAccessTask(await getCurrentUser(request),current.task_id,true))return NextResponse.json({error:'Subtask unavailable or read-only'},{status:403});if(body.owner&&!await ownerAllowed(current.project_name,body.owner.trim(),current.owner))return NextResponse.json({error:'Assign the subtask to an active project member'},{status:400});const rows=await sql!`UPDATE subtasks SET title=COALESCE(${body.title?.trim()??null},title),owner=COALESCE(${body.owner?.trim()??null},owner),completed=COALESCE(${body.completed??null},completed) WHERE id=${body.id} RETURNING id,task_id AS "taskId",title,completed,owner`;return rows[0]?NextResponse.json(rows[0]):NextResponse.json({error:'Subtask no longer exists'},{status:404});}
+export const GET=secureRoute(GETImpl),POST=secureRoute(POSTImpl,true),PATCH=secureRoute(PATCHImpl,true);

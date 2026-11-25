@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const url=process.env.PEOPLEFLOW_TEST_DATABASE_URL;
 if(!url||!['localhost','127.0.0.1'].includes(new URL(url).hostname))throw Error('Use a disposable localhost PostgreSQL database');
-const pg=require(path.resolve(process.env.PEOPLEFLOW_TEST_PG_MODULE||'../qa-runtime/node_modules/pg'));pg.types.setTypeParser(1082,v=>v);
+const pg=require(process.env.PEOPLEFLOW_TEST_PG_MODULE||'pg');pg.types.setTypeParser(1082,v=>v);
 const pool=new pg.Pool({connectionString:url,max:4}),secret='local-integration-cron-secret-0123456789';
 function sql(strings,...values){let text=strings[0];for(let i=0;i<values.length;i++)text+=`$${i+1}${strings[i+1]}`;return{text,values,then(resolve,reject){return pool.query(text,values).then(r=>r.rows).then(resolve,reject);}};}
 sql.transaction=async(input,options={})=>{const client=await pool.connect();try{await client.query(`BEGIN ISOLATION LEVEL ${options.isolationLevel==='Serializable'?'SERIALIZABLE':options.isolationLevel==='RepeatableRead'?'REPEATABLE READ':'READ COMMITTED'}${options.readOnly?' READ ONLY':''}`);const results=[];for(const q of typeof input==='function'?input(sql):input)results.push((await client.query(q.text,q.values)).rows);await client.query('COMMIT');return results;}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}};

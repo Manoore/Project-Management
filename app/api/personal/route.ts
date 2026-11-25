@@ -12,4 +12,3 @@ export async function GET(request: Request) {
     return NextResponse.json({ time, checkins }, { headers: { 'Cache-Control': 'no-store' } });
   } catch { return NextResponse.json({ error: 'Could not load your history' }, { status: 503 }); }
 }
-

@@ -1,8 +1,9 @@
+import {secureRoute} from '@/lib/route-access';
 import { NextResponse } from "next/server";
 import { ensureDatabase, sql } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
-export async function GET(request: Request) {
+async function GETImpl(request: Request) {
   const user = await getCurrentUser(request);
   if (!await ensureDatabase()) return NextResponse.json({ projects: [], tasks: [], workload: [] });
   const [projects, tasks, workload] = await Promise.all([
@@ -13,3 +14,4 @@ export async function GET(request: Request) {
   return NextResponse.json({ projects, tasks, workload, generatedAt: new Date().toISOString() });
 }
 
+export const GET=secureRoute(GETImpl,false,false);

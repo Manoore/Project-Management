@@ -30,7 +30,7 @@ POST /api/recurrences accepts projectId, title, cadence (daily/weekly/monthly), 
 
 PATCH accepts projectId, id, version, and changed editable fields. Pause/resume with enabled. After generation starts, changing startDate/cadence/everyN requires a new schedule; this protects existing occurrence history. Monthly dates remain anchored to the original day, so January 31 produces February's last day and March 31.
 
-DELETE accepts projectId, id, and version in JSON. It archives the schedule without deleting generated tasks. Creators, project owners, and visible-project managers/admins can edit; viewers cannot write. These APIs are backend-ready; recurring-schedule management controls have not been added to the frontend in this batch.
+DELETE accepts projectId, id, and version in JSON. It archives the schedule without deleting generated tasks. Creators, project owners, and visible-project managers/admins can edit; viewers cannot write. The Projects > Recurring work tab provides schedule creation, editing, pause/resume, archive confirmation, and generated-work inspection.
 
 ## Inbox and preferences API
 

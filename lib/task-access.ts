@@ -5,4 +5,3 @@ export async function canAccessTask(user: CurrentUser, id: number, write = false
   const rows = await sql`SELECT id FROM tasks WHERE id = ${id} AND ((project_name = 'General' AND owner = ${user.name}) OR project_name IN (SELECT name FROM projects WHERE NOT archived AND (owner = ${user.name} OR name IN (SELECT project_name FROM project_members WHERE employee_name = ${user.name}))))`;
   return rows.length > 0;
 }
-

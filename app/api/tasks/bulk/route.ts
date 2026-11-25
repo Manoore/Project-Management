@@ -1,3 +1,4 @@
+import {dispatchAutomations} from '@/lib/automation-dispatch';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { ensureDatabase, sql } from '@/lib/db';
@@ -41,7 +42,7 @@ export async function PATCH(request: Request) {
           cycle_id = CASE WHEN ${has('cycleId')} THEN ${changes.cycleId ?? null}::integer ELSE t.cycle_id END,
           workflow_state_id = CASE WHEN ${has('workflowStateId')} THEN ${changes.workflowStateId ?? null}::integer WHEN ${has('status')} AND t.status IS DISTINCT FROM ${changes.status ?? null} THEN NULL ELSE t.workflow_state_id END,
           module_id = CASE WHEN ${has('moduleId')} THEN ${changes.moduleId ?? null}::integer ELSE t.module_id END,
-          updated_at = NOW()
+          updated_at = task_edit_stamp(${user.name})
         FROM selected s WHERE t.id = s.id AND (SELECT COUNT(*) FROM selected) = ${ids.length}
           AND (${owner}::text IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = ${projectId} AND (p.owner = ${owner} OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_name = p.name AND m.employee_name = ${owner}))))
           AND (${changes.cycleId ?? null}::integer IS NULL OR EXISTS (SELECT 1 FROM project_cycles c WHERE c.id = ${changes.cycleId ?? null} AND c.project_id = ${projectId} AND NOT c.archived))
@@ -55,6 +56,8 @@ export async function PATCH(request: Request) {
     ], { isolationLevel: 'ReadCommitted' });
     const tasks = result[1];
     if (tasks.length !== ids.length) return NextResponse.json({ error: 'No tasks changed. Check project access, task selection, assignee membership, and cycle availability.' }, { status: 409 });
+    await dispatchAutomations(projectId);
     return NextResponse.json({ updatedCount: tasks.length, tasks }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch { return NextResponse.json({ error: 'Bulk update failed. No partial update was committed.' }, { status: 503 }); }
+  } catch {
+    return NextResponse.json({ error: 'Bulk update failed. No partial update was committed.' }, { status: 503 }); }
 }

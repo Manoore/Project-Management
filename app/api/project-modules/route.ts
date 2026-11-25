@@ -17,7 +17,7 @@ async function save(request:Request,editing:boolean){
     const access=await deliveryAccess(request,b.projectId,true, b.action!=='assign');if(access instanceof NextResponse)return access;
     if(b.action==='assign'){
       if(!validId(b.taskId)||b.moduleId!==null&&!validId(b.moduleId))return NextResponse.json({error:'Choose a task and module'},{status:400});
-      const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('planning:' || ${String(b.projectId)}))`,sql!`UPDATE tasks SET module_id=${b.moduleId}::integer,updated_at=NOW() WHERE id=${b.taskId} AND project_name=${access.project.name} AND (${b.moduleId}::integer IS NULL OR EXISTS(SELECT 1 FROM project_modules WHERE id=${b.moduleId} AND project_id=${b.projectId} AND NOT archived)) RETURNING id,module_id AS "moduleId"`],{isolationLevel:'ReadCommitted'});
+      const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('planning:' || ${String(b.projectId)}))`,sql!`UPDATE tasks SET module_id=${b.moduleId}::integer,updated_at=task_edit_stamp(${access.user.name}) WHERE id=${b.taskId} AND project_name=${access.project.name} AND (${b.moduleId}::integer IS NULL OR EXISTS(SELECT 1 FROM project_modules WHERE id=${b.moduleId} AND project_id=${b.projectId} AND NOT archived)) RETURNING id,module_id AS "moduleId"`],{isolationLevel:'ReadCommitted'});
       return result[1][0]?NextResponse.json(result[1][0]):NextResponse.json({error:'Task or module unavailable in this project'},{status:409});
     }
     if(typeof b.name!=='string'||!b.name.trim()||b.name.trim().length>100||typeof b.description!=='string'||b.description.length>5000||typeof b.owner!=='string'||!b.owner.trim()||b.targetDate!==null&&!validCalendarDate(b.targetDate)||editing&&(!validId(b.id)||!validId(b.version)))return NextResponse.json({error:'Provide a name, description, project owner, and valid target date'},{status:400});
@@ -32,7 +32,7 @@ export async function DELETE(request:Request){
   try{
     const b=await request.json().catch(()=>null);if(!b||!validId(b.id)||!validId(b.version))return NextResponse.json({error:'Choose a module revision'},{status:400});
     const access=await deliveryAccess(request,b.projectId,true,true);if(access instanceof NextResponse)return access;
-    const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('planning:' || ${String(b.projectId)}))`,sql!`WITH archived AS(UPDATE project_modules SET archived=TRUE,version=version+1 WHERE id=${b.id} AND project_id=${b.projectId} AND version=${b.version} AND NOT archived RETURNING id), cleared AS(UPDATE tasks SET module_id=NULL,updated_at=NOW() WHERE module_id IN(SELECT id FROM archived)) SELECT id FROM archived`],{isolationLevel:'ReadCommitted'});
+    const result=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('planning:' || ${String(b.projectId)}))`,sql!`WITH archived AS(UPDATE project_modules SET archived=TRUE,version=version+1 WHERE id=${b.id} AND project_id=${b.projectId} AND version=${b.version} AND NOT archived RETURNING id), cleared AS(UPDATE tasks SET module_id=NULL,updated_at=task_edit_stamp(${access.user.name}) WHERE module_id IN(SELECT id FROM archived)) SELECT id FROM archived`],{isolationLevel:'ReadCommitted'});
     return result[1][0]?NextResponse.json({ok:true}):NextResponse.json({error:'Module changed or unavailable. Reload before archiving.'},{status:409});
   }catch(e){return deliveryFailure(e);}
 }

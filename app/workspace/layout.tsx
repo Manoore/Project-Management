@@ -7,4 +7,3 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   if (!authenticated) redirect("/signin");
   return children;
 }
-
