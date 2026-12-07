@@ -1,0 +1,38 @@
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {pool,load,request,checked,setCookie}=require('./postgres-test-harness.cjs');
+(async()=>{
+ await load('lib/db.ts').ensureDatabase();
+ const auth=load('app/api/auth/session/route.ts'),projects=load('app/api/projects/route.ts'),tasks=load('app/api/tasks/route.ts'),subtasks=load('app/api/subtasks/route.ts'),imports=load('app/api/tasks/import/route.ts'),copies=load('app/api/tasks/duplicate/route.ts'),favorites=load('app/api/project-favorites/route.ts');
+ const login=await auth.POST(request('/api/auth/session',{email:'admin@pmp.com',password:'PeopleFlow!Demo2026'}));await checked(login,200);const admin=login.headers.get('set-cookie').split(';')[0];setCookie(admin);
+ const project=await checked(await projects.POST(request('/api/projects',{name:`Work transfer QA ${Date.now()}`})),201);
+ const epic=await checked(await tasks.POST(request('/api/tasks',{projectName:project.name,title:'Delivery epic',taskType:'Epic'})),201);
+ const story=await checked(await tasks.POST(request('/api/tasks',{projectName:project.name,title:'A customer outcome',taskType:'Story',epicId:epic.id})),201);
+ const row=(extra={})=>({title:'Imported acceptance task',owner:project.owner,priority:'High',status:'To do',description:'A quoted, imported description',labels:['release'],taskType:'Task',dueDate:'2026-12-20',startDate:'2026-12-10',estimateMinutes:60,...extra});
+ const body={projectId:project.id,storyId:story.id,clientKey:randomUUID(),rows:[row(),row({title:'Imported review',status:'Review'})]};
+ const first=await checked(await imports.POST(request('/api/tasks/import',body)),201);assert.equal(first.count,2);
+ const replay=await checked(await imports.POST(request('/api/tasks/import',body)),201);assert.equal(replay.replayed,true);assert.deepEqual(replay.ids,first.ids);
+ await checked(await imports.POST(request('/api/tasks/import',{...body,rows:[row({title:'Different work'})]})),409);
+ const saved=(await pool.query('SELECT * FROM tasks WHERE id=ANY($1::int[]) ORDER BY id',[first.ids])).rows;assert.equal(saved[0].story_id,story.id);assert.equal(saved[0].estimate_minutes,60);assert.equal(saved[1].status,'Review');assert.ok(saved.every(t=>t.workflow_state_id));
+ const parallelBody={...body,clientKey:randomUUID(),rows:[row({title:'Concurrent one-time import'})]};
+ const concurrent=await Promise.all([imports.POST(request('/api/tasks/import',parallelBody)),imports.POST(request('/api/tasks/import',parallelBody))]);const parallel=await Promise.all(concurrent.map(r=>checked(r,201)));assert.deepEqual(parallel[0].ids,parallel[1].ids);
+ const before=(await pool.query('SELECT COUNT(*)::int AS n FROM tasks WHERE project_name=$1',[project.name])).rows[0].n;
+ await checked(await imports.POST(request('/api/tasks/import',{...body,clientKey:randomUUID(),rows:[row({title:'Should roll back'}),row({owner:'Unknown assignee'})]})),400);
+ assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM tasks WHERE project_name=$1',[project.name])).rows[0].n,before,'One bad owner must roll back earlier rows');
+ const rollbackKey=randomUUID();await pool.query("CREATE OR REPLACE FUNCTION qa_reject_transfer() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN IF NEW.message LIKE '%QA failed transfer audit%' THEN RAISE EXCEPTION 'Synthetic transfer rollback'; END IF; RETURN NEW; END $$");await pool.query('CREATE TRIGGER qa_reject_transfer BEFORE INSERT ON activity_events FOR EACH ROW EXECUTE FUNCTION qa_reject_transfer()');
+ try{await checked(await imports.POST(request('/api/tasks/import',{...body,clientKey:rollbackKey,rows:[row({title:'Rollback first row'}),row({title:'QA failed transfer audit'})]})),503);assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM tasks WHERE project_name=$1',[project.name])).rows[0].n,before);assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM work_creation_batches WHERE client_key=$1',[rollbackKey])).rows[0].n,0);}finally{await pool.query('DROP TRIGGER qa_reject_transfer ON activity_events');await pool.query('DROP FUNCTION qa_reject_transfer()');}
+ await checked(await imports.POST(request('/api/tasks/import',{...body,clientKey:randomUUID(),storyId:epic.id})),400);
+ const source=first.ids[0];await checked(await subtasks.POST(request('/api/subtasks',{taskId:source,title:'Copy this step',owner:project.owner})),201);
+ const copyBody={taskId:source,title:'Copied acceptance task',includeSubtasks:true,clientKey:randomUUID()};
+ const copy=await checked(await copies.POST(request('/api/tasks/duplicate',copyBody)),201);assert.equal((await checked(await copies.POST(request('/api/tasks/duplicate',copyBody)),201)).id,copy.id);
+ const duplicated=(await pool.query('SELECT * FROM tasks WHERE id=$1',[copy.id])).rows[0];assert.equal(duplicated.story_id,story.id);assert.equal(duplicated.status,'To do');assert.equal(duplicated.owner,project.owner);assert.equal(duplicated.due_date,null);assert.equal(duplicated.start_date,null);assert.equal(duplicated.estimate_minutes,60);assert.equal(duplicated.description,'A quoted, imported description');
+ const copiedSubs=(await pool.query('SELECT * FROM subtasks WHERE task_id=$1',[copy.id])).rows;assert.equal(copiedSubs.length,1);assert.equal(copiedSubs[0].completed,false);assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM work_logs WHERE task_id=$1',[copy.id])).rows[0].n,0);
+ await checked(await copies.POST(request('/api/tasks/duplicate',{...copyBody,taskId:epic.id,clientKey:randomUUID()})),400);
+ await checked(await favorites.PATCH(request('/api/project-favorites',{projectId:project.id,favorite:true},'PATCH')),200);await checked(await favorites.PATCH(request('/api/project-favorites',{projectId:project.id,favorite:true},'PATCH')),200);
+ assert.equal((await checked(await favorites.GET(request('/api/project-favorites',null,'GET')),200)).filter(x=>x.projectId===project.id).length,1);
+ const signup=await auth.POST(request('/api/auth/session',{mode:'signup',name:'Transfer outsider',email:`transfer-${Date.now()}@example.test`,password:'Synthetic-transfer-password'}));await checked(signup,200);const outsider=signup.headers.get('set-cookie').split(';')[0];
+ assert.ok((await imports.POST(request('/api/tasks/import',{...body,clientKey:randomUUID()},'POST',outsider))).status>=400);await checked(await copies.POST(request('/api/tasks/duplicate',{...copyBody,clientKey:randomUUID()},'POST',outsider)),404);await checked(await favorites.PATCH(request('/api/project-favorites',{projectId:project.id,favorite:true},'PATCH',outsider)),404);assert.equal((await checked(await favorites.GET(request('/api/project-favorites',null,'GET',outsider)),200)).length,0);
+ await pool.query("UPDATE employees SET access_role='viewer' WHERE name=(SELECT employee_name FROM auth_sessions WHERE id=$1::uuid)",[outsider.split('=')[1]]);
+ await checked(await imports.POST(request('/api/tasks/import',{...body,clientKey:randomUUID()},'POST',outsider)),403);
+ await checked(await favorites.PATCH(request('/api/project-favorites',{projectId:project.id,favorite:false},'PATCH',admin)),200);
+ console.log('PASS: real CSV work creation, atomic rollback, audit rollback, hierarchy, workflow, replay and concurrency safety, task/subtask copy reset, private favorites and access denial');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>pool.end());

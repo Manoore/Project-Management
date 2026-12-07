@@ -25,7 +25,7 @@ function fresh(file,disabled=false){
   try{
     await pool.query("UPDATE employees SET access_role='viewer' WHERE name=$1",[before.name]);
     await pool.query("UPDATE password_accounts SET password_hash='customized-demo-hash' WHERE employee_name=$1",[before.name]);
-    await pool.query("DELETE FROM peopleflow_schema WHERE version='2026-11-platform-v9-story-tasks'");
+    await pool.query("DELETE FROM peopleflow_schema WHERE version='2026-12-platform-v11-help-guidance'");
     await fresh('lib/db.ts').ensureDatabase();
     const after=(await pool.query('SELECT e.access_role,p.password_hash FROM employees e JOIN password_accounts p ON p.employee_name=e.name WHERE e.name=$1',[before.name])).rows[0];
     assert.equal(after.access_role,'viewer');assert.equal(after.password_hash,'customized-demo-hash');

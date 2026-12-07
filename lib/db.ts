@@ -1,3 +1,5 @@
+import {ensureHelpSchema} from './help-schema';
+import {ensureWorkTransferSchema} from './work-transfer-schema';
 import {ensureWorkLogSchema} from './work-log-schema';
 import {ensureHierarchySchema} from './hierarchy-schema';
 import {ensureTemplateSchema} from './template-schema';
@@ -28,7 +30,7 @@ async function initializeDatabase() {
   // Warm instances reuse the promise. Cold instances check one version row instead
   // of running all schema statements and seed queries on every API request.
   try {
-    const ready = await sql`SELECT version FROM peopleflow_schema WHERE version = '2026-11-platform-v9-story-tasks'`;
+    const ready = await sql`SELECT version FROM peopleflow_schema WHERE version = '2026-12-platform-v11-help-guidance'`;
     if (ready.length) return true;
   } catch (error) {
     if ((error as { code?: string }).code !== '42P01') throw error;
@@ -149,6 +151,8 @@ async function initializeDatabase() {
   await ensureTemplateSchema(sql);
   await ensureHierarchySchema(sql);
   await ensureWorkLogSchema(sql);
+  await ensureWorkTransferSchema(sql);
+  await ensureHelpSchema(sql);
   if (process.env.ENABLE_DEMO_ADMIN !== 'false') {
     for (const user of DEMO_USERS) {
       await sql`WITH first_run AS (
@@ -165,7 +169,7 @@ async function initializeDatabase() {
         SELECT ${user.email},name,${user.passwordHash} FROM employee ON CONFLICT DO NOTHING`;
     }
   }
-  await sql`INSERT INTO peopleflow_schema (version) VALUES ('2026-11-platform-v9-story-tasks') ON CONFLICT DO NOTHING`;
+  await sql`INSERT INTO peopleflow_schema (version) VALUES ('2026-12-platform-v11-help-guidance') ON CONFLICT DO NOTHING`;
   return true;
 }
 

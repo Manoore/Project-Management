@@ -20,6 +20,12 @@ When `ENABLE_DEMO_ADMIN` is enabled, initialization also creates `manager@pmp.co
 
 ## Delivery features
 
+See [in-app guidance](docs/user-guidance.md) for the searchable help library, contextual instructions and private first-day checklists.
+
+See [import, reuse and favorite projects](docs/work-reuse.md) for CSV column mapping, atomic imports, task copies and personal shortcuts.
+
+See [calendar and delivery attention](docs/scheduling.md) for monthly scheduling, timeline bars, an actionable agenda, and saved project attention filters.
+
 See [work hierarchy](docs/work-hierarchy.md) for epics, stories, tasks, assigned subtasks, hours worked, and private assignment notifications.
 
 See [the project delivery guide](docs/delivery-guide.md) for bulk actions, configurable workflows, modules, versioned documents, project analytics, and keyboard shortcuts.
@@ -36,7 +42,7 @@ Schema initialization is versioned in lib/db.ts. Delivery migrations use an advi
 
 Run `npm run test:regression`, then `npm run build`.
 
-Set `PEOPLEFLOW_TEST_DATABASE_URL` to a disposable localhost PostgreSQL database, then run `npm run test:database`. The eight integration suites create synthetic records and exercise migrations, rollback, concurrent writes, access rules, revisions, account lifecycle, automation processing, demo login, signup, and persistence. The test driver is installed by `npm ci`; no separate runtime folder is required.
+Set `PEOPLEFLOW_TEST_DATABASE_URL` to a disposable localhost PostgreSQL database, then run `npm run test:database`. The ten integration suites create synthetic records and exercise migrations, rollback, concurrent writes, access rules, revisions, account lifecycle, automation processing, demo login, signup, and persistence. The test driver is installed by `npm ci`; no separate runtime folder is required.
 
 `npm run test:e2e` uses Playwright Chromium with the actual production Next server and a localhost-only SQL adapter. Build first and install the browser with `npx playwright install chromium`. This test server uses only the disposable database and disables outbound account emails. The GitHub verification workflow runs these checks and retains browser failure artifacts. A local pass does not establish that the hosted workflow or production deployment has passed.
 

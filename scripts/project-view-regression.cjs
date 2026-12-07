@@ -1,7 +1,8 @@
 const ts = require('typescript'), fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const output = {};
 const constants = {workItemTypes:['Epic','Story','Task','Request'], taskStatuses: ['To do', 'In progress', 'Review', 'Done'], taskPriorities: ['Low', 'Normal', 'High', 'Urgent'] };
-const mocks = {'./hierarchy-guide':{},'./project-hierarchy':{}, './platform-ui':{}, './recurrence-panel':{}, './notification-center':{}, './project-tools':{}, './bulk-work-controls':{}, './delivery-tools.module.css':{}, '@/lib/work-items': constants, './task-dialog': {}, './cycle-panel': {}, './project-workspace.module.css': {} };
+const planning = {}; vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/work-planning.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:planning,require});
+const mocks = { './work-import':{}, '@/lib/work-planning':planning,'./hierarchy-guide':{},'./project-hierarchy':{}, './platform-ui':{}, './recurrence-panel':{}, './notification-center':{}, './project-tools':{}, './bulk-work-controls':{}, './delivery-tools.module.css':{}, '@/lib/work-items': constants, './task-dialog': {}, './cycle-panel': {}, './project-workspace.module.css': {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/project-workspace.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: output, require:id=>id==='@/lib/route-access'?{secureRoute:handler=>handler}:id==='@/lib/automation-dispatch'?{dispatchAutomations:async()=>{}}:mocks[id] ?? require(id) });
 const { filterProjectWork, normalizeProjectView } = output;
 const defaults = normalizeProjectView(null);
@@ -36,3 +37,11 @@ const nested=[task({id:20,taskType:'Epic'}),task({id:21,taskType:'Story',epicId:
 assert.deepEqual(Array.from(filterProjectWork(nested,project,{...defaults,epicId:'20'}),x=>x.id),[20,21,22]);
 assert.deepEqual(Array.from(filterProjectWork(nested,project,{...defaults,storyId:'21'}),x=>x.id),[21,22]);
 assert.equal(normalizeProjectView({layout:'tree',storyId:'21'}).layout,'tree');
+
+const attentionItems=[task({id:40,dueDate:'2026-12-06',estimateMinutes:60,loggedMinutes:90}),task({id:41,dueDate:'2026-12-07',estimateMinutes:30}),task({id:42,dueDate:'2026-12-14'}),task({id:43,dueDate:'2026-12-15'}),task({id:44,taskType:'Epic',dueDate:'2026-12-01'}),task({id:45,status:'Done',dueDate:'2026-12-01'})];
+const attentionIds=attention=>Array.from(filterProjectWork(attentionItems,project,{...defaults,attention},'2026-12-07'),x=>x.id);
+assert.deepEqual(attentionIds('overdue'),[40]);
+assert.deepEqual(attentionIds('dueSoon'),[41,42]);
+assert.deepEqual(attentionIds('overEstimate'),[40]);
+assert.equal(normalizeProjectView({attention:'overdue'}).attention,'overdue');
+assert.equal(normalizeProjectView({attention:'unknown'}).attention,'');
