@@ -135,7 +135,7 @@ async function demoUsers(c: PoolClient) {
 export async function loadDemo(actorId: number) {
   const s = await getSettings();
   await tx(async (c) => {
-    await c.query('DELETE FROM wm_workspaces WHERE name = $1', [DEMO_WORKSPACE]);
+    await c.query('DELETE FROM wm_workspaces WHERE is_demo');
     const merge = <T,>(a: T[], b: T[], key: (x: T) => string) => [...a, ...b.filter((x) => !a.some((y) => key(y) === key(x)))];
     const settings: Record<string, unknown> = {
       goals: merge(s.goals, GOALS, (x) => x), departments: merge(s.departments, DEPTS, (x) => x),
@@ -145,7 +145,7 @@ export async function loadDemo(actorId: number) {
       await c.query('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
     }
     const people = await demoUsers(c);
-    const ws = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM wm_workspaces)) RETURNING id", [DEMO_WORKSPACE, PALETTE[5]]);
+    const ws = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position, is_demo) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM wm_workspaces), TRUE) RETURNING id", [DEMO_WORKSPACE, PALETTE[5]]);
     const wsId = ws.rows[0].id;
     const boardIds: number[] = [];
 
@@ -230,7 +230,7 @@ export async function loadDemo(actorId: number) {
 /** Removes the demo workspace and the demo people. Settings lists stay, since people may have started using them. */
 export async function removeDemo() {
   await tx(async (c) => {
-    await c.query('DELETE FROM wm_workspaces WHERE name = $1', [DEMO_WORKSPACE]);
+    await c.query('DELETE FROM wm_workspaces WHERE is_demo');
     await c.query('DELETE FROM wm_users WHERE email LIKE $1', [`%@${DEMO_DOMAIN}`]);
   });
 }

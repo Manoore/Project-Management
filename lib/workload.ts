@@ -54,7 +54,12 @@ export function workload(
     let doneEstimate = 0, doneActual = 0, open = 0;
     for (const i of list) {
       const st = itemState(b.columns, i);
-      if (st.done) { doneEstimate += num(i, hrs.estimate?.id); doneActual += num(i, hrs.actual?.id); continue; }
+      if (st.done) {
+        // Only tasks with both numbers recorded give a fair estimate-vs-actual comparison.
+        const e = hrs.estimate && i.values[hrs.estimate.id], a = hrs.actual && i.values[hrs.actual.id];
+        if (typeof e === 'number' && typeof a === 'number') { doneEstimate += e; doneActual += a; }
+        continue;
+      }
       open++;
       const who = [...new Set(personCols.flatMap((c) => (i.values[c.id] as number[] | null) ?? []))];
       if (!who.length) continue;

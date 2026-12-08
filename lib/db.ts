@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS wm_rule_log (
   rule TEXT NOT NULL, item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (rule, item_id));
 CREATE TABLE IF NOT EXISTS wm_revoked_emails (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ALTER TABLE wm_workspaces ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAULT 6;
 CREATE TABLE IF NOT EXISTS wm_rollout (
@@ -146,6 +147,10 @@ CREATE TABLE IF NOT EXISTS wm_reviews (
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);
+-- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
+UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (
+  SELECT 1 FROM wm_boards b JOIN wm_handoffs h ON h.board_id = b.id JOIN wm_users u ON u.id IN (h.from_user, h.to_user)
+  WHERE b.workspace_id = w.id AND u.email LIKE '%@demo.loomwork.invalid');
 `;
 
 function ready(): Promise<void> {
