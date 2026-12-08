@@ -1,0 +1,25 @@
+import { q } from '@/lib/db';
+import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
+import { getSettings } from '@/lib/auth';
+
+export const PATCH = route(async (req, user) => {
+  requireAdmin(user);
+  const b = await body(req);
+  const patch: Record<string, unknown> = {};
+  if (b.orgName !== undefined) patch.orgName = String(b.orgName).trim().slice(0, 60);
+  if (b.allowSignup !== undefined) patch.allowSignup = b.allowSignup === true;
+  if (b.defaultRole !== undefined) {
+    if (b.defaultRole !== 'member' && b.defaultRole !== 'viewer') throw new HttpError(400, 'Invalid role');
+    patch.defaultRole = b.defaultRole;
+  }
+  if (b.allowedDomains !== undefined) {
+    if (!Array.isArray(b.allowedDomains)) throw new HttpError(400, 'Invalid domains');
+    const domains = b.allowedDomains.map((d: unknown) => String(d).trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+    if (domains.some((d: string) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) throw new HttpError(400, 'Enter domains like example.com');
+    patch.allowedDomains = [...new Set(domains)].slice(0, 20);
+  }
+  for (const [k, v] of Object.entries(patch)) {
+    await q('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
+  }
+  return json(await getSettings());
+});

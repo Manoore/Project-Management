@@ -6,7 +6,7 @@ async function signUp(page: Page, name: string, email: string) {
   await page.goto('/signup');
   await page.getByLabel('Full name').fill(name);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('correct-horse-42');
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL('/');
 }
@@ -20,7 +20,7 @@ test('sign up lands on My work with a sample board', async ({ page }) => {
 test('board table: add, edit, automate, add column, switch views', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
-  await page.getByLabel('Password').fill('correct-horse-42');
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -69,7 +69,7 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
 test('kanban drag changes status', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
-  await page.getByLabel('Password').fill('correct-horse-42');
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -86,7 +86,7 @@ test('assigning another person notifies them, and dashboards summarize boards', 
   const page = await browser.newPage();
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
-  await page.getByLabel('Password').fill('correct-horse-42');
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -105,4 +105,55 @@ test('assigning another person notifies them, and dashboards summarize boards', 
   await page.locator('.ws-items a', { hasText: 'Launch overview' }).click();
   await expect(page.locator('.widget', { hasText: 'Overall progress' })).toBeVisible();
   await expect(page.locator('.widget', { hasText: 'Workload' }).locator('.wl-row', { hasText: 'Ben Teammate' })).toBeVisible();
+});
+
+test('admin page, clickable dashboard reports, and ideas to projects', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Admin: Ada is the first account, so she is an admin and can make Ben a viewer
+  await page.getByRole('link', { name: 'Admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+  await page.getByLabel('Role for Ben Teammate').selectOption('viewer');
+  await expect(page.locator('.toast', { hasText: 'Ben Teammate is now a viewer' })).toBeVisible();
+  await page.getByRole('button', { name: 'Automation rules' }).click();
+  await expect(page.locator('.recipes li').first()).toContainText('When Status changes to Done');
+
+  // Dashboard numbers and charts open the items behind them
+  await page.locator('.ws-items a', { hasText: 'Launch overview' }).click();
+  await page.locator('.widget', { hasText: 'Items by priority' }).getByRole('button', { name: /^High:/ }).click();
+  await expect(page.locator('.modal')).toContainText('Items by priority: High');
+  await page.locator('.modal .drill-list a').first().click();
+  await expect(page.locator('.item-panel')).toBeVisible();
+  await page.getByLabel('Close panel').click();
+
+  // Ideas: add one, then turn it into a project board
+  await page.getByRole('link', { name: 'Ideas' }).click();
+  await page.getByRole('button', { name: 'New idea' }).click();
+  await page.getByPlaceholder("What's the idea?").fill('Customer portal');
+  await page.getByPlaceholder('Add a field, e.g. Budget estimate').fill('Budget estimate');
+  await page.getByRole('button', { name: 'Add field' }).click();
+  await page.locator('.idea-form label', { hasText: 'Budget estimate' }).locator('textarea').fill('$20k');
+  await page.getByRole('button', { name: 'Add idea' }).click();
+  await page.locator('.idea-card', { hasText: 'Customer portal' }).click();
+  await page.getByRole('button', { name: 'Make it a project' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  await expect(page.locator('.board-head h1')).toContainText('Customer portal');
+  await expect(page.locator('.board-desc')).toContainText('Budget estimate: $20k');
+  await page.getByRole('link', { name: 'Ideas' }).click();
+  await expect(page.locator('.idea-card', { hasText: 'Customer portal' })).toContainText('Now a project');
+});
+
+test('viewers can look but not change', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+  await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0);
+  const r = await page.request.post('/api/workspaces', { data: { name: 'Nope' } });
+  expect(r.status()).toBe(403);
 });

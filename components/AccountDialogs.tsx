@@ -1,0 +1,31 @@
+'use client';
+import { useState } from 'react';
+import { api, toast } from './api';
+import { Modal } from './Popover';
+import { PasswordInput } from './PasswordInput';
+
+export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password !== confirm) { setError("The two new passwords don't match"); return; }
+    setBusy(true); setError('');
+    try { await api('/auth/password', 'POST', { current, password }); toast('Password changed. Other devices were signed out.'); onClose(); }
+    catch (err) { setError((err as Error).message); setBusy(false); }
+  };
+  return (
+    <Modal title="Change password" onClose={onClose}>
+      <form className="form-stack-auth" onSubmit={submit}>
+        <PasswordInput label="Current password" value={current} onChange={setCurrent} autoComplete="current-password" />
+        <PasswordInput label="New password" value={password} onChange={setPassword} minLength={8} autoComplete="new-password" />
+        <PasswordInput label="Confirm new password" value={confirm} onChange={setConfirm} minLength={8} autoComplete="new-password" />
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+      </form>
+    </Modal>
+  );
+}

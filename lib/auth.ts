@@ -1,8 +1,8 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { one, q } from './db';
-import type { User } from './types';
+import { DEFAULT_SETTINGS, PALETTE, type Settings, type User } from './types';
 
 const derive = promisify(scrypt);
 export const SESSION_COOKIE = 'loom_session';
@@ -40,6 +40,80 @@ export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   return one<User>(
-    `SELECT u.id, u.name, u.email, u.color FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.color, u.role FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id
      WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);
+}
+
+export async function createUser(name: string, email: string, passwordHash: string, forcedRole?: 'admin' | 'member' | 'viewer'): Promise<number> {
+  const count = await one<{ n: number }>('SELECT COUNT(*) AS n FROM wm_users');
+  const settings = await getSettings();
+  // The very first account administers the site.
+  const role = !count?.n ? 'admin' : forcedRole ?? settings.defaultRole;
+  const [user] = await q<{ id: number }>('INSERT INTO wm_users (name, email, password_hash, color, role) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [name, email, passwordHash, PALETTE[(count?.n ?? 0) % 11], role]);
+  return user.id;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const rows = await q<{ key: string; value: unknown }>('SELECT key, value FROM wm_settings');
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  for (const r of rows) if (r.key in out) (out as unknown as Record<string, unknown>)[r.key] = r.value;
+  return out;
+}
+
+/** Whether a new account with this email may be created right now. Returns the reason when not. */
+export async function signupBlocked(email: string): Promise<string | null> {
+  const anyone = await one('SELECT 1 FROM wm_users LIMIT 1');
+  if (!anyone) return null;
+  const s = await getSettings();
+  if (process.env.ALLOW_SIGNUP === 'false' || !s.allowSignup) return 'Sign-up is closed. Ask an admin for an account.';
+  const domain = email.split('@')[1] ?? '';
+  if (s.allowedDomains.length && !s.allowedDomains.includes(domain)) return `Only ${s.allowedDomains.map((d) => '@' + d).join(', ')} emails can sign up here.`;
+  return null;
+}
+
+export function validPassword(p: unknown): p is string {
+  return typeof p === 'string' && p.length >= 8 && p.length <= 200;
+}
+
+const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
+const RESET_HOURS = 2;
+
+/** Creates a one-time reset link for a user. Only the hash of the token is stored. */
+export async function createResetLink(userId: number, origin: string) {
+  const token = randomBytes(32).toString('base64url');
+  await q(`INSERT INTO wm_password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '${RESET_HOURS} hours')`, [tokenHash(token), userId]);
+  return { url: `${origin}/reset?token=${token}`, hours: RESET_HOURS };
+}
+
+/** Uses a reset token once: sets the new password and signs out every existing session. */
+export async function useResetToken(token: string, password: string): Promise<number | null> {
+  const row = await one<{ user_id: number }>(
+    `UPDATE wm_password_resets SET used_at = NOW() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() RETURNING user_id`, [tokenHash(token)]);
+  if (!row) return null;
+  await q('UPDATE wm_users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), row.user_id]);
+  await q('DELETE FROM wm_sessions WHERE user_id = $1', [row.user_id]);
+  await q('UPDATE wm_password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [row.user_id]);
+  return row.user_id;
+}
+
+
+
+export function mailReady() { return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM); }
+
+export async function sendMail(to: string, subject: string, text: string) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw new Error(`Email provider rejected delivery (${r.status})`);
+}
+
+export function siteOrigin(_req?: Request): string | null {
+  // Never build emailed links from request headers a caller controls.
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return null;
 }

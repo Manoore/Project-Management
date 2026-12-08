@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Board, Column, ColumnType, Dashboard, Group, Item, Widget, WidgetType } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
-import { Popover } from '../Popover';
+import { Modal, Popover } from '../Popover';
 import { Avatar, InlineText, LabelPill } from '../cells';
 import { useApp } from '../Shell';
 import { addDays, fmtNumber, isDone, itemDue, labelOf, onColor, shortDate, todayStr } from '../util';
@@ -27,6 +27,7 @@ export function DashboardView({ id }: { id: number }) {
   const [error, setError] = useState('');
   const [addEl, setAddEl] = useState<HTMLElement | null>(null);
   const [boardsEl, setBoardsEl] = useState<HTMLElement | null>(null);
+  const [drill, setDrill] = useState<{ title: string; items: Item[] } | null>(null);
   const { workspaces, reload } = useApp();
   const router = useRouter();
 
@@ -93,11 +94,13 @@ export function DashboardView({ id }: { id: number }) {
           </div>
         </Popover>
       )}
+      {drill && <DrillDown title={drill.title} items={drill.items} data={data} onClose={() => setDrill(null)} />}
       <div className="widgets">
         {d.widgets.map((w) => (
           <WidgetCard key={w.id} w={w} data={data} columns={columns}
             onChange={(nw) => save({ widgets: d.widgets.map((x) => (x.id === w.id ? nw : x)) })}
-            onRemove={() => save({ widgets: d.widgets.filter((x) => x.id !== w.id) })} />
+            onRemove={() => save({ widgets: d.widgets.filter((x) => x.id !== w.id) })}
+            drill={(title, items) => setDrill({ title, items })} />
         ))}
         {!d.widgets.length && <div className="empty-view"><p>Add a widget to start summarizing your boards.</p></div>}
       </div>
@@ -118,7 +121,7 @@ function resolve(board: Board, key: string | undefined, all: Board[]): Column | 
   return board.columns.find((c) => colKey(c) === wanted);
 }
 
-function WidgetCard({ w, data, columns, onChange, onRemove }: { w: Widget; data: Data; columns: Map<string, Column>; onChange: (w: Widget) => void; onRemove: () => void }) {
+function WidgetCard({ w, data, columns, onChange, onRemove, drill }: { w: Widget; data: Data; columns: Map<string, Column>; onChange: (w: Widget) => void; onRemove: () => void; drill: Drill }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const spec = WIDGETS.find((x) => x.type === w.type)!;
   const options = [...columns.values()].filter((c) => spec.needs?.includes(c.type));
@@ -156,14 +159,15 @@ function WidgetCard({ w, data, columns, onChange, onRemove }: { w: Widget; data:
           </div>
         </Popover>
       )}
-      <div className="widget-body"><WidgetBody w={w} data={data} refCol={ref} /></div>
+      <div className="widget-body"><WidgetBody w={w} data={data} refCol={ref} drill={drill} /></div>
     </section>
   );
 }
 
-type Bucket = { key: string; label: string; color: string; n: number };
+type Bucket = { key: string; label: string; color: string; n: number; items: Item[] };
+type Drill = (title: string, items: Item[]) => void;
 
-function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Column }) {
+function WidgetBody({ w, data, refCol, drill }: { w: Widget; data: Data; refCol?: Column; drill: Drill }) {
   const { userById } = useApp();
   const boardOf = useMemo(() => new Map(data.boards.map((b) => [b.id, b])), [data.boards]);
 
@@ -176,23 +180,23 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
       n = nums.reduce((a, x) => a + x, 0);
       if (agg === 'avg') n = nums.length ? n / nums.length : 0;
     }
-    return <div className="big-number">{fmtNumber(Math.round(n * 100) / 100, agg === 'count' ? undefined : refCol?.unit)}<span className="muted small">{agg === 'count' ? 'items' : `${agg === 'avg' ? 'average' : 'total'} ${refCol?.title.toLowerCase()}`}</span></div>;
+    return <div className="big-number clickable" role="button" tabIndex={0} onClick={() => drill(w.title, data.items)}>{fmtNumber(Math.round(n * 100) / 100, agg === 'count' ? undefined : refCol?.unit)}<span className="muted small">{agg === 'count' ? 'items' : `${agg === 'avg' ? 'average' : 'total'} ${refCol?.title.toLowerCase()}`}</span></div>;
   }
 
   if (w.type === 'chart' || w.type === 'battery') {
     if (!refCol) return <p className="muted">Pick a column in the widget settings.</p>;
     const buckets = new Map<string, Bucket>();
-    const bump = (key: string, label: string, color: string) => { const x = buckets.get(key) ?? { key, label, color, n: 0 }; x.n++; buckets.set(key, x); };
+    const bump = (key: string, label: string, color: string, item: Item) => { const x = buckets.get(key) ?? { key, label, color, n: 0, items: [] }; x.n++; x.items.push(item); buckets.set(key, x); };
     for (const i of data.items) {
       const c = resolve(boardOf.get(i.board_id)!, w.columnId, data.boards);
       const v = c ? i.values[c.id] : null;
       if (refCol.type === 'person') {
         const ids = (v as number[] | null) ?? [];
-        if (!ids.length) bump('none', 'Unassigned', '#c3cad3');
-        for (const u of ids) { const user = userById.get(u); bump(`u${u}`, user?.name ?? 'Unknown', user?.color ?? '#999'); }
+        if (!ids.length) bump('none', 'Unassigned', '#c3cad3', i);
+        for (const u of ids) { const user = userById.get(u); bump(`u${u}`, user?.name ?? 'Unknown', user?.color ?? '#999', i); }
       } else {
         const l = c ? labelOf(c, v) : undefined;
-        if (l) bump(l.label, l.label, l.color); else bump('__empty', 'Empty', '#c3cad3');
+        if (l) bump(l.label, l.label, l.color, i); else bump('__empty', 'Empty', '#c3cad3', i);
       }
     }
     const list = [...buckets.values()];
@@ -200,29 +204,32 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     list.sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99) || b.n - a.n);
     const total = list.reduce((a, b) => a + b.n, 0);
     if (w.type === 'battery') {
-      const done = data.items.filter((i) => isDone(i, resolve(boardOf.get(i.board_id)!, w.columnId, data.boards))).length;
+      const doneItems = data.items.filter((i) => isDone(i, resolve(boardOf.get(i.board_id)!, w.columnId, data.boards)));
+      const done = doneItems.length;
       const pct = data.items.length ? Math.round((done / data.items.length) * 100) : 0;
       return (
         <div className="battery">
-          <div className="big-number">{pct}%<span className="muted small">done ({done} of {data.items.length})</span></div>
-          <div className="battery-bar">{list.map((b) => <span key={b.key} title={`${b.label}: ${b.n}`} style={{ width: `${(b.n / (total || 1)) * 100}%`, background: b.color }} />)}</div>
-          <Legend list={list} />
+          <div className="big-number clickable" role="button" tabIndex={0} onClick={() => drill(`${w.title}: done`, doneItems)}>{pct}%<span className="muted small">done ({done} of {data.items.length})</span></div>
+          <div className="battery-bar">{list.map((b) => <span key={b.key} className="clickable" onClick={() => drill(`${w.title}: ${b.label}`, b.items)} title={`${b.label}: ${b.n}`} style={{ width: `${(b.n / (total || 1)) * 100}%`, background: b.color }} />)}</div>
+          <Legend list={list} onPick={(b) => drill(`${w.title}: ${b.label}`, b.items)} />
         </div>
       );
     }
     if (!total) return <p className="muted">No items yet.</p>;
-    return w.chart === 'pie' ? <Pie list={list} total={total} /> : <Bars list={list} />;
+    const pick = (b: Bucket) => drill(`${w.title}: ${b.label}`, b.items);
+    return w.chart === 'pie' ? <Pie list={list} total={total} onPick={pick} /> : <Bars list={list} onPick={pick} />;
   }
 
   if (w.type === 'workload') {
     if (!refCol) return <p className="muted">Pick a person column in the widget settings.</p>;
-    const per = new Map<number, { open: number; done: number }>();
+    const per = new Map<number, { open: number; done: number; items: Item[] }>();
     for (const i of data.items) {
       const b = boardOf.get(i.board_id)!;
       const c = resolve(b, w.columnId, data.boards);
       const status = b.columns.find((x) => x.type === 'status');
       for (const u of ((c ? i.values[c.id] : null) as number[] | null) ?? []) {
-        const x = per.get(u) ?? { open: 0, done: 0 };
+        const x = per.get(u) ?? { open: 0, done: 0, items: [] };
+        x.items.push(i);
         if (isDone(i, status)) x.done++; else x.open++;
         per.set(u, x);
       }
@@ -233,7 +240,7 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     return (
       <div className="workload">
         {rows.map(([u, x]) => (
-          <div key={u} className="wl-row">
+          <div key={u} className="wl-row clickable" role="button" tabIndex={0} onClick={() => drill(`${w.title}: ${userById.get(u)?.name ?? 'Unknown'}`, x.items)}>
             <Avatar user={userById.get(u)} size={26} /><span className="wl-name">{userById.get(u)?.name ?? 'Unknown'}</span>
             <span className="wl-bar"><span className="open" style={{ width: `${(x.open / max) * 100}%` }} /><span className="done" style={{ width: `${(x.done / max) * 100}%` }} /></span>
             <span className="small">{x.open} open · {x.done} done</span>
@@ -268,26 +275,26 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
   );
 }
 
-function Legend({ list }: { list: Bucket[] }) {
-  return <ul className="legend">{list.map((b) => <li key={b.key}><span className="dot" style={{ background: b.color }} />{b.label}<span className="muted">{b.n}</span></li>)}</ul>;
+function Legend({ list, onPick }: { list: Bucket[]; onPick: (b: Bucket) => void }) {
+  return <ul className="legend">{list.map((b) => <li key={b.key} className="clickable" onClick={() => onPick(b)}><span className="dot" style={{ background: b.color }} />{b.label}<span className="muted">{b.n}</span></li>)}</ul>;
 }
 
-function Bars({ list }: { list: Bucket[] }) {
+function Bars({ list, onPick }: { list: Bucket[]; onPick: (b: Bucket) => void }) {
   const max = Math.max(...list.map((b) => b.n));
   return (
-    <div className="bars" role="img" aria-label={list.map((b) => `${b.label} ${b.n}`).join(', ')}>
+    <div className="bars">
       {list.map((b) => (
-        <div key={b.key} className="bar-col">
+        <button key={b.key} className="bar-col clickable" onClick={() => onPick(b)} aria-label={`${b.label}: ${b.n} items`}>
           <span className="bar-val">{b.n}</span>
           <span className="bar" style={{ height: `${(b.n / max) * 100}%`, background: b.color }} />
           <span className="bar-label" title={b.label}>{b.label}</span>
-        </div>
+        </button>
       ))}
     </div>
   );
 }
 
-function Pie({ list, total }: { list: Bucket[]; total: number }) {
+function Pie({ list, total, onPick }: { list: Bucket[]; total: number; onPick: (b: Bucket) => void }) {
   let acc = 0;
   const r = 52, c = 2 * Math.PI * r;
   return (
@@ -295,13 +302,38 @@ function Pie({ list, total }: { list: Bucket[]; total: number }) {
       <svg viewBox="0 0 140 140" width="150" height="150" role="img" aria-label={list.map((b) => `${b.label} ${b.n}`).join(', ')}>
         {list.map((b) => {
           const len = (b.n / total) * c;
-          const el = <circle key={b.key} cx="70" cy="70" r={r} fill="none" stroke={b.color} strokeWidth="26" strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)" />;
+          const el = <circle key={b.key} className="clickable" onClick={() => onPick(b)} cx="70" cy="70" r={r} fill="none" stroke={b.color} strokeWidth="26" strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)"><title>{`${b.label}: ${b.n}`}</title></circle>;
           acc += len;
           return el;
         })}
         <text x="70" y="76" textAnchor="middle" className="pie-total">{total}</text>
       </svg>
-      <ul className="legend">{list.map((b) => <li key={b.key}><span className="dot" style={{ background: b.color, color: onColor(b.color) }} />{b.label}<span className="muted">{Math.round((b.n / total) * 100)}%</span></li>)}</ul>
+      <ul className="legend">{list.map((b) => <li key={b.key} className="clickable" onClick={() => onPick(b)}><span className="dot" style={{ background: b.color }} />{b.label}<span className="muted">{Math.round((b.n / total) * 100)}%</span></li>)}</ul>
     </div>
+  );
+}
+
+function DrillDown({ title, items, data, onClose }: { title: string; items: Item[]; data: Data; onClose: () => void }) {
+  const today = todayStr();
+  return (
+    <Modal title={title} onClose={onClose} wide>
+      <p className="muted">{items.length} {items.length === 1 ? 'item' : 'items'}. Click one to open it on its board.</p>
+      <ul className="drill-list">
+        {items.map((i) => {
+          const b = data.boards.find((x) => x.id === i.board_id)!;
+          const st = b.columns.find((c) => c.type === 'status');
+          const due = itemDue(i, b.columns);
+          const g = data.groups.find((x) => x.id === i.group_id);
+          return (
+            <li key={i.id}>
+              <Link href={`/boards/${b.id}?item=${i.id}`}>{i.name}</Link>
+              <span className="muted small">{b.name}{g ? ` · ${g.title}` : ''}</span>
+              {st ? <LabelPill label={labelOf(st, i.values[st.id])} className="tiny" /> : <span />}
+              <span className={`small ${due && due < today ? 'overdue' : 'muted'}`}>{due ? shortDate(due) : ''}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Modal>
   );
 }

@@ -434,3 +434,56 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
   .bulk-bar { left: 50%; }
 }
 .gb-label.outside { position: absolute; left: calc(100% + 6px); color: var(--ink); overflow: visible; padding: 0; }
+.pw-field { position: relative; display: block; }
+.pw-field input { width: 100%; padding-right: 64px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 600; color: var(--accent); padding: 4px 8px; border-radius: 5px; }
+.pw-toggle:hover { background: var(--accent-soft); }
+.forgot-link { align-self: flex-end; margin-top: -6px; }
+.form-stack-auth { display: flex; flex-direction: column; gap: 14px; }
+.form-stack-auth label, .form-stack label.pw-label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; font-size: 13px; }
+.form-stack-auth input { height: 40px; }
+.reset-link { display: flex; gap: 6px; }
+.reset-link input { flex: 1; font-size: 12px; }
+.member-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+.member-row > span:nth-child(2) { flex: 1; }
+.pw-wrap { display: flex; flex-direction: column; gap: 5px; font-weight: 500; font-size: 13px; }
+.auth-card .pw-field input { height: 40px; }
+.org-name { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.admin .tabs { margin-bottom: 18px; }
+.admin-head { margin: 4px 0 8px; }
+.admin-head h2 { font-size: 17px; }
+.admin-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.admin-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.admin-table td { padding: 10px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+.admin-table .right { text-align: right; white-space: nowrap; }
+.admin-cards { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.admin-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.admin-card h3 { font-size: 15px; }
+.admin-card p { margin: 0; }
+.grow { flex: 1; }
+.drill-list { list-style: none; margin: 0; padding: 0; }
+.drill-list li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line-2); }
+.drill-list li a { color: var(--ink); font-weight: 500; }
+.drill-list li a:hover { color: var(--accent); }
+.clickable { cursor: pointer; }
+.clickable:hover { filter: brightness(.93); }
+.big-number.clickable:hover, .wl-row.clickable:hover, .legend li.clickable:hover { filter: none; background: var(--bg-2); border-radius: 6px; }
+.dash-list { list-style: none; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.dash-list a { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 16px; color: var(--ink); }
+.dash-list a:hover { border-color: var(--accent); }
+.tab .dot { margin-right: 2px; }
+.idea-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.idea-card { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.idea-card:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+.idea-card h3 { font-size: 15px; }
+.idea-desc { margin: 0; color: var(--ink-2); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.idea-linked { color: var(--accent); font-weight: 600; }
+.idea-form { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.idea-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 500; }
+.idea-form .span2 { grid-column: 1 / -1; }
+.idea-form textarea { resize: vertical; }
+.idea-actions { margin-top: 16px; }
+.convert-box { margin-top: 18px; border: 1px dashed var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.convert-box p { margin: 0; }
+.convert-box h3 { font-size: 15px; }
+.pie-total { pointer-events: none; }
