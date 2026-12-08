@@ -16,7 +16,10 @@ export interface Column {
 export interface Timeline { start: string; end: string }
 export type CellValue = string | number | boolean | number[] | Timeline | null;
 
-export interface User { id: number; name: string; email: string; color: string }
+export type Role = 'admin' | 'member' | 'viewer';
+export interface User { id: number; name: string; email: string; color: string; role: Role }
+export interface Settings { orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer' }
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member' };
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
@@ -75,4 +78,23 @@ export const COLUMN_TYPES: { type: ColumnType; name: string; hint: string }[] = 
   { type: 'text', name: 'Text', hint: 'Free-form notes' },
   { type: 'numbers', name: 'Numbers', hint: 'Budgets, estimates, totals' },
   { type: 'checkbox', name: 'Checkbox', hint: 'Simple yes or no' },
+];
+
+export type IdeaKind = 'project' | 'feature' | 'improvement';
+export type IdeaStage = 'idea' | 'review' | 'approved' | 'not_started' | 'converted' | 'rejected';
+export interface Idea {
+  id: number; title: string; description: string; kind: IdeaKind; stage: IdeaStage; priority: 'low' | 'medium' | 'high' | 'critical';
+  owner_id: number | null; submitted_by: number | null; workspace_id: number | null; board_id: number | null;
+  details: Record<string, string>; created_at: string; updated_at: string; board_name?: string | null;
+}
+export const IDEA_STAGES: { id: IdeaStage; label: string; color: string }[] = [
+  { id: 'idea', label: 'Idea', color: '#8a63d2' },
+  { id: 'review', label: 'Under review', color: '#f2a93b' },
+  { id: 'approved', label: 'Approved', color: '#3b7ddd' },
+  { id: 'not_started', label: 'Not started', color: '#9aa5b1' },
+  { id: 'converted', label: 'Now a project', color: '#1f9d6b' },
+  { id: 'rejected', label: 'Not pursuing', color: '#c8333f' },
+];
+export const IDEA_KINDS: { id: IdeaKind; label: string }[] = [
+  { id: 'project', label: 'Project' }, { id: 'feature', label: 'Feature' }, { id: 'improvement', label: 'Improvement' },
 ];

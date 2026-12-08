@@ -98,6 +98,22 @@ CREATE TABLE IF NOT EXISTS wm_notifications (
   item_id INTEGER REFERENCES wm_items(id) ON DELETE CASCADE,
   board_id INTEGER REFERENCES wm_boards(id) ON DELETE CASCADE,
   text TEXT NOT NULL, read BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE IF NOT EXISTS wm_password_resets (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES wm_users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ);
+CREATE TABLE IF NOT EXISTS wm_ideas (
+  id SERIAL PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'project', stage TEXT NOT NULL DEFAULT 'idea', priority TEXT NOT NULL DEFAULT 'medium',
+  owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  submitted_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  workspace_id INTEGER REFERENCES wm_workspaces(id) ON DELETE SET NULL,
+  board_id INTEGER REFERENCES wm_boards(id) ON DELETE SET NULL,
+  details JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE IF NOT EXISTS wm_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member';
+-- The earliest account is the admin when nobody else is.
+UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);
 `;
 

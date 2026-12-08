@@ -8,9 +8,10 @@ import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
 import { Avatar } from './cells';
 import { relTime } from './util';
+import { ChangePasswordDialog } from './AccountDialogs';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string;
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -20,7 +21,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -50,7 +51,8 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar() {
-  const { user, workspaces, unread, reload } = useApp();
+  const { user, workspaces, unread, reload, orgName } = useApp();
+  const [dialog, setDialog] = useState<'password' | null>(null);
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -79,9 +81,12 @@ function Sidebar() {
   const f = filter.trim().toLowerCase();
   return (
     <aside className="sidebar">
-      <div className="brand"><Logo /><span>Loomwork</span></div>
+      <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
       <nav className="side-nav">
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="home" />My work</Link>
+        <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>
+        <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>
+        {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}
         <button onClick={(e) => setBellEl(bellEl ? null : e.currentTarget)} className="side-link">
           <Icon name="bell" />Notifications{unread > 0 && <span className="badge">{unread}</span>}
         </button>
@@ -136,10 +141,12 @@ function Sidebar() {
         <Popover anchor={userEl} onClose={() => setUserEl(null)} width={220}>
           <div className="menu">
             <div className="menu-note">{user.email}</div>
+            <button onClick={() => { setUserEl(null); setDialog('password'); }}><Icon name="user" />Change password</button>
             <button onClick={async () => { await api('/auth/signout', 'POST'); window.location.href = '/signin'; }}><Icon name="logout" />Sign out</button>
           </div>
         </Popover>
       )}
+      {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
     </aside>
   );
 }

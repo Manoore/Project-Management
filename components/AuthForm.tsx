@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api } from './api';
 import { Logo } from './Icon';
+import { PasswordInput } from './PasswordInput';
 
 export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
@@ -31,9 +32,11 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
       <form className="auth-card" onSubmit={submit}>
         <div className="brand"><Logo size={34} /><span>Loomwork</span></div>
         <h1>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h1>
+        {mode === 'signin' && <p className="muted small">Had an account on the previous site? Sign in with the same email and password.</p>}
         {mode === 'signup' && <label>Full name<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>}
         <label>Email<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
-        <label>Password<input required type="password" minLength={mode === 'signup' ? 8 : undefined} value={form.password} onChange={set('password')} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} /></label>
+        <PasswordInput value={form.password} onChange={(password) => setForm({ ...form, password })} minLength={mode === 'signup' ? 8 : undefined} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} />
+        {mode === 'signin' && <Link href="/forgot" className="small forgot-link">Forgot password?</Link>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary wide" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}</button>
         <p className="muted small center">

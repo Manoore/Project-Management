@@ -18,6 +18,11 @@ export function route(fn: (req: Request, user: User, params: Record<string, stri
     try {
       const user = await currentUser();
       if (!user) return json({ error: 'Please sign in' }, 401);
+      // Viewers can look at everything but change only their own account and notifications.
+      const path = new URL(req.url).pathname;
+      if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications)\//.test(path + '/')) {
+        return json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
+      }
       return await fn(req, user, (await ctx?.params) ?? {});
     } catch (e) {
       return errorResponse(e);
@@ -52,4 +57,8 @@ export function text(value: unknown, field: string, max = 255, allowEmpty = fals
 export function found<T>(row: T | null | undefined, what = 'Not found'): T {
   if (!row) throw new HttpError(404, what);
   return row;
+}
+
+export function requireAdmin(user: User) {
+  if (user.role !== 'admin') throw new HttpError(403, 'Only admins can do this');
 }
