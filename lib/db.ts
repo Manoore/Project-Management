@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS wm_ideas (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE IF NOT EXISTS wm_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE wm_boards ADD COLUMN IF NOT EXISTS overview JSONB NOT NULL DEFAULT '{}';
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);

@@ -1,8 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, AutomationAction, AutomationTrigger, Board, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { Automation, AutomationAction, AutomationTrigger, Board, Overview, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
+import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[] }
 export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue> };
@@ -22,6 +23,8 @@ export function newColumn(type: ColumnType): Column {
 export function useBoard(boardId: number) {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState('');
+  /** A task just marked done whose actual hours are still empty. */
+  const [askHours, setAskHours] = useState<number | null>(null);
   const dataRef = useRef<BoardData | null>(null);
   dataRef.current = data;
 
@@ -42,6 +45,11 @@ export function useBoard(boardId: number) {
     try {
       const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
       replaceItem(item);
+      const cols = dataRef.current?.board.columns ?? [];
+      const status = cols.find((c) => c.type === 'status');
+      const actual = hoursColumns(cols).actual;
+      if (status && actual && patch.values && status.id in patch.values && item.values[actual.id] == null
+        && status.labels?.find((l) => l.id === patch.values![status.id])?.done) setAskHours(id);
       return item;
     } catch (e) {
       toast((e as Error).message);
@@ -66,7 +74,7 @@ export function useBoard(boardId: number) {
     if (!(await attempt(api('/items/bulk', 'POST', { ids, action: 'move', group_id: groupId })))) load();
   }, [load]);
 
-  const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[] }) => {
+  const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[]; overview?: Overview }) => {
     patchLocal((d) => ({ ...d, board: { ...d.board, ...patch } }));
     const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', patch));
     if (b) patchLocal((d) => ({ ...d, board: b })); else load();
@@ -107,7 +115,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

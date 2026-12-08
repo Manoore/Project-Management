@@ -38,6 +38,10 @@ export function AdminView() {
     try { setData(await api<Data>('/admin')); } catch (e) { setError((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && TABS.some((x) => x.id === t)) setTab(t as Tab);
+  }, []);
 
   if (user.role !== 'admin') return <div className="page-pad"><h1>Admin</h1><p className="muted">Only admins can open this page. Ask an admin to change your role.</p></div>;
   if (error) return <div className="page-pad"><h1>Admin</h1><p className="muted">{error}</p></div>;
@@ -231,6 +235,30 @@ function General({ data, save }: { data: Data; save: (p: Partial<Settings>) => v
           <button className="btn primary" onClick={() => save({ orgName: name })}>Save</button>
         </div>
       </div>
+      <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
+        items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
+      <ListCard title="Departments" hint="The teams that run projects and take handoffs."
+        items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
     </section>
+  );
+}
+
+function ListCard({ title, hint, items, placeholder, onSave }: { title: string; hint: string; items: string[]; placeholder: string; onSave: (v: string[]) => void }) {
+  const [draft, setDraft] = useState('');
+  const add = () => { const v = draft.trim(); if (v && !items.includes(v)) onSave([...items, v]); setDraft(''); };
+  return (
+    <div className="admin-card">
+      <h3>{title}</h3>
+      <p className="muted small">{hint}</p>
+      {items.length > 0 && (
+        <ul className="chip-list">
+          {items.map((g) => <li key={g}>{g}<button className="icon-btn" aria-label={`Remove ${g}`} onClick={() => onSave(items.filter((x) => x !== g))}>✕</button></li>)}
+        </ul>
+      )}
+      <form className="row gap" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="grow" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} aria-label={`New ${title.toLowerCase()}`} />
+        <button className="btn">Add</button>
+      </form>
+    </div>
   );
 }

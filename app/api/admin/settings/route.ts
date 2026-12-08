@@ -18,6 +18,11 @@ export const PATCH = route(async (req, user) => {
     if (domains.some((d: string) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d))) throw new HttpError(400, 'Enter domains like example.com');
     patch.allowedDomains = [...new Set(domains)].slice(0, 20);
   }
+  for (const key of ['goals', 'departments'] as const) {
+    if (b[key] === undefined) continue;
+    if (!Array.isArray(b[key])) throw new HttpError(400, 'Invalid list');
+    patch[key] = [...new Set((b[key] as unknown[]).map((v) => String(v).trim().slice(0, 80)).filter(Boolean))].slice(0, 30);
+  }
   for (const [k, v] of Object.entries(patch)) {
     await q('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
   }

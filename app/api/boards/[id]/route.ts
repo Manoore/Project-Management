@@ -1,6 +1,6 @@
 import { q } from '@/lib/db';
 import { body, id, json, route, text } from '@/lib/api';
-import { cleanColumns, loadBoard } from '@/lib/board-logic';
+import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
 import type { Automation, Group, Item } from '@/lib/types';
 
 export const GET = route(async (_req, _u, p) => {
@@ -21,6 +21,7 @@ export const PATCH = route(async (req, _u, p) => {
   const b = await body(req);
   if (b.name !== undefined) await q('UPDATE wm_boards SET name = $1 WHERE id = $2', [text(b.name, 'Board name', 80), boardId]);
   if (b.description !== undefined) await q('UPDATE wm_boards SET description = $1 WHERE id = $2', [text(b.description, 'Description', 2000, true), boardId]);
+  if (b.overview !== undefined) await q('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(cleanOverview(b.overview)), boardId]);
   if (b.columns !== undefined) {
     const before = await loadBoard(boardId);
     const columns = cleanColumns(b.columns);

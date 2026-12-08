@@ -14,8 +14,12 @@ import { CalendarView } from './CalendarView';
 import { TimelineView } from './TimelineView';
 import { ItemPanel } from './ItemPanel';
 import { AutomationsDialog } from './Automations';
+import { ProjectOverview } from './ProjectOverview';
+import { HoursPrompt } from '../HoursPrompt';
+import { hoursColumns } from '@/lib/health';
 
 const VIEWS = [
+  { id: 'overview', name: 'Overview', icon: 'flag' },
   { id: 'table', name: 'Table', icon: 'table' },
   { id: 'kanban', name: 'Kanban', icon: 'kanban' },
   { id: 'calendar', name: 'Calendar', icon: 'calendar' },
@@ -31,7 +35,7 @@ export function BoardView({ id }: { id: number }) {
   const b = useBoard(id);
   const router = useRouter();
   const params = useSearchParams();
-  const { reload, users } = useApp();
+  const { reload, users, user } = useApp();
   const view = (params.get('view') as ViewId) || 'table';
   const openId = Number(params.get('item')) || null;
   const [search, setSearch] = useState('');
@@ -100,14 +104,14 @@ export function BoardView({ id }: { id: number }) {
             </button>
           ))}
         </div>
-        <div className="toolbar">
+        {view !== 'overview' && <div className="toolbar">
           <button className="btn primary" onClick={newItem}><Icon name="plus" />New item</button>
           <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
           <button className={`btn ghost ${people.length ? 'on' : ''}`} onClick={(e) => setPersonEl(e.currentTarget)}><Icon name="person" />Person{people.length ? ` (${people.length})` : ''}</button>
           {statusCol && <button className={`btn ghost ${statusFilter.length ? 'on' : ''}`} onClick={(e) => setFilterEl(e.currentTarget)}><Icon name="filter" />Filter{statusFilter.length ? ` (${statusFilter.length})` : ''}</button>}
           {activeFilters > 0 && <button className="link-btn" onClick={() => { setPeople([]); setStatusFilter([]); }}>Clear filters</button>}
           <span className="muted small push">{filtered.length} of {data.items.length} items</span>
-        </div>
+        </div>}
       </header>
       {personEl && (
         <Popover anchor={personEl} onClose={() => setPersonEl(null)} width={240}>
@@ -145,15 +149,26 @@ export function BoardView({ id }: { id: number }) {
         </Popover>
       )}
       <div className="board-body">
+        {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} />}
         {view === 'table' && <TableView {...vp} />}
         {view === 'kanban' && <KanbanView {...vp} />}
         {view === 'calendar' && <CalendarView {...vp} />}
         {view === 'timeline' && <TimelineView {...vp} />}
       </div>
       {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
+      {b.askHours && <ActualHoursDialog b={b} itemId={b.askHours} />}
       {showAuto && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
     </div>
   );
+}
+
+function ActualHoursDialog({ b, itemId }: { b: BoardApi; itemId: number }) {
+  const item = b.data?.items.find((i) => i.id === itemId);
+  const cols = hoursColumns(b.data?.board.columns ?? []);
+  if (!item || !cols.actual) return null;
+  const actual = cols.actual;
+  return <HoursPrompt name={item.name} planned={cols.estimate ? item.values[cols.estimate.id] : null}
+    onSave={(n) => b.updateItem(itemId, { values: { [actual.id]: n } })} onClose={() => b.setAskHours(null)} />;
 }
 
 function exportCsv(columns: Column[], items: Item[], name: string, users: { id: number; name: string }[]) {

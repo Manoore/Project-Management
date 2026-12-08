@@ -11,7 +11,7 @@ import { relTime } from './util';
 import { ChangePasswordDialog } from './AccountDialogs';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[];
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -21,7 +21,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[] };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -83,7 +83,8 @@ function Sidebar() {
     <aside className="sidebar">
       <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
       <nav className="side-nav">
-        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="home" />My work</Link>
+        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
+        <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>
         <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>
         <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}

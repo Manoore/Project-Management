@@ -15,5 +15,6 @@ export const GET = route(async (_req, user) => {
     w.boards = boards.filter((b) => b.workspace_id === w.id);
     w.dashboards = dashboards.filter((d) => d.workspace_id === w.id);
   }
-  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: (await getSettings()).orgName });
+  const s = await getSettings();
+  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments });
 });
