@@ -127,6 +127,7 @@ CREATE INDEX IF NOT EXISTS wm_handoffs_status ON wm_handoffs(status);
 CREATE TABLE IF NOT EXISTS wm_rule_log (
   rule TEXT NOT NULL, item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (rule, item_id));
+CREATE TABLE IF NOT EXISTS wm_revoked_emails (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);

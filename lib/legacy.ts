@@ -12,6 +12,8 @@ export interface LegacyAccount { name: string; password_hash: string; role?: str
  */
 export async function findLegacyAccount(email: string): Promise<LegacyAccount | null> {
   if (DEMO_EMAILS.includes(email)) return null;
+  // An admin removed this person: the old login must not bring them back.
+  if (await one('SELECT 1 FROM wm_revoked_emails WHERE email = $1', [email])) return null;
   let row: { employee_name: string; password_hash: string; emp: Record<string, unknown> | null } | null;
   try {
     row = await one(
