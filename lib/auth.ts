@@ -111,10 +111,9 @@ export async function sendMail(to: string, subject: string, text: string) {
   if (!r.ok) throw new Error(`Email provider rejected delivery (${r.status})`);
 }
 
-export function siteOrigin(req: Request) {
+export function siteOrigin(_req?: Request): string | null {
+  // Never build emailed links from request headers a caller controls.
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
-  const u = new URL(req.url);
-  const host = req.headers.get('x-forwarded-host') ?? u.host;
-  const proto = req.headers.get('x-forwarded-proto') ?? u.protocol.replace(':', '');
-  return `${proto}://${host}`;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return null;
 }

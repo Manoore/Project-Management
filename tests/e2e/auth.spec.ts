@@ -40,6 +40,17 @@ test('a login from the previous app signs in and is carried over', async ({ page
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
   await expect(page.getByRole('heading', { name: /Lena/ })).toBeVisible();
+
+  // Once an admin removes the person, the old login can't bring the account back.
+  await db('INSERT INTO wm_revoked_emails (email) VALUES ($1)', [email]);
+  await db('DELETE FROM wm_users WHERE email = $1', [email]);
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('old-password-1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('.form-error')).toContainText('incorrect');
 });
 
 test('show password toggle, change password, and reset link', async ({ page }) => {
