@@ -53,6 +53,8 @@ export function cleanOverview(input: unknown): Overview {
     goal: str(o.goal, 120), department: str(o.department, 60),
     owner_id: uid(o.owner_id), sponsor_id: uid(o.sponsor_id),
     start: day(o.start), go_live: day(o.go_live),
+    score_items: Array.isArray(o.score_items) ? [...new Set(o.score_items.map((l) => str(l, 160)).filter(Boolean))].slice(0, 20) : [],
+    locations: Array.isArray(o.locations) ? [...new Set(o.locations.map((l) => str(l, 80)).filter(Boolean))].slice(0, 200) : [],
     measures: measures.map((raw): Measure => {
       const m = raw as Partial<Measure>;
       const name = str(m.name, 80);
@@ -209,6 +211,11 @@ function addDays(n: number) {
 /** Creates a board with sensible default columns and two groups. */
 export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false) {
   const status = defaultColumn('status');
+  if (!sample) {
+    // New boards use the company's own status options from Admin → Lists.
+    const custom = (await c.query<{ value: Label[] }>("SELECT value FROM wm_settings WHERE key = 'statusLabels'")).rows[0]?.value;
+    if (Array.isArray(custom) && custom.length) status.labels = custom.map((l) => ({ ...l }));
+  }
   const person = defaultColumn('person', 'Owner');
   const date = defaultColumn('date', 'Due date');
   const estimate: Column = { ...defaultColumn('numbers', 'Est. hours'), unit: 'h', role: 'estimate' };
@@ -235,7 +242,7 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   if (!sample) {
     for (const [i, n] of ['First item', 'Second item'].entries()) {
       await c.query('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
-        [boardId, groups[0], n, JSON.stringify({ [status.id]: 's_todo' }), i + 1, userId]);
+        [boardId, groups[0], n, JSON.stringify({ [status.id]: status.labels?.[0]?.id ?? null }), i + 1, userId]);
     }
     return boardId;
   }

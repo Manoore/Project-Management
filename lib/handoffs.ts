@@ -80,9 +80,11 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
         [board.id, confirmId, actorId, `Created automatically when "${item.name}" was done`]);
     }
   }
+  // The sending team is the finisher's own team, falling back to the project's department.
+  const fromTeam = (await c.query<{ department: string }>('SELECT department FROM wm_users WHERE id = $1', [actorId])).rows[0]?.department || board.overview?.department || '';
   await c.query(`INSERT INTO wm_handoffs (board_id, item_id, confirm_item_id, from_user, to_user, from_team, to_team, ask, due)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [board.id, item.id, confirmId, actorId, plan.to_user, board.overview?.department ?? '', plan.to_team, plan.ask, due]);
+    [board.id, item.id, confirmId, actorId, plan.to_user, fromTeam, plan.to_team, plan.ask, due]);
   await notify(c, plan.to_user, board, confirmId ?? item.id, `${actorName} handed off "${item.name}". Please confirm: ${plan.ask}`);
 }
 

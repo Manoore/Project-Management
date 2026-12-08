@@ -1,0 +1,148 @@
+'use client';
+import { useState } from 'react';
+import type { RolloutState } from '@/lib/types';
+import { dueDate, itemState, todayISO } from '@/lib/health';
+import { AvatarStack } from '../cells';
+import { Icon } from '../Icon';
+import { Modal } from '../Popover';
+import { useApp } from '../Shell';
+import { shortDate } from '../util';
+import type { ViewProps } from './BoardView';
+
+const NEXT: Record<string, RolloutState | null> = { none: 'done', done: 'confirmed', confirmed: null };
+
+/**
+ * Action items down, locations across. A site checks its own cell (open check mark),
+ * then its manager confirms it (solid). Past the due date an empty cell turns red.
+ */
+export function RolloutView({ b, items, openItem }: ViewProps) {
+  const { locations: all, user } = useApp();
+  const data = b.data!;
+  const ov = data.board.overview;
+  const [region, setRegion] = useState('');
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const today = todayISO();
+  const regionOf = new Map(all.map((l) => [l.name, l.region]));
+  const regions = [...new Set(ov.locations.map((l) => regionOf.get(l) || 'Other'))];
+  const cols = ov.locations.filter((l) => !region || (regionOf.get(l) || 'Other') === region);
+  const marks = new Map(data.rollout.map((r) => [`${r.item_id}|${r.location}`, r.state]));
+  const personCol = data.board.columns.find((c) => c.type === 'person');
+  const readOnly = user.role === 'viewer';
+
+  if (!ov.locations.length) return <LocationPicker b={b} />;
+
+  const rowStats = (id: number) => {
+    let done = 0, confirm = 0;
+    for (const l of cols) { const s = marks.get(`${id}|${l}`); if (s) done++; if (s === 'done') confirm++; }
+    return { done, confirm };
+  };
+  // Confirmation and training tasks are follow-ups, not rollout action items.
+  const shown = items.filter((i) => !/^(Confirm|Training): /.test(i.name) && (!onlyOpen || rowStats(i.id).done < cols.length));
+
+  return (
+    <div className="rollout">
+      <div className="row gap rollout-bar">
+        <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
+          <option value="">All regions</option>{regions.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <label className="row gap-s"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />Only not done</label>
+        <span className="rollout-key push">
+          <span><b className="rc done">✓</b>Location says done, waiting to confirm</span>
+          <span><b className="rc confirmed">✓</b>Confirmed</span>
+          <span><b className="rc">–</b>Not done</span>
+          <span><b className="rc late">!</b>Past due</span>
+        </span>
+        <LocationPicker b={b} compact />
+      </div>
+      <div className="rollout-scroll">
+        <table className="rollout-grid">
+          <thead>
+            <tr>
+              <th className="sticky">Action item</th><th>Owner</th><th>Due</th><th>Done</th>
+              {cols.map((l) => <th key={l} className="loc" title={`${l}${regionOf.get(l) ? ` · ${regionOf.get(l)}` : ''}`}><span>{l}</span></th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {data.groups.map((g) => {
+              const rows = shown.filter((i) => i.group_id === g.id);
+              if (!rows.length) return null;
+              return [
+                <tr key={`g${g.id}`} className="rollout-group"><td colSpan={4 + cols.length} style={{ color: g.color }}>{g.title}</td></tr>,
+                ...rows.map((i) => {
+                  const due = dueDate(data.board.columns, i);
+                  const late = !!due && due < today && !itemState(data.board.columns, i).done;
+                  const st = rowStats(i.id);
+                  return (
+                    <tr key={i.id}>
+                      <td className="sticky"><button className="link-plain" onClick={() => openItem(i.id)}>{i.name}</button></td>
+                      <td>{personCol && <AvatarStack ids={(i.values[personCol.id] as number[] | null) ?? []} size={22} />}</td>
+                      <td className={`small ${late ? 'overdue' : 'muted'}`}>{due ? shortDate(due) : ''}</td>
+                      <td className="small nowrap"><strong>{st.done} of {cols.length}</strong>{st.confirm > 0 && <span className="muted block">{st.confirm} to confirm</span>}</td>
+                      {cols.map((l) => {
+                        const s = marks.get(`${i.id}|${l}`) ?? 'none';
+                        const cls = s === 'none' ? (late ? 'late' : '') : s;
+                        const label = `${i.name} at ${l}: ${s === 'none' ? (late ? 'past due' : 'not done') : s === 'done' ? 'done, waiting to confirm' : 'confirmed'}`;
+                        return (
+                          <td key={l} className="center">
+                            <button className={`rc ${cls}`} disabled={readOnly} aria-label={label} title={readOnly ? label : `${label}. Click to ${s === 'none' ? 'mark done' : s === 'done' ? 'confirm' : 'clear'}`}
+                              onClick={() => b.setRollout(i.id, l, NEXT[s])}>
+                              {s === 'none' ? (late ? '!' : '–') : '✓'}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                }),
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">Click a cell once when a location has done it, and again when its manager confirms it. A third click clears it.</p>
+    </div>
+  );
+}
+
+/** Picks which of the company's locations this project reaches. */
+function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: boolean }) {
+  const { locations: all, user } = useApp();
+  const ov = b.data!.board.overview;
+  const [open, setOpen] = useState(!compact);
+  const [sel, setSel] = useState<string[]>(ov.locations);
+  const regions = [...new Set(all.map((l) => l.region || 'Other'))];
+  const button = <button className="btn" onClick={() => { setSel(ov.locations); setOpen(true); }}><Icon name="filter" />Locations ({ov.locations.length})</button>;
+  if (compact && !open) return button;
+  const toggle = (names: string[], on: boolean) => setSel(on ? [...new Set([...sel, ...names])] : sel.filter((x) => !names.includes(x)));
+  const body = (
+    <div className={compact ? 'loc-picker' : 'loc-picker empty-view'}>
+      {!compact && <><Icon name="target" size={28} /><h3>Which locations does this project reach?</h3>
+        <p className="muted">Pick them once. The grid then shows each action item across every location, so sites can check off their own column.</p></>}
+      {all.length === 0 ? (
+        <p className="muted">{user.role === 'admin' ? <>No locations yet. Add them in <a href="/admin?tab=lists">Admin → Dropdown lists → Locations</a>.</> : 'No locations yet. Ask an admin to add them.'}</p>
+      ) : (
+        <>
+          <div className="loc-regions">
+            {regions.map((r) => {
+              const names = all.filter((l) => (l.region || 'Other') === r).map((l) => l.name);
+              const allOn = names.every((n) => sel.includes(n));
+              return (
+                <fieldset key={r}>
+                  <legend><label className="row gap-s"><input type="checkbox" checked={allOn} onChange={(e) => toggle(names, e.target.checked)} />{r}</label></legend>
+                  {names.map((n) => <label key={n} className="row gap-s"><input type="checkbox" checked={sel.includes(n)} onChange={(e) => toggle([n], e.target.checked)} />{n}</label>)}
+                </fieldset>
+              );
+            })}
+          </div>
+          <div className="row gap">
+            <span className="muted small grow">{sel.length} selected</span>
+            {compact && <button className="btn" onClick={() => setOpen(false)}>Cancel</button>}
+            <button className="btn primary" disabled={user.role === 'viewer'} onClick={async () => { await b.saveOverview({ locations: all.map((l) => l.name).filter((n) => sel.includes(n)) }); setOpen(false); }}>Save locations</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+  if (!compact) return body;
+  return <>{button}<Modal title="Locations in this project" onClose={() => setOpen(false)} wide>{body}</Modal></>;
+}

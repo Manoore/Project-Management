@@ -159,7 +159,7 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.waitForURL('/');
 
   // Admin sets the company goals that projects line up under
-  await page.goto('/admin?tab=general');
+  await page.goto('/admin?tab=lists');
   await page.getByLabel('New company goals').fill('Patient experience');
   await page.getByLabel('New company goals').press('Enter');
   await expect(page.locator('.chip-list li', { hasText: 'Patient experience' })).toBeVisible();
@@ -249,6 +249,66 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.getByLabel('Days before a handoff is stuck').selectOption('5');
   await page.reload();
   await expect(page.getByLabel('Days before a handoff is stuck')).toHaveValue('5');
+});
+
+test('demo company, dropdown lists, teams, rollout, scorecards and report', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Admin loads the demo company
+  await page.goto('/admin?tab=general');
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await expect(page.locator('.ws-name', { hasText: 'Demo company' })).toBeVisible();
+
+  // Dropdown lists hold every choice list, including default status options
+  await page.goto('/admin?tab=lists');
+  await expect(page.locator('.chip-list li', { hasText: 'Awareness of services' })).toBeVisible();
+  await expect(page.locator('.chip-list li', { hasText: 'Lakeside' })).toBeVisible();
+  const opt = page.getByLabel('Status options for new boards option 1');
+  await opt.fill('To do');
+  await page.locator('.admin-card', { hasText: 'Status options for new boards' }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.toast', { hasText: 'Settings saved' })).toBeVisible();
+
+  // Company view groups demo projects by goal
+  await page.getByRole('link', { name: 'Company view' }).click();
+  await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
+
+  // Teams and workload: Operations people, with hours over the next weeks
+  await page.getByRole('link', { name: 'Teams & workload' }).click();
+  await page.getByRole('tab', { name: 'Operations' }).click();
+  const maya = page.locator('tr', { hasText: 'Maya Torres' });
+  await expect(maya).toBeVisible();
+  await maya.locator('.load-cell').first().click();
+  await expect(page.locator('.modal')).toContainText('Maya Torres');
+  await page.getByLabel('Close').click();
+
+  // Rollout grid on a demo project
+  await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
+  const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
+  await expect(cell).toHaveAttribute('aria-label', /not done/);
+  await cell.click();
+  await expect(cell).toHaveAttribute('aria-label', /done, waiting to confirm/);
+
+  // Scorecards: monthly location scores and a quarterly review
+  await page.getByRole('link', { name: 'Scorecards' }).click();
+  await page.getByLabel('Project').selectOption({ label: 'Hospitality standard' });
+  await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
+  await expect(page.locator('.score-table')).toContainText('Water offered in waiting room');
+  await page.locator('tr', { hasText: 'Hospitality standard' }).getByRole('button', { name: 'Open review' }).click();
+  await page.getByRole('dialog').locator('textarea').fill('Most regions improved; South still needs training.');
+  await page.getByRole('button', { name: 'Continue as planned' }).click();
+  await expect(page.locator('.co-attention li', { hasText: 'Continue as planned' })).toBeVisible();
+
+  // The CEO / COO report reads the same live data
+  await page.getByRole('link', { name: 'CEO / COO report' }).click();
+  await expect(page.locator('.report-block').first()).toContainText('active');
+  await expect(page.locator('.report')).toContainText('Hospitality standard');
 });
 
 test('viewers can look but not change', async ({ page }) => {

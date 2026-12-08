@@ -2,7 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { one, q } from './db';
-import { DEFAULT_SETTINGS, PALETTE, type Settings, type User } from './types';
+import { DEFAULT_SETTINGS, PALETTE, PRIORITY_LABELS, STATUS_LABELS, type Label, type Settings, type User } from './types';
 
 const derive = promisify(scrypt);
 export const SESSION_COOKIE = 'loom_session';
@@ -40,7 +40,7 @@ export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   return one<User>(
-    `SELECT u.id, u.name, u.email, u.color, u.role FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id
      WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);
 }
 
@@ -59,6 +59,8 @@ export async function getSettings(): Promise<Settings> {
   const out: Settings = { ...DEFAULT_SETTINGS };
   for (const r of rows) if (r.key in out) (out as unknown as Record<string, unknown>)[r.key] = r.value;
   out.rules = { ...DEFAULT_SETTINGS.rules, ...(out.rules ?? {}) };
+  if (!out.statusLabels?.length) out.statusLabels = STATUS_LABELS.map((l) => ({ ...l }));
+  if (!out.priorityLabels?.length) out.priorityLabels = PRIORITY_LABELS.map((l) => ({ ...l }));
   return out;
 }
 
@@ -117,4 +119,19 @@ export function siteOrigin(_req?: Request): string | null {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   return null;
+}
+
+/** Validates a dropdown's labels: a name, a color, and for status whether it means done. */
+export function cleanLabels(input: unknown, prefix: string): Label[] {
+  if (!Array.isArray(input) || !input.length || input.length > 20) throw new Error('Give between 1 and 20 options');
+  const seen = new Set<string>();
+  return input.map((raw, i) => {
+    const l = raw as Partial<Label>;
+    let id = typeof l.id === 'string' && /^[a-z0-9_]{1,40}$/i.test(l.id) ? l.id : `${prefix}_${Date.now().toString(36)}${i}`;
+    if (seen.has(id)) id = `${id}_${i}`;
+    seen.add(id);
+    const label = String(l.label ?? '').trim().slice(0, 40);
+    if (!label) throw new Error('Every option needs a name');
+    return { id, label, color: /^#[0-9a-f]{6}$/i.test(String(l.color)) ? String(l.color) : PALETTE[11], ...(l.done ? { done: true } : {}) };
+  });
 }

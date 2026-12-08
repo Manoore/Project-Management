@@ -16,6 +16,7 @@ import { TimelineView } from './TimelineView';
 import { ItemPanel } from './ItemPanel';
 import { AutomationsDialog } from './Automations';
 import { ProjectOverview } from './ProjectOverview';
+import { RolloutView } from './RolloutView';
 import { HoursPrompt } from '../HoursPrompt';
 import { hoursColumns } from '@/lib/health';
 
@@ -25,6 +26,7 @@ const VIEWS = [
   { id: 'kanban', name: 'Kanban', icon: 'kanban' },
   { id: 'calendar', name: 'Calendar', icon: 'calendar' },
   { id: 'timeline', name: 'Timeline', icon: 'timeline' },
+  { id: 'rollout', name: 'Rollout', icon: 'target' },
 ] as const;
 export type ViewId = (typeof VIEWS)[number]['id'];
 
@@ -155,6 +157,7 @@ export function BoardView({ id }: { id: number }) {
         {view === 'kanban' && <KanbanView {...vp} />}
         {view === 'calendar' && <CalendarView {...vp} />}
         {view === 'timeline' && <TimelineView {...vp} />}
+        {view === 'rollout' && <RolloutView {...vp} />}
       </div>
       {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
       {b.askHours && <ActualHoursDialog b={b} itemId={b.askHours} />}
