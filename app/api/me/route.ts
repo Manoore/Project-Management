@@ -5,7 +5,7 @@ import type { BoardSummary, DashboardSummary, User, Workspace } from '@/lib/type
 
 export const GET = route(async (_req, user) => {
   const [users, workspaces, boards, dashboards, unread] = await Promise.all([
-    q<User>('SELECT id, name, email, color, role FROM wm_users ORDER BY name'),
+    q<User>('SELECT id, name, email, color, role, department, hours_per_week FROM wm_users ORDER BY name'),
     q<Workspace>('SELECT id, name, color FROM wm_workspaces ORDER BY position, id'),
     q<BoardSummary>('SELECT id, workspace_id, name, position FROM wm_boards ORDER BY position, id'),
     q<DashboardSummary>('SELECT id, workspace_id, name FROM wm_dashboards ORDER BY id'),
@@ -16,5 +16,5 @@ export const GET = route(async (_req, user) => {
     w.dashboards = dashboards.filter((d) => d.workspace_id === w.id);
   }
   const s = await getSettings();
-  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments });
+  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels });
 });

@@ -1,11 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
-export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[] }
+export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
 export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null };
 
 const TITLES: Record<ColumnType, string> = {
@@ -13,10 +13,10 @@ const TITLES: Record<ColumnType, string> = {
   text: 'Text', numbers: 'Numbers', checkbox: 'Checkbox',
 };
 
-export function newColumn(type: ColumnType): Column {
+export function newColumn(type: ColumnType, defaults?: { status?: Label[]; priority?: Label[] }): Column {
   const c: Column = { id: `c_${Math.random().toString(36).slice(2, 9)}`, title: TITLES[type], type };
-  if (type === 'status') c.labels = STATUS_LABELS.map((l) => ({ ...l }));
-  if (type === 'priority') c.labels = PRIORITY_LABELS.map((l) => ({ ...l }));
+  if (type === 'status') c.labels = (defaults?.status?.length ? defaults.status : STATUS_LABELS).map((l) => ({ ...l }));
+  if (type === 'priority') c.labels = (defaults?.priority?.length ? defaults.priority : PRIORITY_LABELS).map((l) => ({ ...l }));
   return c;
 }
 
@@ -96,6 +96,13 @@ export function useBoard(boardId: number) {
     return b;
   }, [boardId, load]);
 
+  const setRollout = useCallback(async (itemId: number, location: string, state: RolloutState | null) => {
+    const before = dataRef.current?.rollout ?? [];
+    const rest = before.filter((r) => !(r.item_id === itemId && r.location === location));
+    patchLocal((d) => ({ ...d, rollout: state ? [...rest, { item_id: itemId, location, state, updated_by: null, updated_at: new Date().toISOString() }] : rest }));
+    if (!(await attempt(api(`/items/${itemId}/rollout`, 'POST', { location, state })))) patchLocal((d) => ({ ...d, rollout: before }));
+  }, []);
+
   const setColumns = useCallback((columns: Column[]) => saveBoard({ columns }), [saveBoard]);
 
   const addGroup = useCallback(async (top = false) => {
@@ -130,7 +137,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, askHours, setAskHours, saveOverview, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, saveOverview, setRollout, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

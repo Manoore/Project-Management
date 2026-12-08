@@ -2,7 +2,7 @@
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import type { Automation, Board, Group, Role, Settings, User } from '@/lib/types';
+import type { Automation, Board, Group, Label, Location, Role, Settings, User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar } from './cells';
 import { Icon } from './Icon';
@@ -20,6 +20,7 @@ const TABS = [
   { id: 'access', name: 'Sign-up & access', icon: 'user' },
   { id: 'workspaces', name: 'Workspaces', icon: 'folder' },
   { id: 'automations', name: 'Automation rules', icon: 'bolt' },
+  { id: 'lists', name: 'Dropdown lists', icon: 'table' },
   { id: 'general', name: 'General', icon: 'dashboard' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -65,6 +66,7 @@ export function AdminView() {
         {tab === 'access' && <Access data={data} save={saveSettings} />}
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'automations' && <Rules data={data} reload={load} />}
+        {tab === 'lists' && <Lists data={data} save={saveSettings} />}
         {tab === 'general' && <General data={data} save={saveSettings} />}
       </div>
     </div>
@@ -236,11 +238,111 @@ function General({ data, save }: { data: Data; save: (p: Partial<Settings>) => v
           <button className="btn primary" onClick={() => save({ orgName: name })}>Save</button>
         </div>
       </div>
+      <DemoCard />
+    </section>
+  );
+}
+
+function DemoCard() {
+  const { reload, workspaces } = useApp();
+  const [busy, setBusy] = useState(false);
+  const has = workspaces.some((w) => w.name === 'Demo company');
+  const run = async (method: 'POST' | 'DELETE') => {
+    if (method === 'DELETE' && !await askConfirm({ title: 'Remove demo data', message: 'Remove the Demo company workspace and its 10 demo people? Your own boards are not touched.', action: 'Remove' })) return;
+    setBusy(true);
+    const ok = await attempt(api('/admin/demo', method));
+    setBusy(false);
+    if (ok) { await reload(); toast(method === 'POST' ? 'Demo company loaded. Open Company view to see it.' : 'Demo data removed'); }
+  };
+  return (
+    <div className="admin-card">
+      <h3>Demo company</h3>
+      <p className="muted small">Fills Loomwork with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 teams with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
+      <div className="row gap">
+        <button className="btn primary" disabled={busy} onClick={() => run('POST')}>{has ? 'Reload demo data' : 'Load demo data'}</button>
+        {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
+      </div>
+    </div>
+  );
+}
+
+function Lists({ data, save }: { data: Data; save: (p: Partial<Settings>) => void }) {
+  return (
+    <section className="admin-cards">
+      <p className="muted small">Every choice list people pick from across Loomwork. Changes apply right away.</p>
       <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The teams that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
+      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} />
+      <LabelsCard title="Status options for new boards" hint="New boards start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing boards keep their own, which you can edit from a column's menu."
+        items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
+      <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
+        items={data.settings.priorityLabels} onSave={(priorityLabels) => save({ priorityLabels })} />
     </section>
+  );
+}
+
+function LabelsCard({ title, hint, items, withDone, onSave }: { title: string; hint: string; items: Label[]; withDone?: boolean; onSave: (v: Label[]) => void }) {
+  const [rows, setRows] = useState<Label[]>(items);
+  useEffect(() => setRows(items), [items]);
+  const set = (i: number, patch: Partial<Label>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const dirty = JSON.stringify(rows) !== JSON.stringify(items);
+  return (
+    <div className="admin-card">
+      <h3>{title}</h3>
+      <p className="muted small">{hint}</p>
+      <ul className="label-rows">
+        {rows.map((l, i) => (
+          <li key={l.id}>
+            <input type="color" value={l.color} onChange={(e) => set(i, { color: e.target.value })} aria-label={`Color for ${l.label || 'option'}`} />
+            <input className="grow" value={l.label} onChange={(e) => set(i, { label: e.target.value })} aria-label={`${title} option ${i + 1}`} />
+            {withDone && <label className="row gap-s small"><input type="checkbox" checked={!!l.done} onChange={(e) => set(i, { done: e.target.checked || undefined })} />Means done</label>}
+            <button className="icon-btn" aria-label={`Remove ${l.label}`} disabled={rows.length <= 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>
+          </li>
+        ))}
+      </ul>
+      <div className="row gap">
+        <button className="btn" onClick={() => setRows([...rows, { id: `n_${Date.now().toString(36)}`, label: 'New option', color: '#9aa5b1' }])}>Add option</button>
+        <span className="grow" />
+        {dirty && <button className="btn" onClick={() => setRows(items)}>Undo</button>}
+        <button className="btn primary" disabled={!dirty} onClick={() => onSave(rows)}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function LocationsCard({ items, onSave }: { items: Location[]; onSave: (v: Location[]) => void }) {
+  const [name, setName] = useState('');
+  const [region, setRegion] = useState('');
+  const add = () => {
+    const n = name.trim();
+    if (!n || items.some((l) => l.name === n)) return;
+    onSave([...items, { name: n, region: region.trim() }]);
+    setName('');
+  };
+  const regions = [...new Set(items.map((l) => l.region || 'No region'))];
+  return (
+    <div className="admin-card">
+      <h3>Locations</h3>
+      <p className="muted small">Clinics, stores or sites that rollout projects reach. Each project picks its locations, and its Rollout tab shows every action item across them.</p>
+      {regions.map((r) => (
+        <div key={r}>
+          <p className="small"><strong>{r}</strong></p>
+          <ul className="chip-list">
+            {items.filter((l) => (l.region || 'No region') === r).map((l) => (
+              <li key={l.name}>{l.name}<button className="icon-btn" aria-label={`Remove ${l.name}`} onClick={() => onSave(items.filter((x) => x.name !== l.name))}>✕</button></li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <form className="row gap" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Berea clinic" aria-label="New location name" />
+        <input list="loc-regions" value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Region, e.g. Cleveland" aria-label="New location region" />
+        <datalist id="loc-regions">{[...new Set(items.map((l) => l.region).filter(Boolean))].map((r) => <option key={r} value={r} />)}</datalist>
+        <button className="btn">Add</button>
+      </form>
+    </div>
   );
 }
 

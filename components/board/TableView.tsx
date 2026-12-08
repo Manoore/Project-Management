@@ -1,4 +1,5 @@
 'use client';
+import { useApp } from '../Shell';
 import { askConfirm, askText } from '../dialogs';
 import { useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
@@ -201,6 +202,7 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
 }
 
 export function AddColumn({ b }: { b: ViewProps['b'] }) {
+  const { statusLabels, priorityLabels } = useApp();
   const [el, setEl] = useState<HTMLElement | null>(null);
   return (
     <>
@@ -209,7 +211,7 @@ export function AddColumn({ b }: { b: ViewProps['b'] }) {
         <Popover anchor={el} onClose={() => setEl(null)} width={260} align="end">
           <div className="menu type-menu">
             {COLUMN_TYPES.map((t) => (
-              <button key={t.type} onClick={() => { b.setColumns([...b.data!.board.columns, newColumn(t.type)]); setEl(null); }}>
+              <button key={t.type} onClick={() => { b.setColumns([...b.data!.board.columns, newColumn(t.type, { status: statusLabels, priority: priorityLabels })]); setEl(null); }}>
                 <span className={`type-dot t-${t.type}`} /><span><strong>{t.name}</strong><span className="muted small block">{t.hint}</span></span>
               </button>
             ))}

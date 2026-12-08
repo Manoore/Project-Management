@@ -1,6 +1,6 @@
 import { q } from '@/lib/db';
 import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
-import { getSettings } from '@/lib/auth';
+import { cleanLabels, getSettings } from '@/lib/auth';
 
 export const PATCH = route(async (req, user) => {
   requireAdmin(user);
@@ -22,6 +22,18 @@ export const PATCH = route(async (req, user) => {
     if (b[key] === undefined) continue;
     if (!Array.isArray(b[key])) throw new HttpError(400, 'Invalid list');
     patch[key] = [...new Set((b[key] as unknown[]).map((v) => String(v).trim().slice(0, 80)).filter(Boolean))].slice(0, 30);
+  }
+  for (const [key, prefix] of [['statusLabels', 's'], ['priorityLabels', 'p']] as const) {
+    if (b[key] === undefined) continue;
+    try { patch[key] = cleanLabels(b[key], prefix); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    if (key === 'statusLabels' && !(patch[key] as { done?: boolean }[]).some((l) => l.done)) throw new HttpError(400, 'Mark at least one status as meaning done');
+  }
+  if (b.locations !== undefined) {
+    if (!Array.isArray(b.locations)) throw new HttpError(400, 'Invalid locations');
+    const seen = new Set<string>();
+    patch.locations = (b.locations as { name?: unknown; region?: unknown }[]).map((l) => ({
+      name: String(l?.name ?? '').trim().slice(0, 80), region: String(l?.region ?? '').trim().slice(0, 60),
+    })).filter((l) => l.name && !seen.has(l.name) && seen.add(l.name)).slice(0, 200);
   }
   if (b.rules !== undefined) {
     const r = (b.rules ?? {}) as Record<string, unknown>;

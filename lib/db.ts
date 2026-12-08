@@ -128,6 +128,21 @@ CREATE TABLE IF NOT EXISTS wm_rule_log (
   rule TEXT NOT NULL, item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (rule, item_id));
 CREATE TABLE IF NOT EXISTS wm_revoked_emails (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAULT 6;
+CREATE TABLE IF NOT EXISTS wm_rollout (
+  item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, location TEXT NOT NULL,
+  state TEXT NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (item_id, location));
+CREATE TABLE IF NOT EXISTS wm_scores (
+  board_id INTEGER NOT NULL REFERENCES wm_boards(id) ON DELETE CASCADE, month TEXT NOT NULL, location TEXT NOT NULL,
+  question TEXT NOT NULL, yes BOOLEAN NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (board_id, month, location, question));
+CREATE TABLE IF NOT EXISTS wm_reviews (
+  id SERIAL PRIMARY KEY, board_id INTEGER NOT NULL REFERENCES wm_boards(id) ON DELETE CASCADE,
+  due DATE NOT NULL, status TEXT NOT NULL DEFAULT 'open', notes TEXT NOT NULL DEFAULT '',
+  decision TEXT, decided_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, decided_at TIMESTAMPTZ,
+  UNIQUE (board_id, due));
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);

@@ -3,7 +3,7 @@ import { askConfirm, askText, DialogHost } from './dialogs';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Notification, User, Workspace } from '@/lib/types';
+import type { Label, Location, Notification, User, Workspace } from '@/lib/types';
 import { api, attempt } from './api';
 import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
@@ -12,7 +12,7 @@ import { relTime } from './util';
 import { ChangePasswordDialog } from './AccountDialogs';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[];
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[];
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -22,7 +22,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[] };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[] };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -88,7 +88,9 @@ function Sidebar() {
       <nav className="side-nav">
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
         <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>
+        <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>
         <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>
+        <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>
         <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>
         <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}

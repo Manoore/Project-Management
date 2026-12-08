@@ -18,12 +18,17 @@ export interface Timeline { start: string; end: string }
 export type CellValue = string | number | boolean | number[] | Timeline | null;
 
 export type Role = 'admin' | 'member' | 'viewer';
-export interface User { id: number; name: string; email: string; color: string; role: Role }
+export interface User { id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number }
 export interface Settings {
   orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
-  goals: string[]; departments: string[]; rules: CompanyRules;
+  goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];
+  statusLabels: Label[]; priorityLabels: Label[];
 }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+/** A clinic, store or site that rollout projects reach. */
+export interface Location { name: string; region: string }
+export type RolloutState = 'done' | 'confirmed';
+export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -33,9 +38,9 @@ export interface Measure {
 /** Project details that sit above the task list: why it exists and how success is measured. */
 export interface Overview {
   goal: string; department: string; owner_id: number | null; sponsor_id: number | null;
-  start: string; go_live: string; measures: Measure[];
+  start: string; go_live: string; measures: Measure[]; locations: string[]; score_items: string[];
 }
-export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [] };
+export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [] };
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
@@ -130,3 +135,9 @@ export const IDEA_STAGES: { id: IdeaStage; label: string; color: string }[] = [
 export const IDEA_KINDS: { id: IdeaKind; label: string }[] = [
   { id: 'project', label: 'Project' }, { id: 'feature', label: 'Feature' }, { id: 'improvement', label: 'Improvement' },
 ];
+
+export type ReviewDecision = 'continue' | 'adjust' | 'pause';
+export interface Review {
+  id: number; board_id: number; board_name?: string; due: string; status: 'open' | 'decided';
+  notes: string; decision: ReviewDecision | null; decided_by: number | null; decided_at: string | null;
+}

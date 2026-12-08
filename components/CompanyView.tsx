@@ -111,7 +111,7 @@ export function CompanyView() {
           })}
           {!data.goals.some((g) => g.projects.some(keep)) && <p className="muted">No projects match.</p>}
           {user.role === 'admin' && data.totals.goals === 0 && (
-            <p className="muted small">Tip: add your company goals in <Link href="/admin?tab=general">Admin → General</Link>, then pick one on each project&apos;s Overview tab.</p>
+            <p className="muted small">Tip: add your company goals in <Link href="/admin?tab=lists">Admin → Dropdown lists</Link>, then pick one on each project&apos;s Overview tab.</p>
           )}
 
           <section className="co-goal">
