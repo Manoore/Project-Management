@@ -21,9 +21,9 @@ export type Role = 'admin' | 'member' | 'viewer';
 export interface User { id: number; name: string; email: string; color: string; role: Role }
 export interface Settings {
   orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
-  goals: string[]; departments: string[];
+  goals: string[]; departments: string[]; rules: CompanyRules;
 }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [] };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -40,7 +40,23 @@ export interface Group { id: number; board_id: number; title: string; color: str
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
+  handoff?: HandoffPlan | null;
 }
+/** Set on a task that needs another team to confirm it once it is done. */
+export interface HandoffPlan { to_user: number | null; to_team: string; ask: string; due_days: number }
+export type HandoffStatus = 'open' | 'confirmed' | 'not_right';
+export interface Handoff {
+  id: number; board_id: number; item_id: number; confirm_item_id: number | null;
+  from_user: number | null; to_user: number | null; from_team: string; to_team: string; ask: string;
+  status: HandoffStatus; due: string | null; response: string; created_at: string; resolved_at: string | null;
+  item_name?: string; board_name?: string;
+}
+export interface CompanyRules {
+  handoffTasks: boolean; confirmDays: number;
+  stuckAlerts: boolean; stuckDays: number;
+  overdueAlerts: boolean; overdueDays: number;
+}
+export const DEFAULT_RULES: CompanyRules = { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 };
 export interface BoardSummary { id: number; workspace_id: number; name: string; position: number }
 export interface Board extends BoardSummary { description: string; columns: Column[]; overview: Overview }
 export interface DashboardSummary { id: number; workspace_id: number; name: string }

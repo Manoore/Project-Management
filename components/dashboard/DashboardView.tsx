@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from '../dialogs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -67,7 +68,7 @@ export function DashboardView({ id }: { id: number }) {
             <button className="btn" onClick={(e) => setBoardsEl(e.currentTarget)}><Icon name="board" />{d.board_ids.length} {d.board_ids.length === 1 ? 'board' : 'boards'}</button>
             <button className="btn primary" onClick={(e) => setAddEl(e.currentTarget)}><Icon name="plus" />Add widget</button>
             <button className="icon-btn" aria-label="Delete dashboard" title="Delete dashboard" onClick={async () => {
-              if (!window.confirm(`Delete dashboard "${d.name}"?`)) return;
+              if (!await askConfirm({ title: 'Delete dashboard', message: `Delete dashboard "${d.name}"?` })) return;
               if (await attempt(api(`/dashboards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
             }}><Icon name="trash" /></button>
           </div>

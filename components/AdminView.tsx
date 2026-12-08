@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { Automation, Board, Group, Role, Settings, User } from '@/lib/types';
@@ -76,7 +77,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const [q, setQ] = useState('');
   const setRole = async (u: AdminUser, role: Role) => { if (await attempt(api(`/admin/users/${u.id}`, 'PATCH', { role }))) { await reload(); reloadApp(); toast(`${u.name} is now ${role === 'admin' ? 'an admin' : `a ${role}`}`); } };
   const remove = async (u: AdminUser) => {
-    if (!window.confirm(`Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`)) return;
+    if (!await askConfirm({ title: 'Remove member', message: `Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`, action: 'Remove' })) return;
     if (await attempt(api(`/admin/users/${u.id}`, 'DELETE'))) { await reload(); reloadApp(); }
   };
   const link = async (u: AdminUser) => {
@@ -166,14 +167,14 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
 
 function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const rename = async (w: AdminWorkspace) => {
-    const name = window.prompt('Workspace name', w.name);
+    const name = await askText({ title: 'Rename workspace', label: 'Workspace name', value: w.name, action: 'Save' });
     if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
-    if (window.confirm(`Delete workspace "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.`) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
+    if (await askConfirm({ title: 'Delete workspace', message: `Delete workspace "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
-    const name = window.prompt('Workspace name', 'New workspace');
+    const name = await askText({ title: 'New workspace', label: 'Workspace name', value: 'New workspace' });
     if (name?.trim() && await attempt(api('/workspaces', 'POST', { name }))) reload();
   };
   return (
@@ -198,7 +199,7 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
 function Rules({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const { userById } = useApp();
   const toggle = async (a: AdminAutomation) => { if (await attempt(api(`/automations/${a.id}`, 'PATCH', { enabled: !a.enabled }))) reload(); };
-  const remove = async (a: AdminAutomation) => { if (window.confirm('Delete this automation?') && await attempt(api(`/automations/${a.id}`, 'DELETE'))) reload(); };
+  const remove = async (a: AdminAutomation) => { if (await askConfirm({ title: 'Delete automation', message: 'Delete this automation?' }) && await attempt(api(`/automations/${a.id}`, 'DELETE'))) reload(); };
   return (
     <section>
       <div className="row between admin-head"><h2>{data.automations.length} automation rules</h2></div>

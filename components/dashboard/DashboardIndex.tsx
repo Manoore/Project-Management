@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from '../dialogs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, attempt } from '../api';
@@ -12,7 +13,7 @@ export function DashboardIndex() {
   const create = async () => {
     const ws = workspaces[0];
     if (!ws) return;
-    const name = window.prompt('Dashboard name', 'New dashboard');
+    const name = await askText({ title: 'New dashboard', label: 'Dashboard name', value: 'New dashboard' });
     if (!name?.trim()) return;
     const r = await attempt(api<{ id: number }>('/dashboards', 'POST', { workspace_id: ws.id, name }));
     await reload();

@@ -7,10 +7,10 @@ export interface CompanyProject {
   owner: string | null; sponsor: string | null; go_live: string;
   health: ProjectHealth; measure: (Measure & { stale: boolean }) | null; measureCount: number;
 }
-export interface Attention { kind: 'behind' | 'stuck' | 'stale' | 'no_measure'; title: string; detail: string; href: string }
+export interface Attention { kind: 'behind' | 'stuck' | 'stale' | 'no_measure' | 'handoff'; title: string; detail: string; href: string }
 export interface DepartmentRow { name: string; projects: number; open: number; overdue: number; stuck: number; behind: number }
 export interface CompanyData {
-  totals: { active: number; on_track: number; at_risk: number; behind: number; overdue: number; stuck: number; goals: number };
+  totals: { active: number; on_track: number; at_risk: number; behind: number; overdue: number; stuck: number; goals: number; handoffs: number };
   goals: { name: string; projects: CompanyProject[] }[];
   attention: Attention[]; departments: DepartmentRow[];
 }
@@ -51,7 +51,7 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
     };
   });
 
-  const order: Record<Attention['kind'], number> = { behind: 0, stuck: 1, stale: 2, no_measure: 3 };
+  const order: Record<Attention['kind'], number> = { behind: 0, handoff: 1, stuck: 2, stale: 3, no_measure: 4 };
   attention.sort((a, b) => order[a.kind] - order[b.kind]);
 
   const goalNames = [...new Set([...goalOrder, ...projects.map((p) => p.goal)])]
@@ -80,7 +80,7 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
       behind: projects.filter((p) => p.health.status === 'behind').length,
       overdue: projects.reduce((s, p) => s + p.health.overdue, 0),
       stuck: projects.reduce((s, p) => s + p.health.blocked, 0),
-      goals: goals.filter((g) => g.name !== NO_GOAL).length,
+      goals: goals.filter((g) => g.name !== NO_GOAL).length, handoffs: 0,
     },
     goals, attention, departments: [...depts.values()].sort((a, b) => b.open - a.open),
   };

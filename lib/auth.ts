@@ -58,6 +58,7 @@ export async function getSettings(): Promise<Settings> {
   const rows = await q<{ key: string; value: unknown }>('SELECT key, value FROM wm_settings');
   const out: Settings = { ...DEFAULT_SETTINGS };
   for (const r of rows) if (r.key in out) (out as unknown as Record<string, unknown>)[r.key] = r.value;
+  out.rules = { ...DEFAULT_SETTINGS.rules, ...(out.rules ?? {}) };
   return out;
 }
 

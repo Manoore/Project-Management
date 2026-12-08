@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from '../dialogs';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { Column, Item } from '@/lib/types';
@@ -74,7 +75,7 @@ export function BoardView({ id }: { id: number }) {
   const openItem = (itemId: number) => setParam('item', String(itemId));
   const deleteBoard = async () => {
     setMenuEl(null);
-    if (!window.confirm(`Delete board "${data.board.name}" and all its items? This cannot be undone.`)) return;
+    if (!await askConfirm({ title: 'Delete board', message: `Delete board "${data.board.name}" and all its items? This cannot be undone.` })) return;
     if (await attempt(api(`/boards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
   };
   const newItem = async () => {

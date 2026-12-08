@@ -18,6 +18,7 @@ const ATTENTION: Record<string, { label: string; color: string }> = {
   behind: { label: 'Behind', color: HEALTH.behind.color },
   stuck: { label: 'Stuck', color: '#c8333f' },
   stale: { label: 'No update', color: '#8a63d2' },
+  handoff: { label: 'Handoff stuck', color: '#c8333f' },
   no_measure: { label: 'No measure', color: '#f2a93b' },
 };
 
@@ -59,6 +60,9 @@ export function CompanyView() {
             <span className="muted small">{s.hint}</span>
           </button>
         ))}
+        <Link href="/handoffs" className="co-stat">
+          <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One team done, next to confirm</span>
+        </Link>
       </div>
 
       <div className="co-layout">

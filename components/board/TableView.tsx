@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from '../dialogs';
 import { useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
 import { COLUMN_TYPES, PALETTE } from '@/lib/types';
@@ -121,7 +122,7 @@ export function TableView({ b, items, openItem }: ViewProps) {
             <option value="">Move to group…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
-          <button className="btn danger" onClick={() => { if (window.confirm(`Delete ${selected.length} item(s)?`)) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
+          <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete items', message: `Delete ${selected.length} item(s)?` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
@@ -146,7 +147,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
               {PALETTE.map((c) => <button key={c} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => { b.updateGroup(g.id, { color: c }); setEl(null); }} />)}
             </div>
             <hr />
-            <button className="danger" onClick={() => { setEl(null); if (window.confirm(`Delete group "${g.title}" and its ${count} item(s)?`)) b.deleteGroup(g.id); }}><Icon name="trash" />Delete group</button>
+            <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete group', message: `Delete group "${g.title}" and its ${count} item(s)?` })) b.deleteGroup(g.id); }}><Icon name="trash" />Delete group</button>
           </div>
         </Popover>
       )}
@@ -190,7 +191,7 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
               <button onClick={() => move(-1)}><Icon name="chevron" className="flip" />Move left</button>
               <button onClick={() => move(1)}><Icon name="chevron" />Move right</button>
               <hr />
-              <button className="danger" onClick={() => { setEl(null); if (window.confirm(`Delete column "${col.title}"? Its values are removed from every item.`)) b.setColumns(cols.filter((x) => x.id !== col.id)); }}><Icon name="trash" />Delete column</button>
+              <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete column', message: `Delete column "${col.title}"? Its values are removed from every item.` })) b.setColumns(cols.filter((x) => x.id !== col.id)); }}><Icon name="trash" />Delete column</button>
             </div>
           )}
         </Popover>

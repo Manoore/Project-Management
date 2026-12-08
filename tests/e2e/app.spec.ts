@@ -205,6 +205,52 @@ test('project overview, company view and my week', async ({ page }) => {
   await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toContainText('Blocked');
 });
 
+test('in-app dialogs, and handoffs between teams', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Naming a new workspace happens in an in-app dialog, not a browser prompt
+  page.on('dialog', () => { throw new Error('Browser dialog should not appear'); });
+  await page.getByTitle('Add workspace').click();
+  const dlg = page.getByRole('dialog', { name: 'New workspace' });
+  await dlg.getByLabel('Workspace name').fill('Clinics');
+  await dlg.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
+
+  // Mark a task as needing confirmation, then finish it
+  await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
+  await page.getByLabel('Open Write help center articles').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.locator('.handoff-box').getByRole('button', { name: 'Add' }).click();
+  await page.getByLabel('What should they confirm?').fill('Articles reviewed by support');
+  await page.getByLabel('Who confirms it').selectOption({ label: 'Ada Owner' });
+  await page.locator('.handoff-box').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.handoff-box')).toContainText('Articles reviewed by support');
+  await page.getByLabel('Close panel').click();
+  const row = page.locator('.grid-row.item', { hasText: 'Write help center articles' });
+  await row.locator('.cell-status').first().click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
+  await expect(page.locator('.grid-row.item', { hasText: 'Confirm: Articles reviewed by support' })).toBeVisible();
+
+  // The receiver confirms it from My week
+  await page.getByRole('link', { name: 'My week' }).click();
+  const section = page.locator('.mw-section', { hasText: 'To confirm for others' });
+  await expect(section).toContainText('Articles reviewed by support');
+  await section.getByRole('button', { name: 'Confirm Articles reviewed by support' }).click();
+  await expect(page.locator('.mw-section', { hasText: 'To confirm for others' })).toHaveCount(0);
+
+  // Handoffs page shows it answered, and admins can tune the rules
+  await page.getByRole('link', { name: 'Handoffs' }).click();
+  await expect(page.locator('.co-attention li', { hasText: 'Articles reviewed by support' })).toContainText('Confirmed');
+  await page.getByLabel('Days before a handoff is stuck').selectOption('5');
+  await page.reload();
+  await expect(page.getByLabel('Days before a handoff is stuck')).toHaveValue('5');
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);

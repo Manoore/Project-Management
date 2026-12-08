@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, AutomationAction, AutomationTrigger, Board, Overview, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[] }
-export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue> };
+export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null };
 
 const TITLES: Record<ColumnType, string> = {
   status: 'Status', priority: 'Priority', person: 'Person', date: 'Date', timeline: 'Timeline',
@@ -48,6 +48,9 @@ export function useBoard(boardId: number) {
       const cols = dataRef.current?.board.columns ?? [];
       const status = cols.find((c) => c.type === 'status');
       const actual = hoursColumns(cols).actual;
+      const finished = !!(status && patch.values && status.id in patch.values && status.labels?.find((l) => l.id === patch.values![status.id])?.done);
+      // Finishing a handed-off task (or a confirmation) adds or changes other tasks on the board.
+      if (finished && (item.handoff || before?.name.startsWith('Confirm: '))) load();
       if (status && actual && patch.values && status.id in patch.values && item.values[actual.id] == null
         && status.labels?.find((l) => l.id === patch.values![status.id])?.done) setAskHours(id);
       return item;
@@ -55,7 +58,7 @@ export function useBoard(boardId: number) {
       toast((e as Error).message);
       if (before) replaceItem(before);
     }
-  }, []);
+  }, [load]);
 
   const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false) => {
     const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top }));
