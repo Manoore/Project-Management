@@ -69,7 +69,6 @@ export function projectHealth(board: Pick<Board, 'columns' | 'overview'>, items:
   const reasons: string[] = [];
   let status: Health = 'on_track';
   if (total && done === total) status = 'done';
-  else if (!started && !done && !overdue && (!board.overview?.start || board.overview.start > today)) status = 'not_started';
   else {
     if (goLive && goLive < today) reasons.push('Go-live date has passed');
     if (overdue && overdue / Math.max(1, total - done) >= 0.25) reasons.push(`${overdue} of ${total - done} open tasks overdue`);
@@ -79,6 +78,8 @@ export function projectHealth(board: Pick<Board, 'columns' | 'overview'>, items:
       if (blocked) reasons.push(`${blocked} task${blocked === 1 ? '' : 's'} stuck`);
       if (goLive && daysBetween(today, goLive) <= 14 && progress < 0.6) reasons.push(`Go-live in ${daysBetween(today, goLive)} days, ${Math.round(progress * 100)}% done`);
       if (reasons.length) status = 'at_risk';
+      // Nothing begun and nothing wrong with the dates: the project simply hasn't started.
+      else if (!started && !done && (!board.overview?.start || board.overview.start > today)) status = 'not_started';
     }
   }
   let nextDate = next, nextLabel = 'Next task due';

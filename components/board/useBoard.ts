@@ -84,6 +84,18 @@ export function useBoard(boardId: number) {
     return b;
   }, [boardId, load]);
 
+  // Overview edits send only the fields that changed and the server merges them, so two quick
+  // edits can't overwrite each other. Only the newest response is applied locally.
+  const overviewSeq = useRef(0);
+  const saveOverview = useCallback(async (patch: Partial<Overview>) => {
+    const seq = ++overviewSeq.current;
+    patchLocal((d) => ({ ...d, board: { ...d.board, overview: { ...d.board.overview, ...patch } } }));
+    const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', { overview: patch }));
+    if (seq !== overviewSeq.current) return b;
+    if (b) patchLocal((d) => ({ ...d, board: { ...d.board, overview: b.overview } })); else load();
+    return b;
+  }, [boardId, load]);
+
   const setColumns = useCallback((columns: Column[]) => saveBoard({ columns }), [saveBoard]);
 
   const addGroup = useCallback(async (top = false) => {
@@ -118,7 +130,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, askHours, setAskHours, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, saveOverview, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

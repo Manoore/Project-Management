@@ -25,7 +25,7 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
   const data = b.data!;
   const ov = data.board.overview;
   const h = projectHealth(data.board, data.items);
-  const save = (patch: Partial<Overview>) => b.saveBoard({ overview: { ...ov, ...patch } });
+  const save = (patch: Partial<Overview>) => b.saveOverview(patch);
 
   const saveMeasure = (m: Measure) => {
     const exists = ov.measures.some((x) => x.id === m.id);
@@ -151,7 +151,8 @@ function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
   const set = (patch: Partial<Measure>) => setF({ ...f, ...patch });
   const submit = () => {
     if (!f.name.trim()) return;
-    onSave({ ...f, updated_at: f.current !== m.current || isNew ? new Date().toISOString() : f.updated_at });
+    // Saving a reading counts as updating it, even when the number hasn't changed.
+    onSave({ ...f, updated_at: new Date().toISOString() });
   };
   return (
     <Modal title={isNew ? 'Add success measure' : 'Success measure'} onClose={onClose}>
@@ -174,7 +175,7 @@ function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
           {!isNew && <button type="button" className="btn danger" onClick={() => onRemove(m.id)}>Remove</button>}
           <span className="grow" />
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary">Save measure</button>
+          <button className="btn primary">{isNew ? 'Save measure' : 'Save reading'}</button>
         </div>
       </form>
     </Modal>
