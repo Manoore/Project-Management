@@ -105,17 +105,24 @@ export function DashboardView({ id }: { id: number }) {
   );
 }
 
-/** Finds the matching column on each board, by id first and then by title and type. */
-function resolve(board: Board, key?: string): Column | undefined {
+/**
+ * Finds the matching column on a board: by id, then by title and type. A key may be a
+ * column id from another board (seeded widgets store ids), so that column's title and type are used.
+ */
+function resolve(board: Board, key: string | undefined, all: Board[]): Column | undefined {
   if (!key) return undefined;
-  return board.columns.find((c) => c.id === key) ?? board.columns.find((c) => colKey(c) === key);
+  const own = board.columns.find((c) => c.id === key);
+  if (own) return own;
+  const source = all.flatMap((b) => b.columns).find((c) => c.id === key);
+  const wanted = source ? colKey(source) : key;
+  return board.columns.find((c) => colKey(c) === wanted);
 }
 
 function WidgetCard({ w, data, columns, onChange, onRemove }: { w: Widget; data: Data; columns: Map<string, Column>; onChange: (w: Widget) => void; onRemove: () => void }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const spec = WIDGETS.find((x) => x.type === w.type)!;
   const options = [...columns.values()].filter((c) => spec.needs?.includes(c.type));
-  const ref = (() => { for (const b of data.boards) { const c = resolve(b, w.columnId); if (c) return c; } return undefined; })();
+  const ref = (() => { for (const b of data.boards) { const c = resolve(b, w.columnId, data.boards); if (c) return c; } return undefined; })();
   return (
     <section className={`widget w-${w.type}`}>
       <header>
@@ -165,7 +172,7 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     let n = 0;
     if (agg === 'count') n = data.items.length;
     else {
-      const nums = data.items.map((i) => { const c = resolve(boardOf.get(i.board_id)!, w.columnId); return c ? i.values[c.id] : null; }).filter((v): v is number => typeof v === 'number');
+      const nums = data.items.map((i) => { const c = resolve(boardOf.get(i.board_id)!, w.columnId, data.boards); return c ? i.values[c.id] : null; }).filter((v): v is number => typeof v === 'number');
       n = nums.reduce((a, x) => a + x, 0);
       if (agg === 'avg') n = nums.length ? n / nums.length : 0;
     }
@@ -177,7 +184,7 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     const buckets = new Map<string, Bucket>();
     const bump = (key: string, label: string, color: string) => { const x = buckets.get(key) ?? { key, label, color, n: 0 }; x.n++; buckets.set(key, x); };
     for (const i of data.items) {
-      const c = resolve(boardOf.get(i.board_id)!, w.columnId);
+      const c = resolve(boardOf.get(i.board_id)!, w.columnId, data.boards);
       const v = c ? i.values[c.id] : null;
       if (refCol.type === 'person') {
         const ids = (v as number[] | null) ?? [];
@@ -193,7 +200,7 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     list.sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99) || b.n - a.n);
     const total = list.reduce((a, b) => a + b.n, 0);
     if (w.type === 'battery') {
-      const done = data.items.filter((i) => isDone(i, resolve(boardOf.get(i.board_id)!, w.columnId))).length;
+      const done = data.items.filter((i) => isDone(i, resolve(boardOf.get(i.board_id)!, w.columnId, data.boards))).length;
       const pct = data.items.length ? Math.round((done / data.items.length) * 100) : 0;
       return (
         <div className="battery">
@@ -212,7 +219,7 @@ function WidgetBody({ w, data, refCol }: { w: Widget; data: Data; refCol?: Colum
     const per = new Map<number, { open: number; done: number }>();
     for (const i of data.items) {
       const b = boardOf.get(i.board_id)!;
-      const c = resolve(b, w.columnId);
+      const c = resolve(b, w.columnId, data.boards);
       const status = b.columns.find((x) => x.type === 'status');
       for (const u of ((c ? i.values[c.id] : null) as number[] | null) ?? []) {
         const x = per.get(u) ?? { open: 0, done: 0 };

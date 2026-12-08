@@ -88,14 +88,17 @@ export function describeValue(col: Column, v: CellValue, users: Map<number, stri
   return String(v);
 }
 
-export async function loadBoard(boardId: number): Promise<Board> {
-  const b = await one<Board>('SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = $1', [boardId]);
+/** Pass the transaction client when inside tx(), so the lookup doesn't wait on a second pooled connection. */
+export async function loadBoard(boardId: number, c?: PoolClient): Promise<Board> {
+  const sql = 'SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = $1';
+  const b = c ? (await c.query<Board>(sql, [boardId])).rows[0] : await one<Board>(sql, [boardId]);
   if (!b) throw new HttpError(404, 'Board not found');
   return b;
 }
 
-export async function userNames(): Promise<Map<number, string>> {
-  const rows = await q<{ id: number; name: string }>('SELECT id, name FROM wm_users');
+export async function userNames(c?: PoolClient): Promise<Map<number, string>> {
+  const sql = 'SELECT id, name FROM wm_users';
+  const rows = c ? (await c.query<{ id: number; name: string }>(sql)).rows : await q<{ id: number; name: string }>(sql);
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 

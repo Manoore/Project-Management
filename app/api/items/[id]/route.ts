@@ -22,7 +22,7 @@ export const PATCH = route(async (req, user, p) => {
   const item = await tx(async (c) => {
     const cur = (await c.query<Item>('SELECT * FROM wm_items WHERE id = $1 FOR UPDATE', [itemId])).rows[0];
     if (!cur) throw new HttpError(404, 'Item not found');
-    const board = await loadBoard(cur.board_id);
+    const board = await loadBoard(cur.board_id, c);
     const log = (t: string) => c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1,$2,$3,$4)', [board.id, itemId, user.id, t]);
     if (b.name !== undefined) {
       const name = text(b.name, 'Item name', 255);
@@ -40,7 +40,7 @@ export const PATCH = route(async (req, user, p) => {
       await c.query('UPDATE wm_items SET position = $1 WHERE id = $2', [b.position, itemId]);
     }
     if (b.values && typeof b.values === 'object') {
-      const names = await userNames();
+      const names = await userNames(c);
       for (const [colId, raw] of Object.entries(b.values as Record<string, unknown>)) {
         const col = board.columns.find((x) => x.id === colId);
         if (!col) throw new HttpError(400, 'Unknown column');
