@@ -1,13 +1,13 @@
-import { q } from '@/lib/db';
-import { body, id, json, route, text } from '@/lib/api';
-import { cleanColumns, loadBoard } from '@/lib/board-logic';
+import { q, tx } from '@/lib/db';
+import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
 import type { Automation, Group, Item } from '@/lib/types';
 
 export const GET = route(async (_req, _u, p) => {
   const board = await loadBoard(id(p.id));
   const [groups, items, automations] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
-    q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.created_at, i.updated_at,
+    q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.created_at, i.updated_at,
                (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count
              FROM wm_items i WHERE i.board_id = $1 ORDER BY i.position, i.id`, [board.id]),
     q<Automation>('SELECT id, board_id, trigger, action, enabled, runs FROM wm_automations WHERE board_id = $1 ORDER BY id', [board.id]),
@@ -21,6 +21,16 @@ export const PATCH = route(async (req, _u, p) => {
   const b = await body(req);
   if (b.name !== undefined) await q('UPDATE wm_boards SET name = $1 WHERE id = $2', [text(b.name, 'Board name', 80), boardId]);
   if (b.description !== undefined) await q('UPDATE wm_boards SET description = $1 WHERE id = $2', [text(b.description, 'Description', 2000, true), boardId]);
+  if (b.overview !== undefined) {
+    // Merge only the fields sent into the stored overview, under a row lock, so concurrent edits keep each other.
+    if (!b.overview || typeof b.overview !== 'object') throw new HttpError(400, 'Invalid project details');
+    await tx(async (c) => {
+      await c.query('SELECT 1 FROM wm_boards WHERE id = $1 FOR UPDATE', [boardId]);
+      const cur = await loadBoard(boardId, c);
+      const next = cleanOverview({ ...cur.overview, ...(b.overview as object) });
+      await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(next), boardId]);
+    });
+  }
   if (b.columns !== undefined) {
     const before = await loadBoard(boardId);
     const columns = cleanColumns(b.columns);

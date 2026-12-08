@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -129,7 +130,7 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
     if (r) { await reload(); toast('Project created'); router.push(`/boards/${r.board_id}`); }
   };
   const remove = async () => {
-    if (idea && window.confirm(`Delete the idea "${idea.title}"?`) && await attempt(api(`/ideas/${idea.id}`, 'DELETE'))) onDeleted(idea.id);
+    if (idea && await askConfirm({ title: 'Delete idea', message: `Delete the idea "${idea.title}"?` }) && await attempt(api(`/ideas/${idea.id}`, 'DELETE'))) onDeleted(idea.id);
   };
 
   return (

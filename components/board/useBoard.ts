@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, AutomationAction, AutomationTrigger, Board, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
+import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[] }
-export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue> };
+export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null };
 
 const TITLES: Record<ColumnType, string> = {
   status: 'Status', priority: 'Priority', person: 'Person', date: 'Date', timeline: 'Timeline',
@@ -22,6 +23,8 @@ export function newColumn(type: ColumnType): Column {
 export function useBoard(boardId: number) {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState('');
+  /** A task just marked done whose actual hours are still empty. */
+  const [askHours, setAskHours] = useState<number | null>(null);
   const dataRef = useRef<BoardData | null>(null);
   dataRef.current = data;
 
@@ -42,12 +45,20 @@ export function useBoard(boardId: number) {
     try {
       const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
       replaceItem(item);
+      const cols = dataRef.current?.board.columns ?? [];
+      const status = cols.find((c) => c.type === 'status');
+      const actual = hoursColumns(cols).actual;
+      const finished = !!(status && patch.values && status.id in patch.values && status.labels?.find((l) => l.id === patch.values![status.id])?.done);
+      // Finishing a handed-off task (or a confirmation) adds or changes other tasks on the board.
+      if (finished && (item.handoff || before?.name.startsWith('Confirm: '))) load();
+      if (status && actual && patch.values && status.id in patch.values && item.values[actual.id] == null
+        && status.labels?.find((l) => l.id === patch.values![status.id])?.done) setAskHours(id);
       return item;
     } catch (e) {
       toast((e as Error).message);
       if (before) replaceItem(before);
     }
-  }, []);
+  }, [load]);
 
   const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false) => {
     const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top }));
@@ -66,10 +77,22 @@ export function useBoard(boardId: number) {
     if (!(await attempt(api('/items/bulk', 'POST', { ids, action: 'move', group_id: groupId })))) load();
   }, [load]);
 
-  const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[] }) => {
+  const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[]; overview?: Overview }) => {
     patchLocal((d) => ({ ...d, board: { ...d.board, ...patch } }));
     const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', patch));
     if (b) patchLocal((d) => ({ ...d, board: b })); else load();
+    return b;
+  }, [boardId, load]);
+
+  // Overview edits send only the fields that changed and the server merges them, so two quick
+  // edits can't overwrite each other. Only the newest response is applied locally.
+  const overviewSeq = useRef(0);
+  const saveOverview = useCallback(async (patch: Partial<Overview>) => {
+    const seq = ++overviewSeq.current;
+    patchLocal((d) => ({ ...d, board: { ...d.board, overview: { ...d.board.overview, ...patch } } }));
+    const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', { overview: patch }));
+    if (seq !== overviewSeq.current) return b;
+    if (b) patchLocal((d) => ({ ...d, board: { ...d.board, overview: b.overview } })); else load();
     return b;
   }, [boardId, load]);
 
@@ -107,7 +130,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, saveOverview, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

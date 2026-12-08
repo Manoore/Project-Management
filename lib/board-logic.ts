@@ -3,7 +3,8 @@ import { q, one, tx } from './db';
 import { HttpError } from './api';
 import {
   PALETTE, PRIORITY_LABELS, STATUS_LABELS,
-  type Automation, type Board, type CellValue, type Column, type ColumnType, type Item, type Label,
+  EMPTY_OVERVIEW,
+  type Automation, type Board, type Measure, type Overview, type CellValue, type Column, type ColumnType, type Item, type Label,
 } from './types';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,8 +34,38 @@ export function cleanColumns(input: unknown): Column[] {
       }));
     }
     if (c.type === 'numbers' && typeof c.unit === 'string') col.unit = c.unit.slice(0, 6);
+    if (c.type === 'numbers' && (c.role === 'estimate' || c.role === 'actual')) col.role = c.role;
     return col;
   });
+}
+
+const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+const uid = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
+const day = (v: unknown) => (typeof v === 'string' && DATE.test(v) ? v : '');
+
+/** Validates the project overview sent by the browser. */
+export function cleanOverview(input: unknown): Overview {
+  if (!input || typeof input !== 'object') throw new HttpError(400, 'Invalid project details');
+  const o = input as Partial<Overview>;
+  const measures = Array.isArray(o.measures) ? o.measures : [];
+  if (measures.length > 12) throw new HttpError(400, 'Up to 12 success measures');
+  return {
+    goal: str(o.goal, 120), department: str(o.department, 60),
+    owner_id: uid(o.owner_id), sponsor_id: uid(o.sponsor_id),
+    start: day(o.start), go_live: day(o.go_live),
+    measures: measures.map((raw): Measure => {
+      const m = raw as Partial<Measure>;
+      const name = str(m.name, 80);
+      if (!name) throw new HttpError(400, 'Each success measure needs a name');
+      return {
+        id: typeof m.id === 'string' && /^[a-z0-9_]{1,40}$/i.test(m.id) ? m.id : newId('m'), name,
+        target: str(m.target, 40), baseline: str(m.baseline, 40), current: str(m.current, 40),
+        frequency: m.frequency === 'weekly' || m.frequency === 'quarterly' ? m.frequency : 'monthly',
+        owner_id: uid(m.owner_id),
+        updated_at: typeof m.updated_at === 'string' && !Number.isNaN(Date.parse(m.updated_at)) ? m.updated_at : null,
+      };
+    }),
+  };
 }
 
 export function defaultColumn(type: ColumnType, title?: string): Column {
@@ -90,9 +121,10 @@ export function describeValue(col: Column, v: CellValue, users: Map<number, stri
 
 /** Pass the transaction client when inside tx(), so the lookup doesn't wait on a second pooled connection. */
 export async function loadBoard(boardId: number, c?: PoolClient): Promise<Board> {
-  const sql = 'SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = $1';
+  const sql = 'SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards WHERE id = $1';
   const b = c ? (await c.query<Board>(sql, [boardId])).rows[0] : await one<Board>(sql, [boardId]);
   if (!b) throw new HttpError(404, 'Board not found');
+  b.overview = { ...EMPTY_OVERVIEW, ...(b.overview ?? {}) };
   return b;
 }
 
@@ -179,7 +211,9 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   const status = defaultColumn('status');
   const person = defaultColumn('person', 'Owner');
   const date = defaultColumn('date', 'Due date');
-  const columns: Column[] = [person, status, date];
+  const estimate: Column = { ...defaultColumn('numbers', 'Est. hours'), unit: 'h', role: 'estimate' };
+  const actual: Column = { ...defaultColumn('numbers', 'Actual hours'), unit: 'h', role: 'actual' };
+  const columns: Column[] = [person, status, date, estimate, actual];
   let prio: Column | undefined, timeline: Column | undefined, budget: Column | undefined;
   if (sample) {
     prio = defaultColumn('priority'); timeline = defaultColumn('timeline');
@@ -220,6 +254,7 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
     const values = {
       [person.id]: [userId], [status.id]: r[2], [prio!.id]: r[3], [date.id]: addDays(r[4]),
       [timeline!.id]: { start: addDays(r[5]), end: addDays(r[5] + r[6]) }, [budget!.id]: r[7] || null,
+      [estimate.id]: r[6] * 2, [actual.id]: r[2] === 's_done' ? r[6] * 2 + 3 : null,
     };
     await c.query('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
       [boardId, groups[r[0]], r[1], JSON.stringify(values), i + 1, userId]);
@@ -230,6 +265,12 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   await c.query('INSERT INTO wm_automations (board_id, trigger, action) VALUES ($1, $2, $3)', [boardId,
     JSON.stringify({ type: 'status_change', columnId: status.id, labelId: 's_stuck' }),
     JSON.stringify({ type: 'notify', columnId: person.id, message: 'An item you own is blocked' })]);
+  const overview: Overview = {
+    ...EMPTY_OVERVIEW, goal: 'Grow new customers', department: 'Marketing', owner_id: userId, sponsor_id: userId,
+    start: addDays(-14), go_live: addDays(21),
+    measures: [{ id: newId('m'), name: 'Sign-ups in launch month', target: '500', baseline: '120', current: '180', frequency: 'weekly', owner_id: userId, updated_at: new Date().toISOString() }],
+  };
+  await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(overview), boardId]);
   return boardId;
 }
 

@@ -11,6 +11,7 @@ export interface Column {
   width?: number;
   labels?: Label[]; // status and priority
   unit?: string;    // numbers
+  role?: 'estimate' | 'actual'; // numbers columns that hold task hours
 }
 
 export interface Timeline { start: string; end: string }
@@ -18,15 +19,46 @@ export type CellValue = string | number | boolean | number[] | Timeline | null;
 
 export type Role = 'admin' | 'member' | 'viewer';
 export interface User { id: number; name: string; email: string; color: string; role: Role }
-export interface Settings { orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer' }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member' };
+export interface Settings {
+  orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
+  goals: string[]; departments: string[]; rules: CompanyRules;
+}
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+
+export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
+export interface Measure {
+  id: string; name: string; target: string; baseline: string; current: string;
+  frequency: MeasureFrequency; owner_id: number | null; updated_at: string | null;
+}
+/** Project details that sit above the task list: why it exists and how success is measured. */
+export interface Overview {
+  goal: string; department: string; owner_id: number | null; sponsor_id: number | null;
+  start: string; go_live: string; measures: Measure[];
+}
+export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [] };
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
+  handoff?: HandoffPlan | null;
 }
+/** Set on a task that needs another team to confirm it once it is done. */
+export interface HandoffPlan { to_user: number | null; to_team: string; ask: string; due_days: number }
+export type HandoffStatus = 'open' | 'confirmed' | 'not_right';
+export interface Handoff {
+  id: number; board_id: number; item_id: number; confirm_item_id: number | null;
+  from_user: number | null; to_user: number | null; from_team: string; to_team: string; ask: string;
+  status: HandoffStatus; due: string | null; response: string; created_at: string; resolved_at: string | null;
+  item_name?: string; board_name?: string;
+}
+export interface CompanyRules {
+  handoffTasks: boolean; confirmDays: number;
+  stuckAlerts: boolean; stuckDays: number;
+  overdueAlerts: boolean; overdueDays: number;
+}
+export const DEFAULT_RULES: CompanyRules = { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 };
 export interface BoardSummary { id: number; workspace_id: number; name: string; position: number }
-export interface Board extends BoardSummary { description: string; columns: Column[] }
+export interface Board extends BoardSummary { description: string; columns: Column[]; overview: Overview }
 export interface DashboardSummary { id: number; workspace_id: number; name: string }
 export interface Workspace { id: number; name: string; color: string; boards: BoardSummary[]; dashboards: DashboardSummary[] }
 

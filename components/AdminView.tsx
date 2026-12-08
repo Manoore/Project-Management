@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { Automation, Board, Group, Role, Settings, User } from '@/lib/types';
@@ -38,6 +39,10 @@ export function AdminView() {
     try { setData(await api<Data>('/admin')); } catch (e) { setError((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && TABS.some((x) => x.id === t)) setTab(t as Tab);
+  }, []);
 
   if (user.role !== 'admin') return <div className="page-pad"><h1>Admin</h1><p className="muted">Only admins can open this page. Ask an admin to change your role.</p></div>;
   if (error) return <div className="page-pad"><h1>Admin</h1><p className="muted">{error}</p></div>;
@@ -72,7 +77,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const [q, setQ] = useState('');
   const setRole = async (u: AdminUser, role: Role) => { if (await attempt(api(`/admin/users/${u.id}`, 'PATCH', { role }))) { await reload(); reloadApp(); toast(`${u.name} is now ${role === 'admin' ? 'an admin' : `a ${role}`}`); } };
   const remove = async (u: AdminUser) => {
-    if (!window.confirm(`Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`)) return;
+    if (!await askConfirm({ title: 'Remove member', message: `Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`, action: 'Remove' })) return;
     if (await attempt(api(`/admin/users/${u.id}`, 'DELETE'))) { await reload(); reloadApp(); }
   };
   const link = async (u: AdminUser) => {
@@ -162,14 +167,14 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
 
 function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const rename = async (w: AdminWorkspace) => {
-    const name = window.prompt('Workspace name', w.name);
+    const name = await askText({ title: 'Rename workspace', label: 'Workspace name', value: w.name, action: 'Save' });
     if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
-    if (window.confirm(`Delete workspace "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.`) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
+    if (await askConfirm({ title: 'Delete workspace', message: `Delete workspace "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
-    const name = window.prompt('Workspace name', 'New workspace');
+    const name = await askText({ title: 'New workspace', label: 'Workspace name', value: 'New workspace' });
     if (name?.trim() && await attempt(api('/workspaces', 'POST', { name }))) reload();
   };
   return (
@@ -194,7 +199,7 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
 function Rules({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const { userById } = useApp();
   const toggle = async (a: AdminAutomation) => { if (await attempt(api(`/automations/${a.id}`, 'PATCH', { enabled: !a.enabled }))) reload(); };
-  const remove = async (a: AdminAutomation) => { if (window.confirm('Delete this automation?') && await attempt(api(`/automations/${a.id}`, 'DELETE'))) reload(); };
+  const remove = async (a: AdminAutomation) => { if (await askConfirm({ title: 'Delete automation', message: 'Delete this automation?' }) && await attempt(api(`/automations/${a.id}`, 'DELETE'))) reload(); };
   return (
     <section>
       <div className="row between admin-head"><h2>{data.automations.length} automation rules</h2></div>
@@ -231,6 +236,30 @@ function General({ data, save }: { data: Data; save: (p: Partial<Settings>) => v
           <button className="btn primary" onClick={() => save({ orgName: name })}>Save</button>
         </div>
       </div>
+      <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
+        items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
+      <ListCard title="Departments" hint="The teams that run projects and take handoffs."
+        items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
     </section>
+  );
+}
+
+function ListCard({ title, hint, items, placeholder, onSave }: { title: string; hint: string; items: string[]; placeholder: string; onSave: (v: string[]) => void }) {
+  const [draft, setDraft] = useState('');
+  const add = () => { const v = draft.trim(); if (v && !items.includes(v)) onSave([...items, v]); setDraft(''); };
+  return (
+    <div className="admin-card">
+      <h3>{title}</h3>
+      <p className="muted small">{hint}</p>
+      {items.length > 0 && (
+        <ul className="chip-list">
+          {items.map((g) => <li key={g}>{g}<button className="icon-btn" aria-label={`Remove ${g}`} onClick={() => onSave(items.filter((x) => x !== g))}>✕</button></li>)}
+        </ul>
+      )}
+      <form className="row gap" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="grow" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} aria-label={`New ${title.toLowerCase()}`} />
+        <button className="btn">Add</button>
+      </form>
+    </div>
   );
 }

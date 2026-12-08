@@ -1,9 +1,10 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanValue, describeValue, loadBoard, notifyNewAssignees, runAutomations, userNames } from '@/lib/board-logic';
+import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import type { Activity, Item, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
@@ -36,6 +37,11 @@ export const PATCH = route(async (req, user, p) => {
       await log(`${user.name} moved this item to ${g.title}`);
       cur.group_id = Number(b.group_id);
     }
+    if (b.handoff !== undefined) {
+      const plan = cleanHandoffPlan(b.handoff);
+      await c.query('UPDATE wm_items SET handoff = $1 WHERE id = $2', [plan ? JSON.stringify(plan) : null, itemId]);
+      await log(plan ? `${user.name} set this task to need confirmation: ${plan.ask}` : `${user.name} removed the confirmation step`);
+    }
     if (typeof b.position === 'number' && Number.isFinite(b.position)) {
       await c.query('UPDATE wm_items SET position = $1 WHERE id = $2', [b.position, itemId]);
     }
@@ -54,6 +60,7 @@ export const PATCH = route(async (req, user, p) => {
         const updated = { ...latest, values };
         await notifyNewAssignees(c, board, updated, col, before, after, user.id, user.name);
         await runAutomations(c, board, updated, { type: 'changed', columnId: colId, before, after }, user.id);
+        await afterStatusChange(c, board, updated, colId, before, user.id, user.name);
       }
     }
     return (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];

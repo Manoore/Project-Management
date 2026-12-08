@@ -36,6 +36,10 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   // Setting Status to Done runs the sample automation that moves it to Completed
   await row.locator('.cell-status').first().click();
   await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  // Finishing a task asks once for the hours it really took
+  await page.getByRole('dialog').getByLabel('Actual hours').fill('3');
+  await page.getByRole('button', { name: 'Save hours' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
   await expect(page.locator('.group', { hasText: 'Completed' }).locator('.grid-row.item', { hasText: 'Record demo video' })).toBeVisible();
 
   // Updates in the item panel
@@ -145,6 +149,106 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await expect(page.locator('.board-desc')).toContainText('Budget estimate: $20k');
   await page.getByRole('link', { name: 'Ideas' }).click();
   await expect(page.locator('.idea-card', { hasText: 'Customer portal' })).toContainText('Now a project');
+});
+
+test('project overview, company view and my week', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Admin sets the company goals that projects line up under
+  await page.goto('/admin?tab=general');
+  await page.getByLabel('New company goals').fill('Patient experience');
+  await page.getByLabel('New company goals').press('Enter');
+  await expect(page.locator('.chip-list li', { hasText: 'Patient experience' })).toBeVisible();
+
+  // Project overview: details, health worked out from tasks, and a success measure
+  await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.ov-health .health-pill')).toBeVisible();
+  await expect(page.locator('.ov-stat', { hasText: 'Hours planned' })).toBeVisible();
+  const goal = page.locator('.ov-card label', { hasText: 'Company goal' }).locator('input');
+  await goal.fill('Patient experience');
+  await goal.press('Enter');
+  await page.getByRole('button', { name: 'Add measure' }).click();
+  await page.getByLabel('What you will measure').fill('Clinics at standard');
+  await page.getByLabel('Goal', { exact: true }).fill('90%');
+  await page.getByLabel('Where it is now').fill('69%');
+  await page.getByRole('button', { name: 'Save measure' }).click();
+  await expect(page.locator('.ov-card tr', { hasText: 'Clinics at standard' })).toContainText('69%');
+  await page.reload();
+  await expect(page.locator('.ov-card tr', { hasText: 'Clinics at standard' })).toBeVisible();
+
+  // Company view groups the project under its goal, and its counts filter the list
+  await page.getByRole('link', { name: 'Company view' }).click();
+  const goalBox = page.locator('.co-goal', { hasText: 'Patient experience' });
+  await expect(goalBox.locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
+  await expect(goalBox).toContainText('Sign-ups in launch month');
+  await expect(goalBox).toContainText('+1 more');
+  await expect(page.locator('.co-attention')).toContainText('Stuck');
+  await page.locator('.co-stat', { hasText: 'Tasks stuck' }).click();
+  await expect(page.locator('.co-filter')).toContainText('Projects with stuck tasks');
+  await goalBox.locator('.co-name', { hasText: 'Product launch' }).click();
+  await expect(page.locator('.ov-card', { hasText: 'Success measures' })).toBeVisible();
+
+  // My week: mark a task done, and flag one as stuck with a note
+  await page.getByRole('link', { name: 'My week' }).click();
+  await page.getByRole('button', { name: 'Mark Set up analytics events done' }).click();
+  await expect(page.getByRole('dialog', { name: 'How long did it take?' })).toContainText('planned at 10 hours');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByRole('button', { name: 'Mark Set up analytics events done' })).toHaveCount(0);
+  await page.getByRole('button', { name: "I'm stuck on Plan webinar" }).click();
+  await page.getByLabel('What do you need?').fill('Waiting on budget');
+  await page.getByRole('button', { name: 'Mark stuck' }).click();
+  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toContainText('Blocked');
+});
+
+test('in-app dialogs, and handoffs between teams', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Naming a new workspace happens in an in-app dialog, not a browser prompt
+  page.on('dialog', () => { throw new Error('Browser dialog should not appear'); });
+  await page.getByTitle('Add workspace').click();
+  const dlg = page.getByRole('dialog', { name: 'New workspace' });
+  await dlg.getByLabel('Workspace name').fill('Clinics');
+  await dlg.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
+
+  // Mark a task as needing confirmation, then finish it
+  await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
+  await page.getByLabel('Open Write help center articles').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.locator('.handoff-box').getByRole('button', { name: 'Add' }).click();
+  await page.getByLabel('What should they confirm?').fill('Articles reviewed by support');
+  await page.getByLabel('Who confirms it').selectOption({ label: 'Ada Owner' });
+  await page.locator('.handoff-box').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.handoff-box')).toContainText('Articles reviewed by support');
+  await page.getByLabel('Close panel').click();
+  const row = page.locator('.grid-row.item', { hasText: 'Write help center articles' });
+  await row.locator('.cell-status').first().click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
+  await expect(page.locator('.grid-row.item', { hasText: 'Confirm: Articles reviewed by support' })).toBeVisible();
+
+  // The receiver confirms it from My week
+  await page.getByRole('link', { name: 'My week' }).click();
+  const section = page.locator('.mw-section', { hasText: 'To confirm for others' });
+  await expect(section).toContainText('Articles reviewed by support');
+  await section.getByRole('button', { name: 'Confirm Articles reviewed by support' }).click();
+  await expect(page.locator('.mw-section', { hasText: 'To confirm for others' })).toHaveCount(0);
+
+  // Handoffs page shows it answered, and admins can tune the rules
+  await page.getByRole('link', { name: 'Handoffs' }).click();
+  await expect(page.locator('.co-attention li', { hasText: 'Articles reviewed by support' })).toContainText('Confirmed');
+  await page.getByLabel('Days before a handoff is stuck').selectOption('5');
+  await page.reload();
+  await expect(page.getByLabel('Days before a handoff is stuck')).toHaveValue('5');
 });
 
 test('viewers can look but not change', async ({ page }) => {

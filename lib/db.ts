@@ -112,6 +112,21 @@ CREATE TABLE IF NOT EXISTS wm_ideas (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE IF NOT EXISTS wm_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE wm_boards ADD COLUMN IF NOT EXISTS overview JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS handoff JSONB;
+CREATE TABLE IF NOT EXISTS wm_handoffs (
+  id SERIAL PRIMARY KEY, board_id INTEGER NOT NULL REFERENCES wm_boards(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
+  confirm_item_id INTEGER REFERENCES wm_items(id) ON DELETE SET NULL,
+  from_user INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, to_user INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  from_team TEXT NOT NULL DEFAULT '', to_team TEXT NOT NULL DEFAULT '', ask TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open', due DATE, response TEXT NOT NULL DEFAULT '',
+  stuck_notified BOOLEAN NOT NULL DEFAULT FALSE, resolved_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), resolved_at TIMESTAMPTZ);
+CREATE INDEX IF NOT EXISTS wm_handoffs_status ON wm_handoffs(status);
+CREATE TABLE IF NOT EXISTS wm_rule_log (
+  rule TEXT NOT NULL, item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (rule, item_id));
 CREATE TABLE IF NOT EXISTS wm_revoked_emails (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');

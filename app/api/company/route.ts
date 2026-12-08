@@ -1,0 +1,28 @@
+import { q } from '@/lib/db';
+import { json, route } from '@/lib/api';
+import { getSettings } from '@/lib/auth';
+import { companyView } from '@/lib/company';
+import { HANDOFF_SELECT, handoffStuck, runTimedRules } from '@/lib/handoffs';
+import type { Board, Handoff, Item } from '@/lib/types';
+
+export const GET = route(async () => {
+  await runTimedRules();
+  const [boards, items, users, settings] = await Promise.all([
+    q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
+       FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),
+    q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),
+    q<{ id: number; name: string }>('SELECT id, name FROM wm_users'),
+    getSettings(),
+  ]);
+  const names = new Map(users.map((u) => [u.id, u.name]));
+  const data = companyView(boards, items, names, settings.goals);
+  const open = await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`);
+  const stuck = open.filter((h) => handoffStuck(h, settings.rules.stuckDays));
+  data.totals.handoffs = open.length;
+  data.attention.unshift(...stuck.map((h) => ({
+    kind: 'handoff' as const, title: h.ask,
+    detail: `${h.from_team || names.get(h.from_user ?? 0) || 'A team'} to ${h.to_team || names.get(h.to_user ?? 0) || 'another team'} · ${h.board_name}`,
+    href: '/handoffs',
+  })));
+  return json(data);
+});

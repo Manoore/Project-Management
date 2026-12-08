@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm, askText, DialogHost } from './dialogs';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -11,7 +12,7 @@ import { relTime } from './util';
 import { ChangePasswordDialog } from './AccountDialogs';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[];
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -21,7 +22,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[] };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -46,6 +47,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="main">{children}</main>
       </div>
       <Toasts />
+      <DialogHost />
     </AppCtx.Provider>
   );
 }
@@ -63,8 +65,9 @@ function Sidebar() {
 
   const create = async (kind: 'board' | 'dashboard' | 'workspace', ws?: number) => {
     const label = kind === 'workspace' ? 'Workspace name' : kind === 'board' ? 'Board name' : 'Dashboard name';
-    const name = window.prompt(label, kind === 'board' ? 'New board' : kind === 'dashboard' ? 'New dashboard' : 'New workspace');
-    if (!name?.trim()) return;
+    const title = kind === 'board' ? 'New board' : kind === 'dashboard' ? 'New dashboard' : 'New workspace';
+    const name = await askText({ title, label, value: title });
+    if (!name) return;
     if (kind === 'workspace') { await attempt(api('/workspaces', 'POST', { name })); await reload(); return; }
     const r = await attempt(api<{ id: number }>(kind === 'board' ? '/boards' : '/dashboards', 'POST', { workspace_id: ws, name }));
     await reload();
@@ -72,7 +75,7 @@ function Sidebar() {
   };
 
   const removeWorkspace = async (w: Workspace) => {
-    if (!window.confirm(`Delete workspace "${w.name}" with all of its boards and dashboards?`)) return;
+    if (!await askConfirm({ title: 'Delete workspace', message: `Delete workspace "${w.name}" with all of its boards and dashboards? This cannot be undone.` })) return;
     await attempt(api(`/workspaces/${w.id}`, 'DELETE'));
     await reload();
     router.push('/');
@@ -83,7 +86,9 @@ function Sidebar() {
     <aside className="sidebar">
       <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
       <nav className="side-nav">
-        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="home" />My work</Link>
+        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
+        <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>
+        <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>
         <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>
         <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}

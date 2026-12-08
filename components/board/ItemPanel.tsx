@@ -1,6 +1,7 @@
 'use client';
+import { askConfirm, askText } from '../dialogs';
 import { useCallback, useEffect, useState } from 'react';
-import type { Activity, Update } from '@/lib/types';
+import type { Activity, HandoffPlan, Update } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
@@ -96,8 +97,9 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
                   </span>
                 </div>
               ))}
+              <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>
-              <button className="btn danger" onClick={() => { if (window.confirm(`Delete "${item.name}"?`)) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete item</button>
+              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete item', message: `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete item</button>
             </div>
           )}
           {tab === 'activity' && (
@@ -112,5 +114,44 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
         </div>
       </aside>
     </>
+  );
+}
+
+/** Marks a task as needing another team to confirm it once it is done. */
+function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
+  const { users, departments, user } = useApp();
+  const item = b.data!.items.find((i) => i.id === itemId)!;
+  const plan = item.handoff ?? null;
+  const [edit, setEdit] = useState<HandoffPlan | null>(null);
+  const save = async (next: HandoffPlan | null) => {
+    const r = await b.updateItem(itemId, { handoff: next });
+    if (r) setEdit(null);
+  };
+  const who = plan?.to_user ? users.find((u) => u.id === plan.to_user)?.name : null;
+  return (
+    <div className="handoff-box">
+      <div className="row"><strong className="grow"><Icon name="handoff" size={14} /> Needs confirmation</strong>
+        {!edit && user.role !== 'viewer' && (plan
+          ? <><button className="link-btn" onClick={() => setEdit(plan)}>Edit</button><button className="link-btn danger-text" onClick={() => save(null)}>Remove</button></>
+          : <button className="link-btn" onClick={() => setEdit({ to_user: null, to_team: '', ask: '', due_days: 3 })}>Add</button>)}
+      </div>
+      {!edit && (plan
+        ? <p className="small">When this is done, <strong>{who ?? 'someone'}</strong>{plan.to_team ? ` (${plan.to_team})` : ''} gets a task to confirm: “{plan.ask}”. The due date comes from the rules on the Handoffs page.</p>
+        : <p className="muted small">When this task is done, another team can be asked to confirm it, for example that signs arrived and are up.</p>)}
+      {edit && (
+        <form className="form-stack" onSubmit={(e) => { e.preventDefault(); save(edit); }}>
+          <label>What should they confirm?<input autoFocus required value={edit.ask} placeholder="e.g. Signs received and posted" onChange={(e) => setEdit({ ...edit, ask: e.target.value })} /></label>
+          <label>Who confirms it
+            <select required value={edit.to_user ?? ''} onChange={(e) => setEdit({ ...edit, to_user: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Pick a person</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </label>
+          <label>Their team<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
+            <datalist id="ho-teams">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+          </label>
+          <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary">Save</button></div>
+        </form>
+      )}
+    </div>
   );
 }

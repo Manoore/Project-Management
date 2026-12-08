@@ -80,6 +80,7 @@ test('show password toggle, change password, and reset link', async ({ page }) =
   const token = randomBytes(32).toString('base64url');
   await db("INSERT INTO wm_password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
     [createHash('sha256').update(token).digest('hex'), id]);
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await page.goto(`/reset?token=${token}`);
   await page.getByLabel('New password', { exact: true }).fill('third-pass-3');
@@ -88,6 +89,7 @@ test('show password toggle, change password, and reset link', async ({ page }) =
   await page.waitForURL('/');
 
   // The link only works once
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await page.goto(`/reset?token=${token}`);
   await page.getByLabel('New password', { exact: true }).fill('fourth-pass-4');
