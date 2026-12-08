@@ -1,0 +1,176 @@
+'use client';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import type { Column, Item } from '@/lib/types';
+import { api, attempt } from '../api';
+import { Icon } from '../Icon';
+import { Popover } from '../Popover';
+import { Avatar, InlineText, LabelPill } from '../cells';
+import { useApp } from '../Shell';
+import { useBoard, type BoardApi } from './useBoard';
+import { TableView } from './TableView';
+import { KanbanView } from './KanbanView';
+import { CalendarView } from './CalendarView';
+import { TimelineView } from './TimelineView';
+import { ItemPanel } from './ItemPanel';
+import { AutomationsDialog } from './Automations';
+
+const VIEWS = [
+  { id: 'table', name: 'Table', icon: 'table' },
+  { id: 'kanban', name: 'Kanban', icon: 'kanban' },
+  { id: 'calendar', name: 'Calendar', icon: 'calendar' },
+  { id: 'timeline', name: 'Timeline', icon: 'timeline' },
+] as const;
+export type ViewId = (typeof VIEWS)[number]['id'];
+
+export interface ViewProps {
+  b: BoardApi; items: Item[]; openItem: (id: number) => void;
+}
+
+export function BoardView({ id }: { id: number }) {
+  const b = useBoard(id);
+  const router = useRouter();
+  const params = useSearchParams();
+  const { reload, users } = useApp();
+  const view = (params.get('view') as ViewId) || 'table';
+  const openId = Number(params.get('item')) || null;
+  const [search, setSearch] = useState('');
+  const [people, setPeople] = useState<number[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string[]>([]);
+  const [personEl, setPersonEl] = useState<HTMLElement | null>(null);
+  const [filterEl, setFilterEl] = useState<HTMLElement | null>(null);
+  const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
+  const [showAuto, setShowAuto] = useState(false);
+
+  const setParam = (k: string, v: string | null) => {
+    const p = new URLSearchParams(params.toString());
+    if (v === null) p.delete(k); else p.set(k, v);
+    router.replace(`?${p.toString()}`, { scroll: false });
+  };
+
+  useEffect(() => { setSearch(''); setPeople([]); setStatusFilter([]); }, [id]);
+
+  const data = b.data;
+  const statusCol = data?.board.columns.find((c) => c.type === 'status');
+  const filtered = useMemo(() => {
+    if (!data) return [];
+    const s = search.trim().toLowerCase();
+    const personCols = data.board.columns.filter((c) => c.type === 'person');
+    return data.items.filter((i) => {
+      if (s && !i.name.toLowerCase().includes(s) && !data.board.columns.some((c) => c.type === 'text' && String(i.values[c.id] ?? '').toLowerCase().includes(s))) return false;
+      if (people.length && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).some((u) => people.includes(u)))) return false;
+      if (statusFilter.length && statusCol && !statusFilter.includes(String(i.values[statusCol.id] ?? '__empty'))) return false;
+      return true;
+    });
+  }, [data, search, people, statusFilter, statusCol]);
+
+  if (b.error) return <div className="page-pad"><h2>Board unavailable</h2><p className="muted">{b.error}</p></div>;
+  if (!data) return <div className="center-screen"><div className="spinner" /></div>;
+
+  const openItem = (itemId: number) => setParam('item', String(itemId));
+  const deleteBoard = async () => {
+    setMenuEl(null);
+    if (!window.confirm(`Delete board "${data.board.name}" and all its items? This cannot be undone.`)) return;
+    if (await attempt(api(`/boards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
+  };
+  const newItem = async () => {
+    const g = data.groups[0];
+    if (!g) return;
+    const item = await b.addItem(g.id, 'New item', undefined, true);
+    if (item) openItem(item.id);
+  };
+  const activeFilters = people.length + statusFilter.length;
+  const vp: ViewProps = { b, items: filtered, openItem };
+
+  return (
+    <div className="board">
+      <header className="board-head">
+        <div className="board-title-row">
+          <h1><InlineText value={data.board.name} onSave={async (name) => { await b.saveBoard({ name }); reload(); }} /></h1>
+          <div className="row gap">
+            <button className="btn" onClick={() => setShowAuto(true)}><Icon name="bolt" />Automate{data.automations.length ? ` / ${data.automations.length}` : ''}</button>
+            <button className="icon-btn" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="Board menu"><Icon name="dots" /></button>
+          </div>
+        </div>
+        <InlineText className="board-desc" value={data.board.description} placeholder="Add a board description" onSave={(description) => b.saveBoard({ description })} />
+        <div className="tabs" role="tablist">
+          {VIEWS.map((v) => (
+            <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'tab active' : 'tab'} onClick={() => setParam('view', v.id === 'table' ? null : v.id)}>
+              <Icon name={v.icon} size={15} />{v.name}
+            </button>
+          ))}
+        </div>
+        <div className="toolbar">
+          <button className="btn primary" onClick={newItem}><Icon name="plus" />New item</button>
+          <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
+          <button className={`btn ghost ${people.length ? 'on' : ''}`} onClick={(e) => setPersonEl(e.currentTarget)}><Icon name="person" />Person{people.length ? ` (${people.length})` : ''}</button>
+          {statusCol && <button className={`btn ghost ${statusFilter.length ? 'on' : ''}`} onClick={(e) => setFilterEl(e.currentTarget)}><Icon name="filter" />Filter{statusFilter.length ? ` (${statusFilter.length})` : ''}</button>}
+          {activeFilters > 0 && <button className="link-btn" onClick={() => { setPeople([]); setStatusFilter([]); }}>Clear filters</button>}
+          <span className="muted small push">{filtered.length} of {data.items.length} items</span>
+        </div>
+      </header>
+      {personEl && (
+        <Popover anchor={personEl} onClose={() => setPersonEl(null)} width={240}>
+          <div className="person-picker">
+            <p className="muted small">Show items assigned to</p>
+            {users.map((u) => (
+              <button key={u.id} className={people.includes(u.id) ? 'on' : ''} onClick={() => setPeople(people.includes(u.id) ? people.filter((x) => x !== u.id) : [...people, u.id])}>
+                <Avatar user={u} size={24} /><span>{u.name}</span>{people.includes(u.id) && <Icon name="check" size={14} />}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {filterEl && statusCol && (
+        <Popover anchor={filterEl} onClose={() => setFilterEl(null)} width={240}>
+          <div className="filter-list">
+            <p className="muted small">{statusCol.title} is</p>
+            {[...(statusCol.labels ?? []), { id: '__empty', label: 'Empty', color: '#d5dae1' }].map((l) => (
+              <label key={l.id}>
+                <input type="checkbox" checked={statusFilter.includes(l.id)} onChange={() => setStatusFilter(statusFilter.includes(l.id) ? statusFilter.filter((x) => x !== l.id) : [...statusFilter, l.id])} />
+                <LabelPill label={l} />
+              </label>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {menuEl && (
+        <Popover anchor={menuEl} onClose={() => setMenuEl(null)} width={200} align="end">
+          <div className="menu">
+            <button onClick={() => { setMenuEl(null); b.addGroup(true); }}><Icon name="plus" />Add group</button>
+            <button onClick={() => { setMenuEl(null); exportCsv(data.board.columns, data.items, data.board.name, users); }}><Icon name="table" />Export CSV</button>
+            <hr />
+            <button className="danger" onClick={deleteBoard}><Icon name="trash" />Delete board</button>
+          </div>
+        </Popover>
+      )}
+      <div className="board-body">
+        {view === 'table' && <TableView {...vp} />}
+        {view === 'kanban' && <KanbanView {...vp} />}
+        {view === 'calendar' && <CalendarView {...vp} />}
+        {view === 'timeline' && <TimelineView {...vp} />}
+      </div>
+      {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
+      {showAuto && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
+    </div>
+  );
+}
+
+function exportCsv(columns: Column[], items: Item[], name: string, users: { id: number; name: string }[]) {
+  const um = new Map(users.map((u) => [u.id, u.name]));
+  const cell = (c: Column, v: unknown): string => {
+    if (v === null || v === undefined) return '';
+    if (c.type === 'status' || c.type === 'priority') return c.labels?.find((l) => l.id === v)?.label ?? '';
+    if (c.type === 'person') return (v as number[]).map((id) => um.get(id) ?? '').join('; ');
+    if (c.type === 'timeline') { const t = v as { start: string; end: string }; return `${t.start} - ${t.end}`; }
+    return String(v);
+  };
+  const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const rows = [['Name', ...columns.map((c) => c.title)], ...items.map((i) => [i.name, ...columns.map((c) => cell(c, i.values[c.id]))])];
+  const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${name.replace(/[^\w -]/g, '')}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

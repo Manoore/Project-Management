@@ -1,0 +1,78 @@
+// Shared shapes used by the API and the browser.
+
+export type ColumnType = 'status' | 'priority' | 'person' | 'date' | 'timeline' | 'text' | 'numbers' | 'checkbox';
+
+export interface Label { id: string; label: string; color: string; done?: boolean }
+
+export interface Column {
+  id: string;
+  title: string;
+  type: ColumnType;
+  width?: number;
+  labels?: Label[]; // status and priority
+  unit?: string;    // numbers
+}
+
+export interface Timeline { start: string; end: string }
+export type CellValue = string | number | boolean | number[] | Timeline | null;
+
+export interface User { id: number; name: string; email: string; color: string }
+export interface Group { id: number; board_id: number; title: string; color: string; position: number }
+export interface Item {
+  id: number; board_id: number; group_id: number; name: string; position: number;
+  values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
+}
+export interface BoardSummary { id: number; workspace_id: number; name: string; position: number }
+export interface Board extends BoardSummary { description: string; columns: Column[] }
+export interface DashboardSummary { id: number; workspace_id: number; name: string }
+export interface Workspace { id: number; name: string; color: string; boards: BoardSummary[]; dashboards: DashboardSummary[] }
+
+export type TriggerType = 'item_created' | 'status_change' | 'person_assigned';
+export interface AutomationTrigger { type: TriggerType; columnId?: string; labelId?: string }
+export type ActionType = 'set_status' | 'move_to_group' | 'notify' | 'assign_person' | 'set_date_today';
+export interface AutomationAction { type: ActionType; columnId?: string; labelId?: string; groupId?: number; userId?: number; message?: string }
+export interface Automation { id: number; board_id: number; trigger: AutomationTrigger; action: AutomationAction; enabled: boolean; runs: number }
+
+export interface Update { id: number; item_id: number; user_id: number; body: string; created_at: string }
+export interface Activity { id: number; item_id: number | null; user_id: number | null; text: string; created_at: string }
+export interface Notification { id: number; item_id: number | null; board_id: number | null; text: string; read: boolean; created_at: string; item_name?: string; board_name?: string }
+
+export type WidgetType = 'numbers' | 'chart' | 'battery' | 'workload' | 'list';
+export interface Widget {
+  id: string; type: WidgetType; title: string;
+  columnId?: string;           // status/numbers/person column title match, resolved per board
+  chart?: 'bar' | 'pie';
+  aggregate?: 'count' | 'sum' | 'avg';
+  filter?: 'overdue' | 'due_week' | 'all';
+}
+export interface Dashboard extends DashboardSummary { board_ids: number[]; widgets: Widget[] }
+
+export const PALETTE = [
+  '#1f9d6b', '#f2a93b', '#e0505b', '#3b7ddd', '#8a63d2', '#16a3a8',
+  '#e86fa8', '#7cb342', '#f07c2e', '#5c6bc0', '#a0785a', '#9aa5b1',
+];
+
+export const STATUS_LABELS: Label[] = [
+  { id: 's_todo', label: 'Not started', color: '#9aa5b1' },
+  { id: 's_doing', label: 'In progress', color: '#f2a93b' },
+  { id: 's_stuck', label: 'Blocked', color: '#e0505b' },
+  { id: 's_done', label: 'Done', color: '#1f9d6b', done: true },
+];
+
+export const PRIORITY_LABELS: Label[] = [
+  { id: 'p_low', label: 'Low', color: '#7fb3e8' },
+  { id: 'p_med', label: 'Medium', color: '#5c6bc0' },
+  { id: 'p_high', label: 'High', color: '#3a2f8f' },
+  { id: 'p_crit', label: 'Critical', color: '#b3261e' },
+];
+
+export const COLUMN_TYPES: { type: ColumnType; name: string; hint: string }[] = [
+  { type: 'status', name: 'Status', hint: 'Track progress with colored labels' },
+  { type: 'person', name: 'Person', hint: 'Assign owners' },
+  { type: 'date', name: 'Date', hint: 'Due dates and deadlines' },
+  { type: 'timeline', name: 'Timeline', hint: 'Start and end dates' },
+  { type: 'priority', name: 'Priority', hint: 'Rank importance' },
+  { type: 'text', name: 'Text', hint: 'Free-form notes' },
+  { type: 'numbers', name: 'Numbers', hint: 'Budgets, estimates, totals' },
+  { type: 'checkbox', name: 'Checkbox', hint: 'Simple yes or no' },
+];

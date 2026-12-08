@@ -1,0 +1,291 @@
+'use client';
+import { useMemo, useState, type CSSProperties } from 'react';
+import type { Column, Group, Item, Timeline } from '@/lib/types';
+import { COLUMN_TYPES, PALETTE } from '@/lib/types';
+import { Icon } from '../Icon';
+import { Popover } from '../Popover';
+import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
+import { fmtNumber, onColor, shortDate } from '../util';
+import { newColumn } from './useBoard';
+import type { ViewProps } from './BoardView';
+
+const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
+export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
+
+type Sort = { col: string; dir: 1 | -1 } | null;
+
+export function TableView({ b, items, openItem }: ViewProps) {
+  const data = b.data!;
+  const cols = data.board.columns;
+  const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
+  const [selected, setSelected] = useState<number[]>([]);
+  const [sort, setSort] = useState<Sort>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const grid = `6px 36px minmax(260px, 1fr) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px`;
+  const style = { '--grid': grid } as CSSProperties;
+
+  const sorted = useMemo(() => {
+    if (!sort) return items;
+    const c = cols.find((x) => x.id === sort.col);
+    const key = (i: Item): string | number => {
+      if (!c) return i.name.toLowerCase();
+      const v = i.values[c.id];
+      if (v === null || v === undefined) return sort.dir === 1 ? '￿' : '';
+      if (c.type === 'status' || c.type === 'priority') return c.labels?.findIndex((l) => l.id === v) ?? 0;
+      if (c.type === 'timeline') return (v as Timeline).start;
+      if (c.type === 'person') return (v as number[]).length;
+      if (typeof v === 'number') return v;
+      return String(v).toLowerCase();
+    };
+    return [...items].sort((a, z) => (key(a) < key(z) ? -sort.dir : key(a) > key(z) ? sort.dir : 0));
+  }, [items, sort, cols]);
+
+  const dropOn = async (groupId: number, beforeItem: Item | null) => {
+    if (drag === null) return;
+    const inGroup = data.items.filter((i) => i.group_id === groupId && i.id !== drag).sort((a, z) => a.position - z.position);
+    let position: number;
+    if (!beforeItem) position = (inGroup.at(-1)?.position ?? 0) + 1;
+    else {
+      const idx = inGroup.findIndex((i) => i.id === beforeItem.id);
+      const prev = inGroup[idx - 1];
+      position = prev ? (prev.position + beforeItem.position) / 2 : beforeItem.position - 1;
+    }
+    setDrag(null); setDropTarget(null);
+    await b.updateItem(drag, { group_id: groupId, position });
+  };
+
+  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  return (
+    <div className="table-view" style={style}>
+      {data.groups.map((g) => {
+        const rows = sorted.filter((i) => i.group_id === g.id);
+        const ordered = sort ? rows : [...rows].sort((a, z) => a.position - z.position);
+        const isCollapsed = collapsed[g.id];
+        const allSel = ordered.length > 0 && ordered.every((i) => selected.includes(i.id));
+        return (
+          <section key={g.id} className="group" style={{ '--gc': g.color } as CSSProperties}
+            onDragOver={(e) => { if (drag !== null) { e.preventDefault(); } }}
+            onDrop={(e) => { e.preventDefault(); if (dropTarget === `g${g.id}`) dropOn(g.id, null); }}>
+            <GroupHeader g={g} b={b} count={rows.length} collapsed={!!isCollapsed} onToggle={() => setCollapsed({ ...collapsed, [g.id]: !isCollapsed })} />
+            {isCollapsed ? <CollapsedSummary cols={cols} rows={rows} /> : (
+              <div className="grid-table" role="table" aria-label={g.title}>
+                <div className="grid-row head" role="row">
+                  <span className="gbar" />
+                  <span className="cell chk"><input type="checkbox" checked={allSel} onChange={() => setSelected(allSel ? selected.filter((id) => !ordered.some((i) => i.id === id)) : [...new Set([...selected, ...ordered.map((i) => i.id)])])} aria-label="Select all" /></span>
+                  <span className="cell name-head">
+                    <button className="sort-btn" onClick={() => setSort(sort?.col === '__name' ? (sort.dir === 1 ? { col: '__name', dir: -1 } : null) : { col: '__name', dir: 1 })}>
+                      Item{sort?.col === '__name' && (sort.dir === 1 ? ' ↑' : ' ↓')}
+                    </button>
+                  </span>
+                  {cols.map((c) => <ColumnHeader key={c.id} col={c} b={b} sort={sort} setSort={setSort} />)}
+                  <span className="cell add-col"><AddColumn b={b} /></span>
+                </div>
+                {ordered.map((i) => (
+                  <div key={i.id} role="row"
+                    className={`grid-row item ${selected.includes(i.id) ? 'selected' : ''} ${dropTarget === `i${i.id}` ? 'drop-before' : ''} ${drag === i.id ? 'dragging' : ''}`}
+                    draggable={!sort} onDragStart={(e) => { setDrag(i.id); e.dataTransfer.effectAllowed = 'move'; }}
+                    onDragEnd={() => { setDrag(null); setDropTarget(null); }}
+                    onDragOver={(e) => { if (drag !== null && drag !== i.id) { e.preventDefault(); e.stopPropagation(); setDropTarget(`i${i.id}`); } }}
+                    onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(g.id, i); }}>
+                    <span className="gbar" />
+                    <span className="cell chk"><input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.name}`} /></span>
+                    <span className="cell name">
+                      <InlineText value={i.name} onSave={(name) => b.updateItem(i.id, { name })} />
+                      <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open item">
+                        <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
+                      </button>
+                    </span>
+                    {cols.map((c) => (
+                      <span key={c.id} className={`cell t-${c.type}`}>
+                        <Cell col={c} value={i.values[c.id] ?? null} onChange={(v) => b.updateItem(i.id, { values: { [c.id]: v } })}
+                          onEditColumn={(nc) => b.setColumns(cols.map((x) => (x.id === nc.id ? nc : x)))} />
+                      </span>
+                    ))}
+                    <span className="cell" />
+                  </div>
+                ))}
+                <AddItemRow onAdd={(name) => b.addItem(g.id, name)} onDragOver={() => drag !== null && setDropTarget(`g${g.id}`)} highlight={dropTarget === `g${g.id}`} />
+                <SummaryRow cols={cols} rows={rows} />
+              </div>
+            )}
+          </section>
+        );
+      })}
+      <button className="btn ghost add-group" onClick={() => b.addGroup()}><Icon name="plus" />Add new group</button>
+      {selected.length > 0 && (
+        <div className="bulk-bar" role="toolbar">
+          <span className="bulk-count">{selected.length}</span><span>{selected.length === 1 ? 'item' : 'items'} selected</span>
+          <select value="" onChange={(e) => { if (e.target.value) { b.moveItems(selected, Number(e.target.value)); setSelected([]); } }} aria-label="Move to group">
+            <option value="">Move to group…</option>
+            {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+          </select>
+          <button className="btn danger" onClick={() => { if (window.confirm(`Delete ${selected.length} item(s)?`)) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
+          <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewProps['b']; count: number; collapsed: boolean; onToggle: () => void }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  return (
+    <div className="group-head">
+      <button className="icon-btn" onClick={onToggle} aria-label={collapsed ? 'Expand group' : 'Collapse group'} style={{ color: g.color }}>
+        <Icon name={collapsed ? 'chevron' : 'down'} />
+      </button>
+      <h3 style={{ color: g.color }}><InlineText value={g.title} onSave={(title) => b.updateGroup(g.id, { title })} /></h3>
+      <span className="muted small">{count} {count === 1 ? 'item' : 'items'}</span>
+      <button className="icon-btn group-menu" onClick={(e) => setEl(e.currentTarget)} aria-label="Group menu"><Icon name="dots" /></button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={220}>
+          <div className="menu">
+            <div className="swatches">
+              {PALETTE.map((c) => <button key={c} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => { b.updateGroup(g.id, { color: c }); setEl(null); }} />)}
+            </div>
+            <hr />
+            <button className="danger" onClick={() => { setEl(null); if (window.confirm(`Delete group "${g.title}" and its ${count} item(s)?`)) b.deleteGroup(g.id); }}><Icon name="trash" />Delete group</button>
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b']; sort: Sort; setSort: (s: Sort) => void }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [labels, setLabels] = useState(false);
+  const cols = b.data!.board.columns;
+  const save = (nc: Column) => b.setColumns(cols.map((x) => (x.id === nc.id ? nc : x)));
+  const move = (d: -1 | 1) => {
+    const i = cols.findIndex((x) => x.id === col.id);
+    const j = i + d;
+    if (j < 0 || j >= cols.length) return;
+    const next = [...cols];
+    [next[i], next[j]] = [next[j], next[i]];
+    b.setColumns(next);
+  };
+  return (
+    <span className="cell col-head">
+      <InlineText value={col.title} onSave={(title) => save({ ...col, title })} />
+      {sort?.col === col.id && <span className="muted">{sort.dir === 1 ? '↑' : '↓'}</span>}
+      <button className="icon-btn col-menu" onClick={(e) => setEl(e.currentTarget)} aria-label={`${col.title} column menu`}><Icon name="dots" size={14} /></button>
+      {el && (
+        <Popover anchor={el} onClose={() => { setEl(null); setLabels(false); }} width={labels ? 300 : 210}>
+          {labels ? <LabelEditor col={col} onSave={(nc) => { save(nc); setEl(null); setLabels(false); }} /> : (
+            <div className="menu">
+              <button onClick={() => { setSort({ col: col.id, dir: 1 }); setEl(null); }}><Icon name="sort" />Sort ascending</button>
+              <button onClick={() => { setSort({ col: col.id, dir: -1 }); setEl(null); }}><Icon name="sort" />Sort descending</button>
+              {sort && <button onClick={() => { setSort(null); setEl(null); }}><Icon name="x" />Clear sort</button>}
+              <hr />
+              {col.labels && <button onClick={() => setLabels(true)}><Icon name="filter" />Edit labels</button>}
+              {col.type === 'numbers' && (
+                <label className="menu-field">Unit<select value={col.unit ?? ''} onChange={(e) => save({ ...col, unit: e.target.value || undefined })}>
+                  {['', '$', '€', '£', '%', 'h', 'pts'].map((u) => <option key={u} value={u}>{u || 'None'}</option>)}
+                </select></label>
+              )}
+              <label className="menu-field">Width<input type="range" min={80} max={400} step={10} value={colWidth(col)} onChange={(e) => save({ ...col, width: Number(e.target.value) })} /></label>
+              <button onClick={() => move(-1)}><Icon name="chevron" className="flip" />Move left</button>
+              <button onClick={() => move(1)}><Icon name="chevron" />Move right</button>
+              <hr />
+              <button className="danger" onClick={() => { setEl(null); if (window.confirm(`Delete column "${col.title}"? Its values are removed from every item.`)) b.setColumns(cols.filter((x) => x.id !== col.id)); }}><Icon name="trash" />Delete column</button>
+            </div>
+          )}
+        </Popover>
+      )}
+    </span>
+  );
+}
+
+export function AddColumn({ b }: { b: ViewProps['b'] }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button className="icon-btn" onClick={(e) => setEl(e.currentTarget)} aria-label="Add column" title="Add column"><Icon name="plus" /></button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={260} align="end">
+          <div className="menu type-menu">
+            {COLUMN_TYPES.map((t) => (
+              <button key={t.type} onClick={() => { b.setColumns([...b.data!.board.columns, newColumn(t.type)]); setEl(null); }}>
+                <span className={`type-dot t-${t.type}`} /><span><strong>{t.name}</strong><span className="muted small block">{t.hint}</span></span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function AddItemRow({ onAdd, onDragOver, highlight }: { onAdd: (name: string) => void; onDragOver: () => void; highlight: boolean }) {
+  const [v, setV] = useState('');
+  return (
+    <div className={`grid-row add-row ${highlight ? 'drop-before' : ''}`} onDragOver={onDragOver}>
+      <span className="gbar faded" /><span className="cell chk" />
+      <span className="cell name">
+        <input placeholder="+ Add item" value={v} onChange={(e) => setV(e.target.value)} aria-label="Add item"
+          onKeyDown={(e) => { if (e.key === 'Enter' && v.trim()) { onAdd(v.trim()); setV(''); } }}
+          onBlur={() => { if (v.trim()) { onAdd(v.trim()); setV(''); } }} />
+      </span>
+    </div>
+  );
+}
+
+export function Distribution({ col, rows }: { col: Column; rows: Item[] }) {
+  const counts = new Map<string, number>();
+  for (const r of rows) { const v = r.values[col.id]; const k = typeof v === 'string' && col.labels?.some((l) => l.id === v) ? v : '__empty'; counts.set(k, (counts.get(k) ?? 0) + 1); }
+  const total = rows.length || 1;
+  const parts = [...(col.labels ?? []), { id: '__empty', label: 'Empty', color: '#d5dae1' }].filter((l) => counts.get(l.id));
+  return (
+    <span className="dist" title={parts.map((p) => `${p.label}: ${counts.get(p.id)}`).join(', ')}>
+      {parts.map((p) => <span key={p.id} style={{ width: `${((counts.get(p.id) ?? 0) / total) * 100}%`, background: p.color }} />)}
+    </span>
+  );
+}
+
+function summary(c: Column, rows: Item[]) {
+  if (!rows.length) return null;
+  if (c.type === 'status' || c.type === 'priority') return <Distribution col={c} rows={rows} />;
+  if (c.type === 'numbers') {
+    const nums = rows.map((r) => r.values[c.id]).filter((v): v is number => typeof v === 'number');
+    return nums.length ? <span className="sum"><strong>{fmtNumber(nums.reduce((a, n) => a + n, 0), c.unit)}</strong><span className="muted small"> sum</span></span> : null;
+  }
+  if (c.type === 'date') {
+    const ds = rows.map((r) => r.values[c.id]).filter((v): v is string => typeof v === 'string').sort();
+    return ds.length ? <span className="range-pill">{shortDate(ds[0])}{ds.length > 1 && ds.at(-1) !== ds[0] ? ` – ${shortDate(ds.at(-1)!)}` : ''}</span> : null;
+  }
+  if (c.type === 'timeline') {
+    const ts = rows.map((r) => r.values[c.id] as Timeline | null).filter(Boolean) as Timeline[];
+    if (!ts.length) return null;
+    const s = ts.map((t) => t.start).sort()[0]; const e = ts.map((t) => t.end).sort().at(-1)!;
+    return <span className="range-pill">{shortDate(s)} – {shortDate(e)}</span>;
+  }
+  if (c.type === 'person') return <AvatarStack ids={[...new Set(rows.flatMap((r) => (r.values[c.id] as number[] | null) ?? []))]} size={22} />;
+  if (c.type === 'checkbox') return <span className="muted small">{rows.filter((r) => r.values[c.id]).length}/{rows.length}</span>;
+  return null;
+}
+
+function SummaryRow({ cols, rows }: { cols: Column[]; rows: Item[] }) {
+  return (
+    <div className="grid-row summary" role="row">
+      <span /><span /><span className="cell" />
+      {cols.map((c) => <span key={c.id} className="cell">{summary(c, rows)}</span>)}
+      <span />
+    </div>
+  );
+}
+
+function CollapsedSummary({ cols, rows }: { cols: Column[]; rows: Item[] }) {
+  const status = cols.find((c) => c.type === 'status');
+  return (
+    <div className="collapsed-sum">
+      {status && rows.length > 0 && <Distribution col={status} rows={rows} />}
+      {status?.labels?.filter((l) => l.done).map((l) => {
+        const n = rows.filter((r) => r.values[status.id] === l.id).length;
+        return <span key={l.id} className="pill tiny" style={{ background: l.color, color: onColor(l.color) }}>{n} {l.label.toLowerCase()}</span>;
+      })}
+    </div>
+  );
+}

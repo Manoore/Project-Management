@@ -1,43 +1,45 @@
-import { randomUUID } from "node:crypto";
-import { ensureDatabase, sql } from "@/lib/db";
-import { DEMO_NAMES } from "./demo-admin";
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { cookies } from 'next/headers';
+import { one, q } from './db';
+import type { User } from './types';
 
-export type CurrentUser = { name: string; initials: string; role: string; team: string; accessRole: "admin" | "manager" | "member" | "viewer" };
+const derive = promisify(scrypt);
+export const SESSION_COOKIE = 'loom_session';
+const SESSION_DAYS = 30;
 
-const SESSION_COOKIE = "peopleflow_session";
-
-export async function getCurrentUser(request: Request): Promise<CurrentUser> {
-  if (!sql || !await ensureDatabase()) throw new Error("Authentication database unavailable");
-  const sessionId = request.headers.get("cookie")?.match(/(?:^|;\s*)peopleflow_session=([^;]+)/)?.[1];
-  if (sessionId && !/^[0-9a-f-]{36}$/i.test(sessionId)) throw new Error("Unauthenticated");
-  if (sessionId) {
-    const sessions = await sql!`SELECT employee_name FROM auth_sessions WHERE id = ${sessionId}::uuid AND provider IN ('password', 'microsoft') AND expires_at > NOW() LIMIT 1`;
-    if (sessions[0]) {
-      if (DEMO_NAMES.includes(sessions[0].employee_name) && process.env.ENABLE_DEMO_ADMIN === 'false') throw new Error("Demo account disabled");
-      const employee = await sql!`SELECT name, initials, role, team, access_role AS "accessRole" FROM employees WHERE name = ${sessions[0].employee_name} AND active LIMIT 1`;
-      if (employee[0]) return employee[0] as CurrentUser;
-    }
-  }
-  throw new Error("Unauthenticated");
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${((await derive(password, salt, 64)) as Buffer).toString('hex')}`;
 }
 
-export async function createDevelopmentSession(employeeName: string) {
-  if (!await ensureDatabase()) throw new Error("Authentication database unavailable");
-  const employee = await sql!`SELECT name, initials, role, team, access_role AS "accessRole" FROM employees WHERE name = ${employeeName} LIMIT 1`;
-  if (!employee[0]) throw new Error("Employee not found");
-  const sessionId = randomUUID();
-  await sql!`INSERT INTO auth_sessions (id, employee_name, provider, expires_at) VALUES (${sessionId}::uuid, ${employeeName}, 'development', NOW() + INTERVAL '7 days')`;
-  return { sessionId, user: employee[0] as CurrentUser };
+export async function checkPassword(password: string, stored: string) {
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash || !/^[0-9a-f]{128}$/.test(hash)) return false;
+  return timingSafeEqual((await derive(password, salt, 64)) as Buffer, Buffer.from(hash, 'hex'));
 }
 
-export function sessionCookie(sessionId: string) {
-  return `${SESSION_COOKIE}=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`;
+export async function createSession(userId: number) {
+  const id = randomBytes(32).toString('hex');
+  await q(`INSERT INTO wm_sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '${SESSION_DAYS} days')`, [id, userId]);
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, id, {
+    httpOnly: true, sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400,
+    secure: process.env.NODE_ENV === 'production' && !process.env.LOOM_INSECURE_COOKIES,
+  });
 }
 
-export function clearSessionCookie() {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export async function destroySession() {
+  const jar = await cookies();
+  const id = jar.get(SESSION_COOKIE)?.value;
+  if (id) await q('DELETE FROM wm_sessions WHERE id = $1', [id]);
+  jar.delete(SESSION_COOKIE);
 }
 
-export function canManageProjects(user: CurrentUser) {
-  return user.accessRole === "admin" || user.accessRole === "manager";
+export async function currentUser(): Promise<User | null> {
+  const id = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!id) return null;
+  return one<User>(
+    `SELECT u.id, u.name, u.email, u.color FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id
+     WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);
 }

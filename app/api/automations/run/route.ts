@@ -1,4 +1,0 @@
-import {NextResponse} from 'next/server';
-import {sql} from '@/lib/db';
-import {deliveryAccess,deliveryFailure} from '@/lib/delivery-access';
-export async function POST(request:Request){try{const b=await request.json(),access=await deliveryAccess(request,b.projectId,true,true);if(access instanceof NextResponse)return access;if(b.retryFailed!=null&&typeof b.retryFailed!=='boolean')return NextResponse.json({error:'Use a valid retry option'},{status:400});const rows=await sql!.transaction([sql!`SELECT pg_advisory_xact_lock(hashtext('peopleflow-automations'))`,sql!`UPDATE automation_jobs j SET attempts=0,next_attempt_at=NOW() FROM automation_events e WHERE ${b.retryFailed===true} AND j.event_id=e.id AND e.project_id=${b.projectId} AND j.status='failed'`,sql!`SELECT process_automation_work(NOW(),${b.projectId}::integer) AS result`],{isolationLevel:'ReadCommitted'});return NextResponse.json(rows[2][0].result);}catch(e){return deliveryFailure(e);}}

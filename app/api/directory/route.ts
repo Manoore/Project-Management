@@ -1,4 +1,0 @@
-import {NextResponse} from 'next/server';
-import {sql} from '@/lib/db';
-import {workspaceAccess,failure} from '@/lib/route-access';
-export async function GET(request:Request){try{const user=await workspaceAccess(request);if(user instanceof NextResponse)return user;return NextResponse.json(await sql!`SELECT e.name,COALESCE(e.display_name,e.name) AS "displayName",e.team FROM employees e WHERE e.active AND(${['admin','manager'].includes(user.accessRole)} OR e.name=${user.name} OR EXISTS(SELECT 1 FROM projects p WHERE NOT p.archived AND(p.owner=${user.name} OR EXISTS(SELECT 1 FROM project_members a WHERE a.project_name=p.name AND a.employee_name=${user.name})) AND(p.owner=e.name OR EXISTS(SELECT 1 FROM project_members a WHERE a.project_name=p.name AND a.employee_name=e.name)))) ORDER BY e.name`,{headers:{'Cache-Control':'no-store'}});}catch(e){return failure(e);}}

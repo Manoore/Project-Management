@@ -1,4 +1,4 @@
-name: Verify PeopleFlow
+name: Verify
 on:
   push:
     branches: [main]
@@ -15,18 +15,17 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:18
+        image: postgres:17
         env:
-          POSTGRES_USER: peopleflow_test
+          POSTGRES_USER: loom
           POSTGRES_PASSWORD: local-ci-only-password
-          POSTGRES_DB: peopleflow_test
+          POSTGRES_DB: loom_test
         ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
-      PEOPLEFLOW_TEST_DATABASE_URL: postgresql://peopleflow_test:local-ci-only-password@127.0.0.1:5432/peopleflow_test
-      PEOPLEFLOW_TEST_PG_MODULE: pg
+      DATABASE_URL: postgresql://loom:local-ci-only-password@127.0.0.1:5432/loom_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,11 +33,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:regression
-      - run: npm run test:database
+      - run: npm run typecheck
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --trace off
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
