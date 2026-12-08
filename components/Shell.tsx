@@ -1,0 +1,188 @@
+'use client';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Notification, User, Workspace } from '@/lib/types';
+import { api, attempt } from './api';
+import { Icon, Logo } from './Icon';
+import { Popover } from './Popover';
+import { Avatar } from './cells';
+import { relTime } from './util';
+
+interface AppState {
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number;
+  reload: () => Promise<void>;
+}
+const AppCtx = createContext<AppState | null>(null);
+export function useApp() {
+  const v = useContext(AppCtx);
+  if (!v) throw new Error('useApp outside Shell');
+  return v;
+}
+
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number };
+
+export function Shell({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState('');
+  const reload = useCallback(async () => {
+    try { setMe(await api<Me>('/me')); setError(''); } catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { const t = setInterval(reload, 60000); return () => clearInterval(t); }, [reload]);
+
+  const value = useMemo<AppState | null>(() => me && ({
+    ...me, userById: new Map(me.users.map((u) => [u.id, u])), reload,
+  }), [me, reload]);
+
+  if (!value) {
+    return <div className="center-screen">{error ? <p>{error} <button className="btn" onClick={reload}>Retry</button></p> : <div className="spinner" />}</div>;
+  }
+  return (
+    <AppCtx.Provider value={value}>
+      <div className="app">
+        <Sidebar />
+        <main className="main">{children}</main>
+      </div>
+      <Toasts />
+    </AppCtx.Provider>
+  );
+}
+
+function Sidebar() {
+  const { user, workspaces, unread, reload } = useApp();
+  const path = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [bellEl, setBellEl] = useState<HTMLElement | null>(null);
+  const [addEl, setAddEl] = useState<{ el: HTMLElement; ws: number } | null>(null);
+  const [userEl, setUserEl] = useState<HTMLElement | null>(null);
+  const [filter, setFilter] = useState('');
+
+  const create = async (kind: 'board' | 'dashboard' | 'workspace', ws?: number) => {
+    const label = kind === 'workspace' ? 'Workspace name' : kind === 'board' ? 'Board name' : 'Dashboard name';
+    const name = window.prompt(label, kind === 'board' ? 'New board' : kind === 'dashboard' ? 'New dashboard' : 'New workspace');
+    if (!name?.trim()) return;
+    if (kind === 'workspace') { await attempt(api('/workspaces', 'POST', { name })); await reload(); return; }
+    const r = await attempt(api<{ id: number }>(kind === 'board' ? '/boards' : '/dashboards', 'POST', { workspace_id: ws, name }));
+    await reload();
+    if (r) router.push(`/${kind}s/${r.id}`);
+  };
+
+  const removeWorkspace = async (w: Workspace) => {
+    if (!window.confirm(`Delete workspace "${w.name}" with all of its boards and dashboards?`)) return;
+    await attempt(api(`/workspaces/${w.id}`, 'DELETE'));
+    await reload();
+    router.push('/');
+  };
+
+  const f = filter.trim().toLowerCase();
+  return (
+    <aside className="sidebar">
+      <div className="brand"><Logo /><span>Loomwork</span></div>
+      <nav className="side-nav">
+        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="home" />My work</Link>
+        <button onClick={(e) => setBellEl(bellEl ? null : e.currentTarget)} className="side-link">
+          <Icon name="bell" />Notifications{unread > 0 && <span className="badge">{unread}</span>}
+        </button>
+      </nav>
+      {bellEl && <Popover anchor={bellEl} onClose={() => setBellEl(null)} width={360}><Inbox onDone={() => setBellEl(null)} /></Popover>}
+      <div className="side-section">
+        <div className="side-head"><span>Workspaces</span><button className="icon-btn" title="Add workspace" onClick={() => create('workspace')}><Icon name="plus" /></button></div>
+        <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a board" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+        {workspaces.map((w) => {
+          const boards = w.boards.filter((b) => !f || b.name.toLowerCase().includes(f));
+          const dashes = w.dashboards.filter((d) => !f || d.name.toLowerCase().includes(f));
+          const isOpen = open[w.id] !== false || !!f;
+          return (
+            <div key={w.id} className="ws">
+              <div className="ws-row">
+                <button className="ws-toggle" onClick={() => setOpen({ ...open, [w.id]: !isOpen })}>
+                  <span className="ws-mark" style={{ background: w.color }}>{w.name[0]?.toUpperCase()}</span>
+                  <span className="ws-name">{w.name}</span>
+                  <Icon name={isOpen ? 'down' : 'chevron'} size={14} />
+                </button>
+                <button className="icon-btn" title="Add to workspace" onClick={(e) => setAddEl({ el: e.currentTarget, ws: w.id })}><Icon name="plus" /></button>
+              </div>
+              {isOpen && (
+                <div className="ws-items">
+                  {boards.map((b) => (
+                    <Link key={b.id} href={`/boards/${b.id}`} className={path === `/boards/${b.id}` ? 'active' : ''}><Icon name="board" size={15} />{b.name}</Link>
+                  ))}
+                  {dashes.map((d) => (
+                    <Link key={`d${d.id}`} href={`/dashboards/${d.id}`} className={path === `/dashboards/${d.id}` ? 'active' : ''}><Icon name="dashboard" size={15} />{d.name}</Link>
+                  ))}
+                  {!boards.length && !dashes.length && <p className="muted small pad">Nothing here yet</p>}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {addEl && (
+        <Popover anchor={addEl.el} onClose={() => setAddEl(null)} width={200}>
+          <div className="menu">
+            <button onClick={() => { setAddEl(null); create('board', addEl.ws); }}><Icon name="board" />New board</button>
+            <button onClick={() => { setAddEl(null); create('dashboard', addEl.ws); }}><Icon name="dashboard" />New dashboard</button>
+            <hr />
+            <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete workspace</button>
+          </div>
+        </Popover>
+      )}
+      <button className="side-user" onClick={(e) => setUserEl(e.currentTarget)}>
+        <Avatar user={user} size={28} /><span>{user.name}</span>
+      </button>
+      {userEl && (
+        <Popover anchor={userEl} onClose={() => setUserEl(null)} width={220}>
+          <div className="menu">
+            <div className="menu-note">{user.email}</div>
+            <button onClick={async () => { await api('/auth/signout', 'POST'); window.location.href = '/signin'; }}><Icon name="logout" />Sign out</button>
+          </div>
+        </Popover>
+      )}
+    </aside>
+  );
+}
+
+function Inbox({ onDone }: { onDone: () => void }) {
+  const { reload } = useApp();
+  const [rows, setRows] = useState<Notification[] | null>(null);
+  const router = useRouter();
+  useEffect(() => { api<Notification[]>('/notifications').then(setRows).catch(() => setRows([])); }, []);
+  const readAll = async () => { await attempt(api('/notifications', 'POST', {})); setRows((r) => r?.map((n) => ({ ...n, read: true })) ?? r); reload(); };
+  return (
+    <div className="inbox">
+      <div className="inbox-head"><strong>Notifications</strong><button className="link-btn" onClick={readAll}>Mark all read</button></div>
+      {!rows ? <div className="pad"><div className="spinner" /></div> : !rows.length ? <p className="muted pad">You&apos;re all caught up.</p> : (
+        <ul>
+          {rows.map((n) => (
+            <li key={n.id} className={n.read ? '' : 'unread'}>
+              <button onClick={async () => {
+                await api('/notifications', 'POST', { id: n.id }); reload(); onDone();
+                if (n.board_id) router.push(`/boards/${n.board_id}${n.item_id ? `?item=${n.item_id}` : ''}`);
+              }}>
+                <span>{n.text}</span>
+                <span className="muted small">{n.board_name ? `${n.board_name} · ` : ''}{relTime(n.created_at)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Toasts() {
+  const [items, setItems] = useState<{ id: number; text: string }[]>([]);
+  const n = useRef(0);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = ++n.current;
+      setItems((x) => [...x, { id, text: (e as CustomEvent).detail }]);
+      setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 4000);
+    };
+    window.addEventListener('loom-toast', on);
+    return () => window.removeEventListener('loom-toast', on);
+  }, []);
+  return <div className="toasts" role="status">{items.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>;
+}

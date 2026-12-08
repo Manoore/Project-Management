@@ -1,0 +1,254 @@
+import type { PoolClient } from 'pg';
+import { q, one, tx } from './db';
+import { HttpError } from './api';
+import {
+  PALETTE, PRIORITY_LABELS, STATUS_LABELS,
+  type Automation, type Board, type CellValue, type Column, type ColumnType, type Item, type Label,
+} from './types';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TYPES: ColumnType[] = ['status', 'priority', 'person', 'date', 'timeline', 'text', 'numbers', 'checkbox'];
+
+export function newId(prefix: string) {
+  return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/** Validates a full column list sent by the browser. */
+export function cleanColumns(input: unknown): Column[] {
+  if (!Array.isArray(input) || input.length > 40) throw new HttpError(400, 'Invalid columns');
+  const seen = new Set<string>();
+  return input.map((raw) => {
+    const c = raw as Partial<Column>;
+    if (typeof c.id !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(c.id) || seen.has(c.id)) throw new HttpError(400, 'Invalid column id');
+    seen.add(c.id);
+    if (!TYPES.includes(c.type as ColumnType)) throw new HttpError(400, 'Invalid column type');
+    const title = String(c.title ?? '').trim().slice(0, 60) || 'Column';
+    const col: Column = { id: c.id, title, type: c.type as ColumnType };
+    if (typeof c.width === 'number') col.width = Math.max(80, Math.min(480, Math.round(c.width)));
+    if (c.type === 'status' || c.type === 'priority') {
+      const labels = Array.isArray(c.labels) ? c.labels : [];
+      col.labels = labels.slice(0, 30).map((l: Label) => ({
+        id: String(l.id).slice(0, 40), label: String(l.label ?? '').slice(0, 40),
+        color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : PALETTE[11], ...(l.done ? { done: true } : {}),
+      }));
+    }
+    if (c.type === 'numbers' && typeof c.unit === 'string') col.unit = c.unit.slice(0, 6);
+    return col;
+  });
+}
+
+export function defaultColumn(type: ColumnType, title?: string): Column {
+  const base = { id: newId('c'), title: title || TYPES_TITLE[type], type };
+  if (type === 'status') return { ...base, labels: STATUS_LABELS.map((l) => ({ ...l })) };
+  if (type === 'priority') return { ...base, labels: PRIORITY_LABELS.map((l) => ({ ...l })) };
+  return base;
+}
+const TYPES_TITLE: Record<ColumnType, string> = {
+  status: 'Status', priority: 'Priority', person: 'Owner', date: 'Due date', timeline: 'Timeline',
+  text: 'Notes', numbers: 'Numbers', checkbox: 'Check',
+};
+
+/** Validates one cell value against its column. */
+export function cleanValue(col: Column, v: unknown): CellValue {
+  if (v === null || v === undefined || v === '') return null;
+  switch (col.type) {
+    case 'status':
+    case 'priority':
+      if (typeof v !== 'string' || !col.labels?.some((l) => l.id === v)) throw new HttpError(400, `Unknown label for ${col.title}`);
+      return v;
+    case 'person':
+      if (!Array.isArray(v)) throw new HttpError(400, 'People must be a list');
+      return [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20);
+    case 'date':
+      if (typeof v !== 'string' || !DATE.test(v)) throw new HttpError(400, 'Dates must be YYYY-MM-DD');
+      return v;
+    case 'timeline': {
+      const t = v as { start?: unknown; end?: unknown };
+      if (typeof t.start !== 'string' || typeof t.end !== 'string' || !DATE.test(t.start) || !DATE.test(t.end)) throw new HttpError(400, 'Timeline needs a start and end date');
+      return t.start <= t.end ? { start: t.start, end: t.end } : { start: t.end, end: t.start };
+    }
+    case 'numbers': {
+      const n = typeof v === 'number' ? v : Number(v);
+      if (!Number.isFinite(n)) throw new HttpError(400, 'Not a number');
+      return n;
+    }
+    case 'checkbox':
+      return Boolean(v);
+    default:
+      return String(v).slice(0, 2000);
+  }
+}
+
+export function describeValue(col: Column, v: CellValue, users: Map<number, string>): string {
+  if (v === null || v === undefined || v === '') return 'empty';
+  if (col.type === 'status' || col.type === 'priority') return col.labels?.find((l) => l.id === v)?.label || 'empty';
+  if (col.type === 'person') return (v as number[]).map((id) => users.get(id) ?? 'someone').join(', ') || 'nobody';
+  if (col.type === 'timeline') return `${(v as { start: string }).start} to ${(v as { end: string }).end}`;
+  if (col.type === 'checkbox') return v ? 'checked' : 'unchecked';
+  return String(v);
+}
+
+export async function loadBoard(boardId: number): Promise<Board> {
+  const b = await one<Board>('SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = $1', [boardId]);
+  if (!b) throw new HttpError(404, 'Board not found');
+  return b;
+}
+
+export async function userNames(): Promise<Map<number, string>> {
+  const rows = await q<{ id: number; name: string }>('SELECT id, name FROM wm_users');
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Runs the board's automations for one event. Actions are applied once and
+ * do not trigger further automations, so recipes can't loop.
+ */
+export async function runAutomations(
+  c: PoolClient, board: Board, item: Item,
+  event: { type: 'created' } | { type: 'changed'; columnId: string; before: CellValue; after: CellValue },
+  actorId: number,
+) {
+  const { rows } = await c.query<Automation>('SELECT * FROM wm_automations WHERE board_id = $1 AND enabled ORDER BY id', [board.id]);
+  const values = { ...item.values };
+  let groupId = item.group_id;
+  let changed = false;
+  for (const a of rows) {
+    const t = a.trigger;
+    let fires = false;
+    if (t.type === 'item_created') fires = event.type === 'created';
+    else if (event.type === 'changed' && t.columnId === event.columnId) {
+      if (t.type === 'status_change') fires = event.after !== event.before && (!t.labelId || t.labelId === event.after);
+      if (t.type === 'person_assigned') {
+        const before = new Set((event.before as number[] | null) ?? []);
+        fires = ((event.after as number[] | null) ?? []).some((u) => !before.has(u));
+      }
+    }
+    if (!fires) continue;
+    const act = a.action;
+    const col = board.columns.find((x) => x.id === act.columnId);
+    let ran = true;
+    if (act.type === 'set_status' && col && col.labels?.some((l) => l.id === act.labelId)) {
+      values[col.id] = act.labelId!; changed = true;
+    } else if (act.type === 'assign_person' && col?.type === 'person' && act.userId) {
+      const cur = (values[col.id] as number[] | null) ?? [];
+      if (!cur.includes(act.userId)) values[col.id] = [...cur, act.userId];
+      changed = true;
+    } else if (act.type === 'set_date_today' && col && (col.type === 'date')) {
+      values[col.id] = today(); changed = true;
+    } else if (act.type === 'move_to_group' && act.groupId) {
+      const g = await c.query('SELECT id FROM wm_groups WHERE id = $1 AND board_id = $2', [act.groupId, board.id]);
+      if (g.rowCount) { groupId = act.groupId; changed = true; } else ran = false;
+    } else if (act.type === 'notify') {
+      let recipients: number[] = [];
+      if (act.userId) recipients = [act.userId];
+      else if (col?.type === 'person') recipients = (values[col.id] as number[] | null) ?? [];
+      const msg = (act.message || 'An automation was triggered').slice(0, 200);
+      for (const r of recipients) {
+        await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)', [r, item.id, board.id, msg]);
+      }
+    } else ran = false;
+    if (ran) await c.query('UPDATE wm_automations SET runs = runs + 1 WHERE id = $1', [a.id]);
+  }
+  if (changed) {
+    await c.query('UPDATE wm_items SET values = $1, group_id = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(values), groupId, item.id]);
+    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)', [board.id, item.id, actorId, 'Automation updated this item']);
+  }
+}
+
+export async function notifyNewAssignees(c: PoolClient, board: Board, item: Item, col: Column, before: CellValue, after: CellValue, actorId: number, actorName: string) {
+  if (col.type !== 'person') return;
+  const prev = new Set((before as number[] | null) ?? []);
+  for (const u of (after as number[] | null) ?? []) {
+    if (prev.has(u) || u === actorId) continue;
+    await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)',
+      [u, item.id, board.id, `${actorName} assigned you to "${item.name}"`]);
+  }
+}
+
+function addDays(n: number) {
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
+
+/** Creates a board with sensible default columns and two groups. */
+export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false) {
+  const status = defaultColumn('status');
+  const person = defaultColumn('person', 'Owner');
+  const date = defaultColumn('date', 'Due date');
+  const columns: Column[] = [person, status, date];
+  let prio: Column | undefined, timeline: Column | undefined, budget: Column | undefined;
+  if (sample) {
+    prio = defaultColumn('priority'); timeline = defaultColumn('timeline');
+    budget = { ...defaultColumn('numbers', 'Budget'), unit: '$' };
+    columns.push(prio, timeline, budget, defaultColumn('text', 'Notes'));
+  }
+  const pos = await c.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM wm_boards WHERE workspace_id = $1', [workspaceId]);
+  const b = await c.query<{ id: number }>(
+    'INSERT INTO wm_boards (workspace_id, name, columns, position) VALUES ($1, $2, $3, $4) RETURNING id',
+    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p]);
+  const boardId = b.rows[0].id;
+  const groupTitles = sample ? ['This sprint', 'Next up', 'Completed'] : ['To do', 'Later'];
+  const groups: number[] = [];
+  for (const [i, title] of groupTitles.entries()) {
+    const g = await c.query<{ id: number }>('INSERT INTO wm_groups (board_id, title, color, position) VALUES ($1, $2, $3, $4) RETURNING id',
+      [boardId, title, [PALETTE[3], PALETTE[4], PALETTE[0]][i], i + 1]);
+    groups.push(g.rows[0].id);
+  }
+  if (!sample) {
+    for (const [i, n] of ['First item', 'Second item'].entries()) {
+      await c.query('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+        [boardId, groups[0], n, JSON.stringify({ [status.id]: 's_todo' }), i + 1, userId]);
+    }
+    return boardId;
+  }
+  const rows: [number, string, string, string, number, number, number, number][] = [
+    // group, name, status, priority, due offset, start offset, length, budget
+    [0, 'Finalize launch messaging', 's_doing', 'p_high', 3, -4, 7, 1200],
+    [0, 'Design landing page', 's_stuck', 'p_crit', 1, -6, 8, 3400],
+    [0, 'Set up analytics events', 's_todo', 'p_med', 6, 1, 5, 800],
+    [0, 'Write help center articles', 's_doing', 'p_low', 9, 0, 9, 600],
+    [1, 'Plan webinar', 's_todo', 'p_med', 16, 8, 8, 1500],
+    [1, 'Partner outreach list', 's_todo', 'p_low', 20, 12, 7, 0],
+    [2, 'Competitive research', 's_done', 'p_med', -5, -14, 9, 900],
+    [2, 'Pricing review', 's_done', 'p_high', -2, -10, 7, 0],
+  ];
+  for (const [i, r] of rows.entries()) {
+    const values = {
+      [person.id]: [userId], [status.id]: r[2], [prio!.id]: r[3], [date.id]: addDays(r[4]),
+      [timeline!.id]: { start: addDays(r[5]), end: addDays(r[5] + r[6]) }, [budget!.id]: r[7] || null,
+    };
+    await c.query('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+      [boardId, groups[r[0]], r[1], JSON.stringify(values), i + 1, userId]);
+  }
+  await c.query('INSERT INTO wm_automations (board_id, trigger, action) VALUES ($1, $2, $3)', [boardId,
+    JSON.stringify({ type: 'status_change', columnId: status.id, labelId: 's_done' }),
+    JSON.stringify({ type: 'move_to_group', groupId: groups[2] })]);
+  await c.query('INSERT INTO wm_automations (board_id, trigger, action) VALUES ($1, $2, $3)', [boardId,
+    JSON.stringify({ type: 'status_change', columnId: status.id, labelId: 's_stuck' }),
+    JSON.stringify({ type: 'notify', columnId: person.id, message: 'An item you own is blocked' })]);
+  return boardId;
+}
+
+/** Gives a brand-new installation one workspace with a sample board and dashboard. */
+export async function seedIfEmpty(userId: number) {
+  await tx(async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(727002)');
+    const ws = await c.query('SELECT 1 FROM wm_workspaces LIMIT 1');
+    if (ws.rowCount) return;
+    const w = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position) VALUES ('Main workspace', $1, 1) RETURNING id", [PALETTE[5]]);
+    const boardId = await createBoard(c, w.rows[0].id, 'Product launch', userId, true);
+    const board = (await c.query<Board>('SELECT columns FROM wm_boards WHERE id = $1', [boardId])).rows[0];
+    const col = (t: ColumnType) => board.columns.find((x) => x.type === t)?.id;
+    await c.query('INSERT INTO wm_dashboards (workspace_id, name, board_ids, widgets) VALUES ($1, $2, $3, $4)', [
+      w.rows[0].id, 'Launch overview', [boardId], JSON.stringify([
+        { id: newId('w'), type: 'battery', title: 'Overall progress', columnId: col('status') },
+        { id: newId('w'), type: 'numbers', title: 'Total budget', columnId: col('numbers'), aggregate: 'sum' },
+        { id: newId('w'), type: 'numbers', title: 'Items', aggregate: 'count' },
+        { id: newId('w'), type: 'chart', title: 'Items by status', columnId: col('status'), chart: 'pie' },
+        { id: newId('w'), type: 'chart', title: 'Items by priority', columnId: col('priority'), chart: 'bar' },
+        { id: newId('w'), type: 'workload', title: 'Workload', columnId: col('person') },
+        { id: newId('w'), type: 'list', title: 'Due this week', filter: 'due_week' },
+      ])]);
+  });
+}

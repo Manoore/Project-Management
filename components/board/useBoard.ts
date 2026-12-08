@@ -1,0 +1,115 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Automation, AutomationAction, AutomationTrigger, Board, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
+import { api, attempt, toast } from '../api';
+
+export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[] }
+export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue> };
+
+const TITLES: Record<ColumnType, string> = {
+  status: 'Status', priority: 'Priority', person: 'Person', date: 'Date', timeline: 'Timeline',
+  text: 'Text', numbers: 'Numbers', checkbox: 'Checkbox',
+};
+
+export function newColumn(type: ColumnType): Column {
+  const c: Column = { id: `c_${Math.random().toString(36).slice(2, 9)}`, title: TITLES[type], type };
+  if (type === 'status') c.labels = STATUS_LABELS.map((l) => ({ ...l }));
+  if (type === 'priority') c.labels = PRIORITY_LABELS.map((l) => ({ ...l }));
+  return c;
+}
+
+export function useBoard(boardId: number) {
+  const [data, setData] = useState<BoardData | null>(null);
+  const [error, setError] = useState('');
+  const dataRef = useRef<BoardData | null>(null);
+  dataRef.current = data;
+
+  const load = useCallback(async () => {
+    try { setData(await api<BoardData>(`/boards/${boardId}`)); setError(''); }
+    catch (e) { setError((e as Error).message); }
+  }, [boardId]);
+  useEffect(() => { setData(null); load(); }, [load]);
+
+  const patchLocal = (fn: (d: BoardData) => BoardData) => setData((d) => (d ? fn(d) : d));
+  const replaceItem = (item: Item) => patchLocal((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...item } : i)) }));
+
+  const updateItem = useCallback(async (id: number, patch: ItemPatch) => {
+    const before = dataRef.current?.items.find((i) => i.id === id);
+    patchLocal((d) => ({
+      ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch, values: { ...i.values, ...(patch.values ?? {}) } } : i)),
+    }));
+    try {
+      const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
+      replaceItem(item);
+      return item;
+    } catch (e) {
+      toast((e as Error).message);
+      if (before) replaceItem(before);
+    }
+  }, []);
+
+  const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false) => {
+    const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top }));
+    if (item) patchLocal((d) => ({ ...d, items: [...d.items, item] }));
+    return item;
+  }, [boardId]);
+
+  const deleteItems = useCallback(async (ids: number[]) => {
+    patchLocal((d) => ({ ...d, items: d.items.filter((i) => !ids.includes(i.id)) }));
+    const ok = await attempt(ids.length === 1 ? api(`/items/${ids[0]}`, 'DELETE') : api('/items/bulk', 'POST', { ids, action: 'delete' }));
+    if (!ok) load();
+  }, [load]);
+
+  const moveItems = useCallback(async (ids: number[], groupId: number) => {
+    patchLocal((d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, group_id: groupId } : i)) }));
+    if (!(await attempt(api('/items/bulk', 'POST', { ids, action: 'move', group_id: groupId })))) load();
+  }, [load]);
+
+  const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[] }) => {
+    patchLocal((d) => ({ ...d, board: { ...d.board, ...patch } }));
+    const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', patch));
+    if (b) patchLocal((d) => ({ ...d, board: b })); else load();
+    return b;
+  }, [boardId, load]);
+
+  const setColumns = useCallback((columns: Column[]) => saveBoard({ columns }), [saveBoard]);
+
+  const addGroup = useCallback(async (top = false) => {
+    const g = await attempt(api<Group>(`/boards/${boardId}/groups`, 'POST', { title: 'New group', top }));
+    if (g) patchLocal((d) => ({ ...d, groups: top ? [g, ...d.groups] : [...d.groups, g] }));
+  }, [boardId]);
+
+  const updateGroup = useCallback(async (id: number, patch: Partial<Group>) => {
+    patchLocal((d) => ({ ...d, groups: d.groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
+    if (!(await attempt(api(`/groups/${id}`, 'PATCH', patch)))) load();
+  }, [load]);
+
+  const deleteGroup = useCallback(async (id: number) => {
+    const ok = await attempt(api(`/groups/${id}`, 'DELETE'));
+    if (ok) patchLocal((d) => ({ ...d, groups: d.groups.filter((g) => g.id !== id), items: d.items.filter((i) => i.group_id !== id) }));
+  }, []);
+
+  const addAutomation = useCallback(async (trigger: AutomationTrigger, action: AutomationAction) => {
+    const a = await attempt(api<Automation>(`/boards/${boardId}/automations`, 'POST', { trigger, action }));
+    if (a) patchLocal((d) => ({ ...d, automations: [...d.automations, a] }));
+    return a;
+  }, [boardId]);
+
+  const toggleAutomation = useCallback(async (id: number, enabled: boolean) => {
+    patchLocal((d) => ({ ...d, automations: d.automations.map((a) => (a.id === id ? { ...a, enabled } : a)) }));
+    await attempt(api(`/automations/${id}`, 'PATCH', { enabled }));
+  }, []);
+
+  const deleteAutomation = useCallback(async (id: number) => {
+    patchLocal((d) => ({ ...d, automations: d.automations.filter((a) => a.id !== id) }));
+    await attempt(api(`/automations/${id}`, 'DELETE'));
+  }, []);
+
+  return {
+    data, error, load, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
+  };
+}
+
+export type BoardApi = ReturnType<typeof useBoard>;

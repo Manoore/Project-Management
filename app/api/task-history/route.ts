@@ -1,5 +1,0 @@
-import {NextResponse} from 'next/server';
-import {sql} from '@/lib/db';
-import {taskRequest} from '@/lib/task-request';
-import {positiveId} from '@/lib/operations-input';
-export async function GET(request:Request){try{const p=new URL(request.url).searchParams,taskId=Number(p.get('taskId')),before=p.has('before')?Number(p.get('before')):null,limit=Number(p.get('limit')||30);if(!Number.isInteger(limit)||limit<1||limit>100||before!==null&&!positiveId(before))return NextResponse.json({error:'Use a valid history cursor and limit'},{status:400});const user=await taskRequest(request,taskId);if(user instanceof NextResponse)return user;return NextResponse.json(await sql!`SELECT id::text AS id,actor,change_type AS "changeType",changes,created_at AS "createdAt" FROM task_change_history WHERE task_id=${taskId} AND (${before}::bigint IS NULL OR id<${before}) ORDER BY id DESC LIMIT ${limit}`,{headers:{'Cache-Control':'no-store'}});}catch{return NextResponse.json({error:'Task history unavailable'},{status:503});}}

@@ -1,5 +1,0 @@
-import {NextResponse} from 'next/server';
-import {sql} from '@/lib/db';
-import {deliveryAccess} from '@/lib/delivery-access';
-import {positiveId} from '@/lib/operations-input';
-export async function GET(request:Request){try{const p=new URL(request.url).searchParams,id=Number(p.get('scheduleId')),projectId=Number(p.get('projectId'));if(!positiveId(id))return NextResponse.json({error:'Choose a schedule'},{status:400});const access=await deliveryAccess(request,projectId);if(access instanceof NextResponse)return access;const rule=await sql!`SELECT id FROM recurring_schedules WHERE id=${id} AND project_id=${projectId} AND NOT archived`;if(!rule[0])return NextResponse.json({error:'Schedule unavailable'},{status:404});return NextResponse.json(await sql!`SELECT id,title,status,completed,owner,recurrence_date AS "recurrenceDate",due_date AS "dueDate" FROM tasks WHERE recurrence_id=${id} AND project_name=${access.project.name} ORDER BY recurrence_date DESC,id DESC LIMIT 100`,{headers:{'Cache-Control':'no-store'}});}catch{return NextResponse.json({error:'Generated work unavailable'},{status:503});}}
