@@ -95,7 +95,7 @@ export function BoardView({ id }: { id: number }) {
         <div className="board-title-row">
           <h1><InlineText value={data.board.name} onSave={async (name) => { await b.saveBoard({ name }); reload(); }} /></h1>
           <div className="row gap">
-            <button className="btn" onClick={() => setShowAuto(true)}><Icon name="bolt" />Automate{data.automations.length ? ` / ${data.automations.length}` : ''}</button>
+            {user.role === 'admin' && <button className="btn" onClick={() => setShowAuto(true)}><Icon name="bolt" />Automate{data.automations.length ? ` / ${data.automations.length}` : ''}</button>}
             <button className="icon-btn" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="Board menu"><Icon name="dots" /></button>
           </div>
         </div>
@@ -161,7 +161,7 @@ export function BoardView({ id }: { id: number }) {
       </div>
       {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
       {b.askHours && <ActualHoursDialog b={b} itemId={b.askHours} />}
-      {showAuto && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
+      {showAuto && user.role === 'admin' && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
     </div>
   );
 }

@@ -22,6 +22,6 @@ export default defineConfig({
     url: 'http://localhost:3150/signin',
     reuseExistingServer: false,
     timeout: 120000,
-    env: { LOOM_INSECURE_COOKIES: '1' },
+    env: { LOOM_INSECURE_COOKIES: '1', ADMIN_SETUP_CODE: 'test-setup-code-0123456789' },
   },
 });

@@ -125,6 +125,11 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await expect(page.locator('.toast', { hasText: 'Ben Teammate is now a viewer' })).toBeVisible();
   await page.getByRole('button', { name: 'Automation rules' }).click();
   await expect(page.locator('.recipes li').first()).toContainText('When Status changes to Done');
+  // Admins add rules from here: pick a board, and its automation builder opens
+  await page.getByLabel('Board for the new rule').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await expect(page.locator('.modal h2', { hasText: 'Automations' })).toBeVisible();
+  await page.locator('.modal').getByLabel('Close').click();
 
   // Roles & features: a view-only role without Scorecards, given to Ben
   await page.getByRole('button', { name: 'Roles', exact: true }).click();
@@ -386,4 +391,21 @@ test('viewers can look but not change', async ({ page }) => {
   // Handoffs were set to admins only, so the page and its data are hidden from a viewer
   await expect(page.getByRole('link', { name: 'Handoffs' })).toHaveCount(0);
   expect((await page.request.get('/api/handoffs')).status()).toBe(403);
+  // Automations are admin only: no Automate button on a board, and the API refuses changes
+  await page.locator('.sidebar a[href^="/boards/"]').first().click();
+  await expect(page.locator('.board-title-row h1')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Automate/ })).toHaveCount(0);
+  const boardId = page.url().split('/boards/')[1];
+  const auto = await page.request.post(`/api/boards/${boardId}/automations`, { data: { trigger: { type: 'item_created' }, action: { type: 'set_date_today', columnId: 'x' } } });
+  expect(auto.status()).toBe(403);
+  // With the server's admin setup code, a non-admin can make their own account an admin
+  await page.locator('.side-user').click();
+  await page.getByRole('button', { name: 'Become admin' }).click();
+  await page.getByLabel('Admin setup code').fill('wrong-code-wrong-code');
+  await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
+  await expect(page.locator('.modal .form-error')).toContainText("isn't right");
+  await page.getByLabel('Admin setup code').fill('test-setup-code-0123456789');
+  await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Automate/ })).toBeVisible();
 });
