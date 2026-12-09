@@ -57,6 +57,18 @@ export function BoardView({ id }: { id: number }) {
 
   useEffect(() => { setSearch(''); setPeople([]); setStatusFilter([]); }, [id]);
 
+  // "Tasks →" on a phase opens the Table with ?phase=<id>: scroll to it once that group is on the page.
+  const phase = params.get('phase');
+  useEffect(() => {
+    if (!phase || view !== 'table') return;
+    const el = document.getElementById(`group-${phase}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const p = new URLSearchParams(params.toString());
+    p.delete('phase');
+    router.replace(`?${p.toString()}`, { scroll: false });
+  });
+
   const data = b.data;
   const statusCol = data?.board.columns.find((c) => c.type === 'status');
   const filtered = useMemo(() => {
@@ -153,7 +165,11 @@ export function BoardView({ id }: { id: number }) {
       )}
       <div className="board-body">
         {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} onDelete={deleteBoard}
-          onOpenPhase={(gid) => { setParam('view', null); setTimeout(() => document.getElementById(`group-${gid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} />}
+          onOpenPhase={(gid) => {
+            const p = new URLSearchParams(params.toString());
+            p.delete('view'); p.set('phase', String(gid));
+            router.replace(`?${p.toString()}`, { scroll: false });
+          }} />}
         {view === 'table' && <TableView {...vp} />}
         {view === 'kanban' && <KanbanView {...vp} />}
         {view === 'calendar' && <CalendarView {...vp} />}
