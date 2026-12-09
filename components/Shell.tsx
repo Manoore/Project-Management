@@ -102,6 +102,7 @@ function Sidebar() {
         {hasFeature(user, 'ideas') && <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>}
         {hasFeature(user, 'dashboards') && <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>}
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}
+        <Link href="/help" className={path === '/help' ? 'active' : ''}><Icon name="chat" />Help &amp; questions</Link>
         <button onClick={(e) => setBellEl(bellEl ? null : e.currentTarget)} className="side-link">
           <Icon name="bell" />Notifications{unread > 0 && <span className="badge">{unread}</span>}
         </button>

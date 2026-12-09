@@ -1,0 +1,137 @@
+'use client';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { Icon } from './Icon';
+
+/** One question and its answer. Steps render as a numbered list, tips as a short note. */
+type Entry = { q: string; a: string[]; steps?: string[]; link?: { href: string; label: string } };
+type Section = { id: string; title: string; intro: string; entries: Entry[] };
+
+const SECTIONS: Section[] = [
+  {
+    id: 'start', title: 'Getting started', intro: 'The few things to set up first, in order.',
+    entries: [
+      {
+        q: 'How do I start using Loomwork?',
+        a: ['Set up the lists people pick from, create a project, then add its tasks. Everything else (health, Company view, reports) fills in from the tasks.'],
+        steps: [
+          'An admin opens Admin → Dropdown lists and adds the company goals, departments and locations (clinics with their regions).',
+          'Click New project at the top of the sidebar, name it and pick a workspace.',
+          'On the project\'s Overview tab, pick the company goal, department, owner, start and go-live dates, and set who it reaches.',
+          'Add at least one success measure so everyone knows what done looks like.',
+          'Open the Table tab and add a task per row, with a person, status, due date and estimated hours.',
+        ],
+      },
+      {
+        q: 'Can I try it with sample data first?',
+        a: ['Yes. An admin can open Admin → General and click Load demo data. It adds a "Demo company" workspace with 5 projects, 10 people, 12 clinics in 4 regions, measures, handoffs and scores. Remove demo data takes it away again without touching your own projects.'],
+        link: { href: '/admin', label: 'Open Admin' },
+      },
+      {
+        q: 'How do I become an admin?',
+        a: [
+          'The first account ever created is an admin. Admins can make anyone an admin under Admin → Members.',
+          'If nobody can do that for you, the person who runs the server can set ADMIN_SETUP_CODE (16 or more characters) in Vercel and redeploy. You then click your name at the bottom left, choose Become admin and enter the code. Remove the setting afterwards.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'blocks', title: 'Workspaces, projects and measures', intro: 'The building blocks and how they fit together.',
+    entries: [
+      { q: 'What is a workspace?', a: ['A folder that groups related projects, such as a team, a region or a program. It holds no work itself; it keeps the sidebar organised and Company view groups projects by it. Add one with the + next to Workspaces in the sidebar, or with "+ New workspace…" when creating a project.'] },
+      { q: 'What is a project?', a: ['One piece of work with a goal and an end date, such as "Open Elm Grove clinic". Each project has an Overview (details, health, phases, measures) and views of its tasks: Table, Kanban, Calendar, Timeline and Rollout.'] },
+      { q: 'What are phases?', a: ['Phases are the groups of tasks on the Table, such as Prepare, Pilot and Full rollout. On the Overview, click a phase name to rename it, use Add phase for a new one, and Tasks → to jump to that phase on the Table. Each phase shows how many of its tasks are done.'] },
+      { q: 'What is a success measure?', a: ['The number that shows the project worked, for example "Patient wait time" from a baseline of 25 minutes to a target of 10. Each measure has a target, a starting value, the current value, how often it should be updated (weekly, monthly or quarterly) and who updates it. A measure that misses its update shows as "needs update" in Company view.'] },
+      { q: 'How is a project\'s health worked out?', a: ['From the tasks, not from a meeting. Not started means no task has begun. On track means tasks are on plan. At risk means it is slipping but can recover (for example a task overdue or stuck, or go-live close with little done). Behind means it will miss its date. Done means every task is done. The reasons are listed under the badge.'] },
+      { q: 'How do I delete a project?', a: ['Open the project\'s Overview and use Delete project at the bottom, or the ⋯ menu at the top right of the project. It removes the project with all its tasks, phases and measures, and can\'t be undone.'] },
+    ],
+  },
+  {
+    id: 'scope', title: 'Clinics, regions and scope', intro: 'For work that reaches one clinic, a few regions or the whole company.',
+    entries: [
+      {
+        q: 'How do I add my clinics and regions?',
+        a: ['Admin → Dropdown lists → Locations. Type a clinic name and its region and click Add. Clinics are listed under their region.'],
+        steps: ['Click a clinic or region name to rename it. The new name carries through to every project, rollout check and score.', 'Use the dropdown next to a clinic to move it to another region, or pick "+ New region…".', 'The trash button removes a clinic.'],
+      },
+      { q: 'What does "Reaches" on a project mean?', a: ['It is the project\'s scope. Company-wide reaches every clinic. Regions reaches every clinic in the regions you tick. Clinics reaches only the clinics you pick. Company-wide and region-wide projects update by themselves when a clinic is added, moved or removed in Admin.'] },
+      { q: 'Where does the scope show up?', a: ['The Region and Clinic filters on Company view, Teams, Report and Scorecards use it, the Rollout tab shows a column per clinic the project reaches, and monthly scorecards are collected per clinic.'] },
+      { q: 'What is the Rollout tab?', a: ['A grid with the project\'s action items down the side and its clinics across the top. Each clinic checks off its own cell, so you can see at a glance which sites are done, in progress or not started.'] },
+    ],
+  },
+  {
+    id: 'tasks', title: 'Tasks and daily work', intro: 'Adding, updating and finishing work.',
+    entries: [
+      { q: 'How do I add and update tasks?', a: ['On the Table tab, type in the "Add item" row of a phase and press Enter. Click any cell to change the person, status, dates, priority or hours. Open a task to write updates and see its activity log.'] },
+      { q: 'What do the different views do?', a: ['Table is the full list. Kanban shows cards by status, and dragging a card changes its status. Calendar places tasks on their due dates. Timeline shows tasks with a start and end as bars. Rollout is the clinic grid.'] },
+      { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview, Teams & workload and the CEO / COO report, so you can see where estimates were off. You can skip it.'] },
+      { q: 'What is My week?', a: ['Your own page: every task assigned to you across all projects, with what is overdue and what is due soon. Tick "Show done items" to see finished ones.'] },
+      { q: 'How do notifications work?', a: ['The bell in the sidebar shows when someone assigns you a task, a handoff reaches you, or a task is overdue or stuck for too long. Click one to open it.'] },
+    ],
+  },
+  {
+    id: 'company', title: 'Company-wide pages', intro: 'Seeing every project at once.',
+    entries: [
+      { q: 'What is Company view?', a: ['Every project on one page with its health, progress, first success measure and next date. Group it by workspace or by company goal with the switch at the top, filter by goal, team, region or clinic, and click a count (At risk, Tasks stuck…) to show only those projects. Needs attention on the right lists what you would otherwise chase in a meeting.'], link: { href: '/company', label: 'Open Company view' } },
+      { q: 'What is Teams & workload?', a: ['Each department\'s people, their weekly hours against what is planned for them, and the projects the team runs. Use it to spot who is overloaded before work slips.'] },
+      { q: 'What are handoffs?', a: ['When one team finishes its part, the task can be handed to the next team, who confirms they have picked it up. The Handoffs page shows what is waiting and what is stuck. Admins choose who can see handoffs and which teams can hand to which (one way or both ways) under Admin → Handoffs.'] },
+      { q: 'What are Scorecards?', a: ['Monthly yes/no checks per clinic for projects that roll out a standard (for example "patient greeted within 1 minute"), rolled up by region, plus a quarterly review where the project owner records notes and a decision every 90 days from the start date.'] },
+      { q: 'What is the CEO / COO report?', a: ['A one-page summary for leadership: how projects are doing, what is behind, measures that need updates, and hours planned against used. It follows the same filters.'] },
+      { q: 'What are Ideas?', a: ['A place for anyone to suggest a project. When an idea is approved it can be turned into a project with its details filled in.'] },
+      { q: 'What are Dashboards?', a: ['Pages of charts and lists built from one or more projects. The Dashboards page shows a card for each dashboard with what it covers; pick one to open it underneath. Create one with the + next to a workspace.'] },
+    ],
+  },
+  {
+    id: 'admin', title: 'Admin and access', intro: 'Settings only admins can change.',
+    entries: [
+      { q: 'How do I give someone a role?', a: ['Admin → Members, then pick their role in the dropdown. Admin can change everything, Member can edit work, Viewer can look but not change anything. Your own named roles appear in the same dropdown.'] },
+      { q: 'How do I limit what someone can see?', a: ['Admin → Roles. Add a role (for example "Clinic manager"), choose whether it can edit, and untick the pages it should not open (Company view, Teams, Handoffs, Scorecards, Report, Ideas, Dashboards). Then give it to people under Members. Everyone can always use My week and the projects they work on.'] },
+      { q: 'How do I add automation rules?', a: ['Only admins can. Open Admin → Automation rules, choose a board and click Add rule, or click Automate at the top of a project. A rule is "when this happens, do that", for example "when Status changes to Done, move the task to Completed". Rules can be switched off or deleted from the same list.'] },
+      { q: 'Where do I change the dropdown choices?', a: ['Admin → Dropdown lists holds company goals, departments, locations and the default status and priority options for new projects. Projects pick their goal and department from these lists.'] },
+      { q: 'How do people sign up?', a: ['Admin → Sign-up & access controls whether new people can create an account and which email domains are allowed. Admin → Members sets each person\'s role and can create a password reset link for someone who forgot theirs.'] },
+    ],
+  },
+];
+
+/** Help & questions: every feature explained, with a search over all answers. */
+export function HelpView() {
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const sections = useMemo(() => SECTIONS.map((s) => ({
+    ...s,
+    entries: s.entries.filter((e) => !q || [e.q, ...e.a, ...(e.steps ?? [])].join(' ').toLowerCase().includes(q)),
+  })).filter((s) => s.entries.length), [q]);
+  const count = sections.reduce((n, s) => n + s.entries.length, 0);
+
+  return (
+    <div className="page-pad help">
+      <h1>Help &amp; questions</h1>
+      <p className="muted">How Loomwork works, page by page. Click a question to open its answer.</p>
+      <div className="help-search search"><Icon name="search" size={15} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search help, e.g. phases, region, admin" aria-label="Search help" />
+      </div>
+      {!q && (
+        <nav className="help-toc" aria-label="Help topics">
+          {SECTIONS.map((s) => <a key={s.id} href={`#${s.id}`}>{s.title}</a>)}
+        </nav>
+      )}
+      {q && <p className="muted small">{count} {count === 1 ? 'answer' : 'answers'} for &ldquo;{query.trim()}&rdquo;</p>}
+      {sections.map((s) => (
+        <section key={s.id} id={s.id} className="help-section">
+          <h2>{s.title}</h2>
+          <p className="muted small">{s.intro}</p>
+          {s.entries.map((e) => (
+            <details key={e.q} className="help-item" open={!!q}>
+              <summary>{e.q}</summary>
+              {e.a.map((p) => <p key={p}>{p}</p>)}
+              {e.steps && <ol>{e.steps.map((x) => <li key={x}>{x}</li>)}</ol>}
+              {e.link && <Link className="link-btn" href={e.link.href}>{e.link.label} →</Link>}
+            </details>
+          ))}
+        </section>
+      ))}
+      {!count && <p className="muted">Nothing matches. Try another word, or ask an admin.</p>}
+    </div>
+  );
+}
