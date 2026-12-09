@@ -1,7 +1,7 @@
 'use client';
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Automation, Board, CustomRole, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar, InlineText } from './cells';
@@ -283,13 +283,26 @@ function DemoCard() {
 /** Named roles: whether their people can edit, and which company-wide pages they can open. */
 function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const [name, setName] = useState('');
-  // Shown at once, saved in the background, then reloaded from the server.
+  // Shown at once, saved one change at a time in order, and reloaded from the server only once
+  // every queued change has saved, so a reload never undoes a newer tick.
   const [roles, setRoles] = useState<CustomRole[]>(data.roles);
-  useEffect(() => setRoles(data.roles), [data.roles]);
-  const patch = async (r: CustomRole, p: Partial<CustomRole>) => {
-    setRoles((list) => list.map((x) => (x.id === r.id ? { ...x, ...p } : x)));
-    if (await attempt(api(`/admin/roles/${r.id}`, 'PATCH', p))) toast('Role saved');
-    await reload();
+  const latest = useRef(roles);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  useEffect(() => { if (!pending.current) { latest.current = data.roles; setRoles(data.roles); } }, [data.roles]);
+  const patch = (id: number, change: (r: CustomRole) => Partial<CustomRole>) => {
+    const r = latest.current.find((x) => x.id === id);
+    if (!r) return;
+    const p = change(r);
+    latest.current = latest.current.map((x) => (x.id === id ? { ...x, ...p } : x));
+    setRoles(latest.current);
+    pending.current += 1;
+    queue.current = queue.current.then(async () => {
+      const ok = await attempt(api(`/admin/roles/${id}`, 'PATCH', p));
+      pending.current -= 1;
+      if (ok && !pending.current) toast('Role saved');
+      if (!pending.current) await reload();
+    });
   };
   const add = async () => {
     if (!name.trim()) return;
@@ -309,16 +322,16 @@ function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
           <tbody>
             {roles.map((r) => (
               <tr key={r.id}>
-                <td><InlineText value={r.name} onSave={(v) => patch(r, { name: v })} /></td>
+                <td><InlineText value={r.name} onSave={(v) => patch(r.id, () => ({ name: v }))} /></td>
                 <td>
-                  <select value={r.base} aria-label={`Edit level for ${r.name}`} onChange={(e) => patch(r, { base: e.target.value as CustomRole['base'] })}>
+                  <select value={r.base} aria-label={`Edit level for ${r.name}`} onChange={(e) => { const base = e.target.value as CustomRole['base']; patch(r.id, () => ({ base })); }}>
                     <option value="member">Can edit</option><option value="viewer">View only</option>
                   </select>
                 </td>
                 {FEATURES.map((f) => (
                   <td key={f.id} className="center">
                     <input type="checkbox" aria-label={`${r.name} can open ${f.name}`} checked={r.features.includes(f.id)}
-                      onChange={(e) => patch(r, { features: e.target.checked ? [...r.features, f.id] : r.features.filter((x) => x !== f.id) })} />
+                      onChange={(e) => { const on = e.target.checked; patch(r.id, (cur) => ({ features: on ? [...cur.features.filter((x) => x !== f.id), f.id] : cur.features.filter((x) => x !== f.id) })); }} />
                   </td>
                 ))}
                 <td className="right">{r.people ?? 0}</td>
