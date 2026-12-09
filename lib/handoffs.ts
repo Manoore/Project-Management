@@ -58,7 +58,8 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
 
   const plan = (await c.query<{ handoff: HandoffPlan | null }>('SELECT handoff FROM wm_items WHERE id = $1', [item.id])).rows[0]?.handoff;
   if (!plan) return;
-  const live = await c.query("SELECT 1 FROM wm_handoffs WHERE item_id = $1 AND status IN ('open', 'confirmed')", [item.id]);
+  // Only this plan's own handoff stops it going out again; a request sent by hand to someone else doesn't.
+  const live = await c.query("SELECT 1 FROM wm_handoffs WHERE item_id = $1 AND to_user = $2 AND ask = $3 AND status IN ('open', 'confirmed')", [item.id, plan.to_user, plan.ask]);
   if (live.rowCount) return;
   const settings = await getSettings();
   // The sending team is the finisher's own team, falling back to the project's department.

@@ -37,7 +37,7 @@ export function AssignmentsView() {
   const rowKeys = (t: AssignedTask): string[] => {
     if (rowBy === 'team') return t.teams.length ? t.teams : [UNASSIGNED];
     if (rowBy === 'person') return t.people.length ? t.people.map(String) : [UNASSIGNED];
-    if (rowBy === 'project') return [t.board_name];
+    if (rowBy === 'project') return [String(t.board_id)];
     return [t.phase || 'No phase'];
   };
   const colKey = (t: AssignedTask) => (colBy === 'status' ? t.status : t.phase || 'No phase');
@@ -62,7 +62,8 @@ export function AssignmentsView() {
   if (error) return <div className="page-pad"><p className="form-error">{error}</p></div>;
   if (!tasks) return <div className="center-screen"><div className="spinner" /></div>;
 
-  const rowLabel = (k: string) => (rowBy === 'person' && k !== UNASSIGNED ? personName(Number(k)) : k);
+  const projectName = new Map(projects);
+  const rowLabel = (k: string) => (rowBy === 'person' && k !== UNASSIGNED ? personName(Number(k)) : rowBy === 'project' ? projectName.get(Number(k)) ?? k : k);
   const open = (title: string, list: AssignedTask[]) => list.length && setDrill({ title, tasks: list });
   const unassigned = shown.filter((t) => !t.people.length && !t.done);
   const overdue = shown.filter((t) => t.overdue);
