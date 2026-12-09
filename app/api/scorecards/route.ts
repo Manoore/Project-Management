@@ -1,9 +1,10 @@
 import { q } from '@/lib/db';
-import { json, route } from '@/lib/api';
+import { json, route, requireFeature } from '@/lib/api';
 import { REVIEW_SELECT, ensureReviews } from '@/lib/scorecards';
 import type { Review } from '@/lib/types';
 
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
+  requireFeature(user, 'scorecards', 'report');
   await ensureReviews();
   const [projects, reviews] = await Promise.all([
     q<{ id: number; name: string; questions: number; locations: number; owner_id: number | null; sponsor_id: number | null; goal: string; department: string; places: string[] }>(

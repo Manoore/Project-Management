@@ -1,5 +1,5 @@
 import { q } from '@/lib/db';
-import { json, route } from '@/lib/api';
+import { json, route, requireFeature } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
 import { companyView } from '@/lib/company';
 import { HANDOFF_SELECT, handoffStuck, runTimedRules } from '@/lib/handoffs';
@@ -7,6 +7,7 @@ import type { Board, Handoff, Item } from '@/lib/types';
 import { canSeeHandoff } from '@/lib/handoff-access';
 
 export const GET = route(async (_req, user) => {
+  requireFeature(user, 'company', 'report');
   await runTimedRules();
   const [boards, items, users, settings] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name

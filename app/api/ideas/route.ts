@@ -1,13 +1,15 @@
 import { q } from '@/lib/db';
-import { body, json, route } from '@/lib/api';
+import { body, json, route, requireFeature } from '@/lib/api';
 import { cleanIdea, IDEA_SELECT } from '@/lib/ideas';
 import type { Idea } from '@/lib/types';
 
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
+  requireFeature(user, 'ideas');
   return json(await q<Idea>(`${IDEA_SELECT} ORDER BY i.updated_at DESC`));
 });
 
 export const POST = route(async (req, user) => {
+  requireFeature(user, 'ideas');
   const f = cleanIdea(await body(req), true);
   const cols = [...Object.keys(f), 'submitted_by'];
   const [row] = await q<{ id: number }>(

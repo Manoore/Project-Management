@@ -1,5 +1,6 @@
+import { FeatureGate } from '@/components/FeatureGate';
 import { ScorecardsView } from '@/components/ScorecardsView';
 
 export default function ScorecardsPage() {
-  return <ScorecardsView />;
+  return <FeatureGate feature="scorecards"><ScorecardsView /></FeatureGate>;
 }

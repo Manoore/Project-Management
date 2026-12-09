@@ -1,3 +1,4 @@
+import type { Feature } from './features';
 // Shared shapes used by the API and the browser.
 
 export type ColumnType = 'status' | 'priority' | 'person' | 'date' | 'timeline' | 'text' | 'numbers' | 'checkbox';
@@ -18,7 +19,13 @@ export interface Timeline { start: string; end: string }
 export type CellValue = string | number | boolean | number[] | Timeline | null;
 
 export type Role = 'admin' | 'member' | 'viewer';
-export interface User { id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number }
+export interface User {
+  id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number;
+  /** A named role an admin made, which limits the features this person can open. */
+  custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
+}
+/** A role an admin names, such as Clinic manager: whether its people can edit, and which features they can open. */
+export interface CustomRole { id: number; name: string; base: 'member' | 'viewer'; features: Feature[]; people?: number }
 export interface Settings {
   orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
   goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];

@@ -1,9 +1,10 @@
 import { one } from '@/lib/db';
-import { body, id, json, route, HttpError } from '@/lib/api';
+import { body, id, json, route, HttpError, requireFeature } from '@/lib/api';
 import { saveReview } from '@/lib/scorecards';
 
 /** Owner, sponsor or an admin records a review's notes and decision. */
 export const PATCH = route(async (req, user, p) => {
+  requireFeature(user, 'scorecards');
   const reviewId = id(p.id);
   const r = await one<{ owner_id: number | null; sponsor_id: number | null }>(
     `SELECT (b.overview->>'owner_id')::int AS owner_id, (b.overview->>'sponsor_id')::int AS sponsor_id

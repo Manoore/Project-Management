@@ -1,9 +1,10 @@
 import { q } from '@/lib/db';
-import { json, route } from '@/lib/api';
+import { json, route, requireFeature } from '@/lib/api';
 import { workload } from '@/lib/workload';
 import type { Board, Item } from '@/lib/types';
 
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
+  requireFeature(user, 'teams', 'report');
   const [boards, items, users, waiting] = await Promise.all([
     q<Board>('SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards ORDER BY position, id'),
     q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),

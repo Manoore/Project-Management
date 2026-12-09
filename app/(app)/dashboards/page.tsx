@@ -1,5 +1,6 @@
+import { FeatureGate } from '@/components/FeatureGate';
 import { DashboardIndex } from '@/components/dashboard/DashboardIndex';
 
 export default function Dashboards() {
-  return <DashboardIndex />;
+  return <FeatureGate feature="dashboards"><DashboardIndex /></FeatureGate>;
 }

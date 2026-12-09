@@ -725,3 +725,12 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .route-dir.both { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .route-add { flex-wrap: wrap; }
 .num-input { width: 64px; text-align: center; padding: 4px 6px; }
+
+/* Admin → Roles & features */
+.roles-table th.center { font-size: 12px; line-height: 1.2; max-width: 90px; white-space: normal; }
+.roles-table td.center input { width: 16px; height: 16px; }
+.role-add { margin-top: 12px; max-width: 420px; }
+.role-add input { flex: 1; }
+.table-scroll { overflow-x: auto; }
+.admin .tabs { overflow-x: auto; }
+.admin .tabs .tab { white-space: nowrap; flex-shrink: 0; }
