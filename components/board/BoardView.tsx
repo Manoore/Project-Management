@@ -77,7 +77,7 @@ export function BoardView({ id }: { id: number }) {
   const openItem = (itemId: number) => setParam('item', String(itemId));
   const deleteBoard = async () => {
     setMenuEl(null);
-    if (!await askConfirm({ title: 'Delete board', message: `Delete board "${data.board.name}" and all its items? This cannot be undone.` })) return;
+    if (!await askConfirm({ title: 'Delete project', message: `Delete project "${data.board.name}" with all its tasks, phases and measures? This cannot be undone.` })) return;
     if (await attempt(api(`/boards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
   };
   const newItem = async () => {
@@ -99,7 +99,7 @@ export function BoardView({ id }: { id: number }) {
             <button className="icon-btn" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="Board menu"><Icon name="dots" /></button>
           </div>
         </div>
-        <InlineText className="board-desc" value={data.board.description} placeholder="Add a board description" onSave={(description) => b.saveBoard({ description })} />
+        <InlineText className="board-desc" value={data.board.description} placeholder="Add a project description" onSave={(description) => b.saveBoard({ description })} />
         <div className="tabs" role="tablist">
           {VIEWS.map((v) => (
             <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'tab active' : 'tab'} onClick={() => setParam('view', v.id === 'table' ? null : v.id)}>
@@ -144,15 +144,16 @@ export function BoardView({ id }: { id: number }) {
       {menuEl && (
         <Popover anchor={menuEl} onClose={() => setMenuEl(null)} width={200} align="end">
           <div className="menu">
-            <button onClick={() => { setMenuEl(null); b.addGroup(true); }}><Icon name="plus" />Add group</button>
+            <button onClick={() => { setMenuEl(null); b.addGroup(true); }}><Icon name="plus" />Add phase</button>
             <button onClick={() => { setMenuEl(null); exportCsv(data.board.columns, data.items, data.board.name, users); }}><Icon name="table" />Export CSV</button>
             <hr />
-            <button className="danger" onClick={deleteBoard}><Icon name="trash" />Delete board</button>
+            <button className="danger" onClick={deleteBoard}><Icon name="trash" />Delete project</button>
           </div>
         </Popover>
       )}
       <div className="board-body">
-        {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} />}
+        {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} onDelete={deleteBoard}
+          onOpenPhase={(gid) => { setParam('view', null); setTimeout(() => document.getElementById(`group-${gid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} />}
         {view === 'table' && <TableView {...vp} />}
         {view === 'kanban' && <KanbanView {...vp} />}
         {view === 'calendar' && <CalendarView {...vp} />}

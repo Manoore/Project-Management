@@ -25,9 +25,13 @@ const ATTENTION: Record<string, { label: string; color: string }> = {
   no_measure: { label: 'No measure', color: '#f2a93b' },
 };
 
-/** Every project on one page, grouped by company goal. */
+/** Every project on one page, grouped by workspace or by company goal. */
 export function CompanyView() {
-  const { user, handoffAccess } = useApp();
+  const { user, handoffAccess, workspaces } = useApp();
+  // Workspaces by default, so the page matches the sidebar; goal grouping is one click away.
+  const [groupBy, setGroupBy] = useState<'workspace' | 'goal'>('workspace');
+  useEffect(() => { if (localStorage.getItem('loomwork.companyGroup') === 'goal') setGroupBy('goal'); }, []);
+  const pickGroup = (g: 'workspace' | 'goal') => { setGroupBy(g); localStorage.setItem('loomwork.companyGroup', g); };
   const [data, setData] = useState<CompanyData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -48,6 +52,11 @@ export function CompanyView() {
     : data.totals;
   const departments = narrowed ? departmentRows(all) : data.departments;
   const attention = narrowed ? data.attention.filter((a) => ids.has(a.board_id)) : data.attention;
+  // Sections to show: one per workspace (in sidebar order) or one per company goal.
+  const sections: { key: string; name: string; color?: string; projects: CompanyProject[] }[] = groupBy === 'goal'
+    ? goals.map((g) => ({ key: g.name, name: g.name, projects: g.projects }))
+    : workspaces.map((w) => ({ key: `w${w.id}`, name: w.name, color: w.color, projects: all.filter((p) => p.workspace_id === w.id) }))
+      .filter((w) => w.projects.length);
   const keep = (p: CompanyProject) => {
     if (filter === 'all') return p.health.status !== 'done';
     if (filter === 'overdue') return p.health.overdue > 0;
@@ -66,7 +75,15 @@ export function CompanyView() {
   return (
     <div className="page-pad company">
       <h1>Company view</h1>
-      <p className="muted">Every project on one page, grouped by company goal. Status comes from the tasks, not from a meeting.</p>
+      <div className="row between co-intro">
+        <p className="muted">Every project on one page. Status comes from the tasks, not from a meeting.</p>
+        <div className="row gap"><span className="muted small">Group by</span>
+          <div className="seg" role="group" aria-label="Group projects by">
+            <button className={groupBy === 'workspace' ? 'on' : ''} aria-pressed={groupBy === 'workspace'} onClick={() => pickGroup('workspace')}>Workspace</button>
+            <button className={groupBy === 'goal' ? 'on' : ''} aria-pressed={groupBy === 'goal'} onClick={() => pickGroup('goal')}>Company goal</button>
+          </div>
+        </div>
+      </div>
       <FilterBar show={['goal', 'department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces}
         extraGoals={data.goals.map((g) => g.name).filter((g) => g !== NO_GOAL)} extraDepartments={data.departments.map((d) => d.name).filter((d) => d !== 'No department')} />
       <div className="co-stats">
@@ -89,12 +106,15 @@ export function CompanyView() {
           {filter !== 'all' && (
             <p className="co-filter">Showing: <strong>{FILTER_TEXT[filter]}</strong> <button className="link-btn" onClick={() => setFilter('all')}>Show all</button></p>
           )}
-          {goals.map((g) => {
+          {sections.map((g) => {
             const list = g.projects.filter(keep);
             if (!list.length) return null;
             return (
-              <section key={g.name} className="co-goal">
-                <header><h2>{g.name}</h2><span className="muted small">{list.length} {list.length === 1 ? 'project' : 'projects'}</span></header>
+              <section key={g.key} className="co-goal">
+                <header>
+                  {g.color && <span className="ws-mark" style={{ background: g.color }}>{g.name[0]?.toUpperCase()}</span>}
+                  <h2>{g.name}</h2><span className="muted small">{list.length} {list.length === 1 ? 'project' : 'projects'}</span>
+                </header>
                 <table className="admin-table co-table">
                   <thead><tr><th>Project and owner</th><th>Status</th><th>Progress</th><th>Success measure</th><th>Next date</th></tr></thead>
                   <tbody>
@@ -102,7 +122,7 @@ export function CompanyView() {
                       <tr key={p.id}>
                         <td>
                           <Link href={`/boards/${p.id}?view=overview`} className="co-name">{p.name}</Link>
-                          <span className="muted small">{[p.owner, p.department].filter(Boolean).join(' · ') || p.workspace}</span>
+                          <span className="muted small">{[p.owner, p.department, groupBy === 'goal' ? p.workspace : p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
                         </td>
                         <td><HealthPill status={p.health.status} />{p.health.reasons[0] && <span className="muted small co-reason">{p.health.reasons[0]}</span>}</td>
                         <td>
@@ -128,7 +148,7 @@ export function CompanyView() {
               </section>
             );
           })}
-          {!goals.some((g) => g.projects.some(keep)) && <p className="muted">{narrowed ? `No projects match these filters (${narrowed}). Region and clinic look at the locations picked on each project's Rollout tab.` : 'No projects match.'}</p>}
+          {!sections.some((g) => g.projects.some(keep)) && <p className="muted">{narrowed ? `No projects match these filters (${narrowed}). Region and clinic look at the locations picked on each project's Rollout tab.` : 'No projects match.'}</p>}
           {user.role === 'admin' && data.totals.goals === 0 && (
             <p className="muted small">Tip: add your company goals in <Link href="/admin?tab=lists">Admin → Dropdown lists</Link>, then pick one on each project&apos;s Overview tab.</p>
           )}

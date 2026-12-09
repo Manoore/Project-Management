@@ -67,7 +67,7 @@ export function TableView({ b, items, openItem }: ViewProps) {
         const isCollapsed = collapsed[g.id];
         const allSel = ordered.length > 0 && ordered.every((i) => selected.includes(i.id));
         return (
-          <section key={g.id} className="group" style={{ '--gc': g.color } as CSSProperties}
+          <section key={g.id} id={`group-${g.id}`} className="group" style={{ '--gc': g.color } as CSSProperties}
             onDragOver={(e) => { if (drag !== null) { e.preventDefault(); } }}
             onDrop={(e) => { e.preventDefault(); if (dropTarget === `g${g.id}`) dropOn(g.id, null); }}>
             <GroupHeader g={g} b={b} count={rows.length} collapsed={!!isCollapsed} onToggle={() => setCollapsed({ ...collapsed, [g.id]: !isCollapsed })} />

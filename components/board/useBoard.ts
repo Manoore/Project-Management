@@ -105,8 +105,8 @@ export function useBoard(boardId: number) {
 
   const setColumns = useCallback((columns: Column[]) => saveBoard({ columns }), [saveBoard]);
 
-  const addGroup = useCallback(async (top = false) => {
-    const g = await attempt(api<Group>(`/boards/${boardId}/groups`, 'POST', { title: 'New group', top }));
+  const addGroup = useCallback(async (top = false, title = 'New phase') => {
+    const g = await attempt(api<Group>(`/boards/${boardId}/groups`, 'POST', { title, top }));
     if (g) patchLocal((d) => ({ ...d, groups: top ? [g, ...d.groups] : [...d.groups, g] }));
   }, [boardId]);
 

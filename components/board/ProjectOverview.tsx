@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Measure, MeasureFrequency, Overview } from '@/lib/types';
 import { HEALTH, itemState, projectHealth } from '@/lib/health';
-import { Avatar } from '../cells';
+import { Avatar, InlineText } from '../cells';
 import { Icon } from '../Icon';
 import { Modal } from '../Popover';
 import { useApp } from '../Shell';
@@ -19,8 +19,8 @@ export function HealthPill({ status }: { status: keyof typeof HEALTH }) {
 }
 
 /** The project's details, health and success measures, above its task list. */
-export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolean }) {
-  const { users, userById, goals, departments } = useApp();
+export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: BoardApi; readOnly: boolean; onOpenPhase: (groupId: number) => void; onDelete: () => void }) {
+  const { users, userById, goals, departments, user } = useApp();
   const [editing, setEditing] = useState<Measure | null>(null);
   const data = b.data!;
   const ov = data.board.overview;
@@ -66,12 +66,10 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
           <h3><Icon name="flag" size={15} />Project details</h3>
           <fieldset className="idea-form" disabled={readOnly}>
             <label className="span2">Company goal
-              <BlurInput list="ov-goals" value={ov.goal} placeholder="Which company goal does this serve?" onSave={(goal) => save({ goal })} />
-              <datalist id="ov-goals">{goals.map((g) => <option key={g} value={g} />)}</datalist>
+              <ListSelect value={ov.goal} options={goals} empty="Which company goal does this serve?" onChange={(goal) => save({ goal })} />
             </label>
             <label>Department
-              <BlurInput list="ov-depts" value={ov.department} placeholder="Team that runs it" onSave={(department) => save({ department })} />
-              <datalist id="ov-depts">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+              <ListSelect value={ov.department} options={departments} empty="Pick the team that runs it" onChange={(department) => save({ department })} />
             </label>
             {person('owner_id', 'Project owner')}
             <label>Start<input type="date" value={ov.start} onChange={(e) => save({ start: e.target.value })} /></label>
@@ -88,14 +86,16 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
               return (
                 <li key={g.id}>
                   <span className="dot" style={{ background: g.color }} />
-                  <span className="grow">{g.title}</span>
+                  <span className="grow">{readOnly ? g.title : <InlineText value={g.title} onSave={(title) => title.trim() && b.updateGroup(g.id, { title: title.trim() })} />}</span>
                   <span className="muted small">{done}/{items.length}</span>
                   <div className="ov-mini"><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%`, background: g.color }} /></div>
+                  <button className="link-btn small" onClick={() => onOpenPhase(g.id)} aria-label={`Open tasks in ${g.title}`}>Tasks →</button>
                 </li>
               );
             })}
           </ul>
-          <p className="muted small">Each group on the board is a phase.</p>
+          {!readOnly && <button className="btn ghost" onClick={() => b.addGroup(false, 'New phase')}><Icon name="plus" />Add phase</button>}
+          <p className="muted small">Phases are the groups of tasks on the Table. Click a name to rename it, or open its tasks to add and move them.</p>
         </section>
       </div>
 
@@ -123,14 +123,30 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
         )}
       </section>
       {editing && <MeasureDialog m={editing} isNew={!ov.measures.some((x) => x.id === editing.id)} onSave={saveMeasure} onRemove={removeMeasure} onClose={() => setEditing(null)} />}
+      {!readOnly && (
+        <section className="ov-card ov-danger">
+          <div className="row gap"><div className="grow"><h3><Icon name="trash" size={15} />Delete project</h3>
+            <p className="muted small">Removes this project with all its tasks, phases and measures. This can&apos;t be undone.</p></div>
+            <button className="btn danger" onClick={onDelete}>Delete project</button>
+          </div>
+        </section>
+      )}
+      {user.role === 'admin' && (!goals.length || !departments.length) && (
+        <p className="muted small">Tip: set the company goals and departments people pick from in Admin → Dropdown lists.</p>
+      )}
     </div>
   );
 }
 
-function BlurInput({ value, onSave, ...rest }: { value: string; onSave: (v: string) => void; list: string; placeholder: string }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return <input {...rest} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== value) onSave(v.trim()); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
+/** A dropdown from an admin-managed list. A saved value that is no longer on the list stays selectable. */
+function ListSelect({ value, options, empty, onChange }: { value: string; options: string[]; empty: string; onChange: (v: string) => void }) {
+  const list = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{empty}</option>
+      {list.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
 }
 
 function Stat({ label, value, warn }: { label: string; value: string | number; warn?: boolean }) {

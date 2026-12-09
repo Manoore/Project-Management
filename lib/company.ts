@@ -3,7 +3,7 @@ import { EMPTY_OVERVIEW, type Board, type Item, type Measure } from './types';
 import { daysBetween, itemState, projectHealth, todayISO, type Health, type ProjectHealth } from './health';
 
 export interface CompanyProject {
-  id: number; name: string; workspace: string; goal: string; department: string; locations: string[];
+  id: number; name: string; workspace: string; workspace_id: number; goal: string; department: string; locations: string[];
   owner: string | null; sponsor: string | null; go_live: string;
   health: ProjectHealth; measure: (Measure & { stale: boolean }) | null; measureCount: number;
 }
@@ -47,7 +47,7 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
       if (!measures.length && list.length) attention.push({ board_id: b.id, kind: 'no_measure', title: b.name, detail: 'No success measure yet', href });
     }
     return {
-      id: b.id, name: b.name, workspace: b.workspace_name, goal: ov.goal.trim() || NO_GOAL, department: ov.department.trim(), locations: ov.locations,
+      id: b.id, name: b.name, workspace: b.workspace_name, workspace_id: b.workspace_id, goal: ov.goal.trim() || NO_GOAL, department: ov.department.trim(), locations: ov.locations,
       owner: ov.owner_id ? names.get(ov.owner_id) ?? null : null, sponsor: ov.sponsor_id ? names.get(ov.sponsor_id) ?? null : null,
       go_live: ov.go_live, health, measure: measures[0] ?? null, measureCount: measures.length,
     };

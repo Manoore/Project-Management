@@ -735,3 +735,9 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .admin .tabs { overflow-x: auto; }
 .admin .tabs .tab { white-space: nowrap; flex-shrink: 0; }
 .new-project { width: 100%; justify-content: center; margin: 0 0 12px; }
+.co-intro { align-items: center; gap: 12px; flex-wrap: wrap; }
+.co-intro p { margin: 0; }
+.co-goal header .ws-mark { align-self: center; }
+.ov-phases li .link-btn { white-space: nowrap; }
+.ov-danger { border-color: #f3d0d0; }
+.ov-danger h3 { margin-bottom: 2px; }
