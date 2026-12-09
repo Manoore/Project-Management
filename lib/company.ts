@@ -3,16 +3,18 @@ import { EMPTY_OVERVIEW, type Board, type Item, type Measure } from './types';
 import { daysBetween, itemState, projectHealth, todayISO, type Health, type ProjectHealth } from './health';
 
 export interface CompanyProject {
-  id: number; name: string; workspace: string; goal: string; department: string;
+  id: number; name: string; workspace: string; goal: string; department: string; locations: string[];
   owner: string | null; sponsor: string | null; go_live: string;
   health: ProjectHealth; measure: (Measure & { stale: boolean }) | null; measureCount: number;
 }
-export interface Attention { kind: 'behind' | 'stuck' | 'stale' | 'no_measure' | 'handoff'; title: string; detail: string; href: string }
+export interface Attention { board_id: number; kind: 'behind' | 'stuck' | 'stale' | 'no_measure' | 'handoff'; title: string; detail: string; href: string }
 export interface DepartmentRow { name: string; projects: number; open: number; overdue: number; stuck: number; behind: number }
 export interface CompanyData {
   totals: { active: number; on_track: number; at_risk: number; behind: number; overdue: number; stuck: number; goals: number; handoffs: number };
   goals: { name: string; projects: CompanyProject[] }[];
   attention: Attention[]; departments: DepartmentRow[];
+  /** The project of each open handoff, so filtered views can count their own. */
+  handoffBoards: number[];
 }
 
 const FREQ_DAYS = { weekly: 8, monthly: 32, quarterly: 95 } as const;
@@ -35,17 +37,17 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
     const health = projectHealth({ columns: b.columns, overview: ov }, list, today);
     const measures = ov.measures.map((m) => ({ ...m, stale: measureStale(m, today) }));
     const href = `/boards/${b.id}?view=overview`;
-    if (health.status === 'behind') attention.push({ kind: 'behind', title: b.name, detail: health.reasons.join(' · '), href });
+    if (health.status === 'behind') attention.push({ board_id: b.id, kind: 'behind', title: b.name, detail: health.reasons.join(' · '), href });
     for (const i of list) {
       const s = itemState(b.columns, i);
-      if (s.blocked && !s.done) attention.push({ kind: 'stuck', title: i.name, detail: `Stuck in ${b.name}`, href: `/boards/${b.id}?item=${i.id}` });
+      if (s.blocked && !s.done) attention.push({ board_id: b.id, kind: 'stuck', title: i.name, detail: `Stuck in ${b.name}`, href: `/boards/${b.id}?item=${i.id}` });
     }
     if (health.status !== 'done') {
-      for (const m of measures) if (m.stale) attention.push({ kind: 'stale', title: m.name, detail: `${b.name} · ${m.updated_at ? 'no update this ' + m.frequency.replace('ly', '') : 'never updated'}${m.owner_id ? ` · ${names.get(m.owner_id) ?? ''}` : ''}`, href });
-      if (!measures.length && list.length) attention.push({ kind: 'no_measure', title: b.name, detail: 'No success measure yet', href });
+      for (const m of measures) if (m.stale) attention.push({ board_id: b.id, kind: 'stale', title: m.name, detail: `${b.name} · ${m.updated_at ? 'no update this ' + m.frequency.replace('ly', '') : 'never updated'}${m.owner_id ? ` · ${names.get(m.owner_id) ?? ''}` : ''}`, href });
+      if (!measures.length && list.length) attention.push({ board_id: b.id, kind: 'no_measure', title: b.name, detail: 'No success measure yet', href });
     }
     return {
-      id: b.id, name: b.name, workspace: b.workspace_name, goal: ov.goal.trim() || NO_GOAL, department: ov.department.trim(),
+      id: b.id, name: b.name, workspace: b.workspace_name, goal: ov.goal.trim() || NO_GOAL, department: ov.department.trim(), locations: ov.locations,
       owner: ov.owner_id ? names.get(ov.owner_id) ?? null : null, sponsor: ov.sponsor_id ? names.get(ov.sponsor_id) ?? null : null,
       go_live: ov.go_live, health, measure: measures[0] ?? null, measureCount: measures.length,
     };
@@ -62,6 +64,23 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
     name, projects: projects.filter((p) => p.goal === name).sort((a, b) => rank[a.health.status] - rank[b.health.status]),
   }));
 
+  return { totals: totalsOf(projects, goals.filter((g) => g.name !== NO_GOAL).length), goals, attention, departments: departmentRows(projects), handoffBoards: [] };
+}
+
+/** The headline counts for a set of projects. Handoffs are counted by the caller. */
+export function totalsOf(projects: CompanyProject[], goals: number): CompanyData['totals'] {
+  return {
+    active: projects.filter((p) => p.health.status !== 'done').length,
+    on_track: projects.filter((p) => p.health.status === 'on_track').length,
+    at_risk: projects.filter((p) => p.health.status === 'at_risk').length,
+    behind: projects.filter((p) => p.health.status === 'behind').length,
+    overdue: projects.reduce((s, p) => s + p.health.overdue, 0),
+    stuck: projects.reduce((s, p) => s + p.health.blocked, 0),
+    goals, handoffs: 0,
+  };
+}
+
+export function departmentRows(projects: CompanyProject[]): DepartmentRow[] {
   const depts = new Map<string, DepartmentRow>();
   for (const p of projects) {
     const name = p.department || 'No department';
@@ -70,19 +89,5 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
     if (p.health.status === 'behind') d.behind++;
     depts.set(name, d);
   }
-
-  const active = projects.filter((p) => p.health.status !== 'done');
-  return {
-    totals: {
-      active: active.length,
-      on_track: projects.filter((p) => p.health.status === 'on_track').length,
-      at_risk: projects.filter((p) => p.health.status === 'at_risk').length,
-      behind: projects.filter((p) => p.health.status === 'behind').length,
-      overdue: projects.reduce((s, p) => s + p.health.overdue, 0),
-      stuck: projects.reduce((s, p) => s + p.health.blocked, 0),
-      goals: goals.filter((g) => g.name !== NO_GOAL).length, handoffs: 0,
-    },
-    goals, attention, departments: [...depts.values()].sort((a, b) => b.open - a.open),
-  };
+  return [...depts.values()].sort((a, b) => b.open - a.open);
 }
-

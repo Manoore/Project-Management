@@ -277,6 +277,19 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
 
+  // Filters: region narrows the Company view, and the choice carries to other pages
+  await page.getByLabel('Region').selectOption('West');
+  await expect(page.locator('.co-name', { hasText: 'Free blood pressure checks' })).toBeVisible();
+  await expect(page.locator('.co-name', { hasText: 'Standardize clinic signage' })).toHaveCount(0);
+  await page.getByLabel('Clinic').selectOption('Elm Grove');
+  await page.getByRole('link', { name: 'Scorecards' }).click();
+  await expect(page.getByLabel('Clinic')).toHaveValue('Elm Grove');
+  await page.getByLabel('Project').selectOption({ label: 'Hospitality standard' });
+  await expect(page.locator('.score-loc', { hasText: 'Elm Grove' })).toBeVisible();
+  await expect(page.locator('.score-region', { hasText: 'North' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
+
   // Teams and workload: Operations people, with hours over the next weeks
   await page.getByRole('link', { name: 'Teams & workload' }).click();
   await page.getByRole('tab', { name: 'Operations' }).click();

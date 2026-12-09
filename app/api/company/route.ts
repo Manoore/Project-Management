@@ -19,8 +19,9 @@ export const GET = route(async () => {
   const open = await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`);
   const stuck = open.filter((h) => handoffStuck(h, settings.rules.stuckDays));
   data.totals.handoffs = open.length;
+  data.handoffBoards = open.map((h) => h.board_id);
   data.attention.unshift(...stuck.map((h) => ({
-    kind: 'handoff' as const, title: h.ask,
+    board_id: h.board_id, kind: 'handoff' as const, title: h.ask,
     detail: `${h.from_team || names.get(h.from_user ?? 0) || 'A team'} to ${h.to_team || names.get(h.to_user ?? 0) || 'another team'} · ${h.board_name}`,
     href: '/handoffs',
   })));
