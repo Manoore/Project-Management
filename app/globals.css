@@ -741,3 +741,9 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .ov-phases li .link-btn { white-space: nowrap; }
 .ov-danger { border-color: #f3d0d0; }
 .ov-danger h3 { margin-bottom: 2px; }
+.ov-scope { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 8px; }
+.ov-scope .row { flex-wrap: wrap; }
+.ov-scope-regions { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.loc-region { margin-bottom: 10px; }
+.loc-table td { padding: 4px 8px; }
+.loc-table select { max-width: 200px; }

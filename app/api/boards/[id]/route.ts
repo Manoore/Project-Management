@@ -1,6 +1,8 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
+import { getSettings } from '@/lib/auth';
+import { scopedLocations } from '@/lib/scope';
 import type { Automation, Group, Item, RolloutMark } from '@/lib/types';
 
 export const GET = route(async (_req, _u, p) => {
@@ -30,6 +32,7 @@ export const PATCH = route(async (req, _u, p) => {
       await c.query('SELECT 1 FROM wm_boards WHERE id = $1 FOR UPDATE', [boardId]);
       const cur = await loadBoard(boardId, c);
       const next = cleanOverview({ ...cur.overview, ...(b.overview as object) });
+      next.locations = scopedLocations(next, (await getSettings()).locations);
       await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(next), boardId]);
     });
   }

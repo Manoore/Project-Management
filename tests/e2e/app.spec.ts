@@ -322,7 +322,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Dropdown lists hold every choice list, including default status options
   await page.goto('/admin?tab=lists');
   await expect(page.locator('.chip-list li', { hasText: 'Awareness of services' })).toBeVisible();
-  await expect(page.locator('.chip-list li', { hasText: 'Lakeside' })).toBeVisible();
+  await expect(page.locator('.loc-table tr', { hasText: 'Lakeside' })).toBeVisible();
   const opt = page.getByLabel('Status options for new boards option 1');
   await opt.fill('To do');
   await page.locator('.admin-card', { hasText: 'Status options for new boards' }).getByRole('button', { name: 'Save' }).click();
@@ -390,6 +390,30 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(demoCard).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.dashboard.embedded h1')).toContainText('Demo overview');
   await expect(page.locator('.dashboard.embedded .widget').first()).toBeVisible();
+
+  // Scope: a region-wide project takes its clinics from the Admin list, and renames carry through
+  await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  const scope = page.locator('.ov-scope');
+  await scope.getByRole('button', { name: 'Regions' }).click();
+  await scope.getByLabel(/^North/).check();
+  await expect(scope).toContainText('3 clinics in 1 region');
+  await scope.getByRole('button', { name: 'Company-wide' }).click();
+  await expect(scope).toContainText('12 clinics in 4 regions');
+  await scope.getByRole('button', { name: 'Regions' }).click();
+  await expect(scope).toContainText('3 clinics in 1 region');
+  await page.goto('/admin?tab=lists');
+  await page.locator('.loc-region > p').getByText('North', { exact: true }).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('North East');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.toast', { hasText: 'Region renamed everywhere' })).toBeVisible();
+  await page.getByLabel('Region for Lakeside').selectOption('South');
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.ov-scope').getByLabel(/^North East/)).toBeChecked();
+  await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
 });
 
 test('viewers can look but not change', async ({ page }) => {

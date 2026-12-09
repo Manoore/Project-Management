@@ -8,6 +8,7 @@ import { Modal } from '../Popover';
 import { useApp } from '../Shell';
 import { fmtNumber, relTime, shortDate } from '../util';
 import type { BoardApi } from './useBoard';
+import { LocationPicker } from './RolloutView';
 
 const FREQ: { id: MeasureFrequency; label: string }[] = [
   { id: 'weekly', label: 'Weekly' }, { id: 'monthly', label: 'Monthly' }, { id: 'quarterly', label: 'Quarterly' },
@@ -20,7 +21,7 @@ export function HealthPill({ status }: { status: keyof typeof HEALTH }) {
 
 /** The project's details, health and success measures, above its task list. */
 export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: BoardApi; readOnly: boolean; onOpenPhase: (groupId: number) => void; onDelete: () => void }) {
-  const { users, userById, goals, departments, user } = useApp();
+  const { users, userById, goals, departments, user, locations } = useApp();
   const [editing, setEditing] = useState<Measure | null>(null);
   const data = b.data!;
   const ov = data.board.overview;
@@ -75,6 +76,7 @@ export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: Boa
             <label>Start<input type="date" value={ov.start} onChange={(e) => save({ start: e.target.value })} /></label>
             <label>Go-live<input type="date" value={ov.go_live} onChange={(e) => save({ go_live: e.target.value })} /></label>
           </fieldset>
+          <ScopePicker b={b} readOnly={readOnly} all={locations} isAdmin={user.role === 'admin'} />
         </section>
 
         <section className="ov-card">
@@ -134,6 +136,42 @@ export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: Boa
       {user.role === 'admin' && (!goals.length || !departments.length) && (
         <p className="muted small">Tip: set the company goals and departments people pick from in Admin → Dropdown lists.</p>
       )}
+    </div>
+  );
+}
+
+/** Who the project reaches: the whole company, whole regions, or picked clinics. */
+function ScopePicker({ b, readOnly, all, isAdmin }: { b: BoardApi; readOnly: boolean; all: { name: string; region: string }[]; isAdmin: boolean }) {
+  const ov = b.data!.board.overview;
+  const scope = ov.scope || (ov.locations.length ? 'clinic' : '');
+  const regions = [...new Set(all.map((l) => l.region || 'Other'))];
+  const reach = ov.locations.length;
+  const reachRegions = new Set(all.filter((l) => ov.locations.includes(l.name)).map((l) => l.region || 'Other')).size;
+  const pick = (next: 'company' | 'region' | 'clinic') => b.saveOverview({ scope: next });
+  const SCOPES = [{ id: 'company', label: 'Company-wide' }, { id: 'region', label: 'Regions' }, { id: 'clinic', label: 'Clinics' }] as const;
+  return (
+    <div className="ov-scope">
+      <div className="row gap"><strong className="small">Reaches</strong>
+        <div className="seg" role="group" aria-label="Project scope">
+          {SCOPES.map((x) => (
+            <button key={x.id} className={scope === x.id ? 'on' : ''} aria-pressed={scope === x.id} disabled={readOnly} onClick={() => pick(x.id)}>{x.label}</button>
+          ))}
+        </div>
+        <span className="muted small">{scope ? `${reach} ${reach === 1 ? 'clinic' : 'clinics'} in ${reachRegions} ${reachRegions === 1 ? 'region' : 'regions'}` : 'Not set'}</span>
+      </div>
+      {all.length === 0 && <p className="muted small">{isAdmin ? <>Add your clinics and regions in <a href="/admin?tab=lists">Admin → Dropdown lists → Locations</a>.</> : 'Ask an admin to add the clinics and regions.'}</p>}
+      {scope === 'company' && all.length > 0 && <p className="muted small">Every clinic, including ones added later.</p>}
+      {scope === 'region' && all.length > 0 && (
+        <div className="ov-scope-regions">
+          {regions.map((r) => (
+            <label key={r} className="row gap-s"><input type="checkbox" disabled={readOnly} checked={ov.regions.includes(r)}
+              onChange={(e) => b.saveOverview({ scope: 'region', regions: e.target.checked ? [...ov.regions, r] : ov.regions.filter((x) => x !== r) })} />
+              {r} <span className="muted small">({all.filter((l) => (l.region || 'Other') === r).length})</span></label>
+          ))}
+          <p className="muted small">Clinics added to these regions later are included automatically.</p>
+        </div>
+      )}
+      {scope === 'clinic' && all.length > 0 && !readOnly && <LocationPicker b={b} compact />}
     </div>
   );
 }

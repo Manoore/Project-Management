@@ -55,6 +55,8 @@ export function cleanOverview(input: unknown): Overview {
     start: day(o.start), go_live: day(o.go_live),
     score_items: Array.isArray(o.score_items) ? [...new Set(o.score_items.map((l) => str(l, 160)).filter(Boolean))].slice(0, 20) : [],
     locations: Array.isArray(o.locations) ? [...new Set(o.locations.map((l) => str(l, 80)).filter(Boolean))].slice(0, 200) : [],
+    scope: (['company', 'region', 'clinic'] as const).find((x) => x === o.scope) ?? '',
+    regions: Array.isArray(o.regions) ? [...new Set(o.regions.map((r) => str(r, 60)).filter(Boolean))].slice(0, 50) : [],
     measures: measures.map((raw): Measure => {
       const m = raw as Partial<Measure>;
       const name = str(m.name, 80);
