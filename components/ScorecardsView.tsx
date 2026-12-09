@@ -132,10 +132,10 @@ export function ScorecardsView() {
       </section>
 
       <section className="co-goal">
-        <header><h2>Quarterly project reviews</h2><span className="muted small">Every 90 days from a project&apos;s start, its owner and sponsor review it and record a decision.</span></header>
+        <header><h2>Quarterly project reviews</h2><span className="muted small">Every 90 days from a project&apos;s start, its owner reviews it and records a decision.</span></header>
         {open.length === 0 && narrowed ? <p className="muted">No open reviews for {narrowed}.</p> : open.length === 0 ? <p className="muted">No reviews yet. Set a start date on a project&apos;s Overview tab and its first review is scheduled 90 days later.</p> : (
           <table className="admin-table co-table">
-            <thead><tr><th>Project</th><th>Due</th><th>Owner and sponsor</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Project</th><th>Due</th><th>Owner</th><th>Status</th><th /></tr></thead>
             <tbody>
               {open.map((r) => {
                 const p = data.projects.find((x) => x.id === r.board_id);
@@ -144,7 +144,7 @@ export function ScorecardsView() {
                   <tr key={r.id}>
                     <td><Link className="co-name" href={`/boards/${r.board_id}?view=overview`}>{r.board_name}</Link></td>
                     <td className={soon}>{shortDate(r.due)}</td>
-                    <td className="small">{[p?.owner_id, p?.sponsor_id].filter(Boolean).map((id) => userById.get(id!)?.name).filter(Boolean).join(' and ') || <span className="muted">Not set</span>}</td>
+                    <td className="small">{(p?.owner_id && userById.get(p.owner_id)?.name) || <span className="muted">Not set</span>}</td>
                     <td>{r.notes ? 'Notes started' : 'Not started'}</td>
                     <td className="right"><button className="btn" onClick={() => setReview(r)}>Open review</button></td>
                   </tr>
@@ -249,7 +249,7 @@ function ReviewDialog({ review, onClose, onSaved }: { review: Review; onClose: (
   return (
     <Modal title={`Quarterly review: ${review.board_name}`} onClose={onClose} wide>
       <div className="form-stack review-form">
-        <p className="muted">Due {shortDate(review.due)}{ov?.owner_id ? ` · Owner ${userById.get(ov.owner_id)?.name}` : ''}{ov?.sponsor_id ? ` · Sponsor ${userById.get(ov.sponsor_id)?.name}` : ''}</p>
+        <p className="muted">Due {shortDate(review.due)}{ov?.owner_id ? ` · Owner ${userById.get(ov.owner_id)?.name}` : ''}</p>
         <h3>1 · Is it meeting its goals?</h3>
         {!ov ? <div className="spinner" /> : ov.measures.length === 0 ? <p className="ov-warn">This project has no success measures. Add them on its Overview tab.</p> : (
           <table className="admin-table"><thead><tr><th>Success measure</th><th>Goal</th><th>Started at</th><th>Now</th><th>Last update</th></tr></thead>

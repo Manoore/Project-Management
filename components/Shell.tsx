@@ -12,6 +12,7 @@ import { Popover } from './Popover';
 import { Avatar } from './cells';
 import { relTime } from './util';
 import { ChangePasswordDialog, ClaimAdminDialog } from './AccountDialogs';
+import { NewProjectDialog } from './NewProjectDialog';
 
 interface AppState {
   user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean;
@@ -64,6 +65,9 @@ function Sidebar() {
   const [addEl, setAddEl] = useState<{ el: HTMLElement; ws: number } | null>(null);
   const [userEl, setUserEl] = useState<HTMLElement | null>(null);
   const [filter, setFilter] = useState('');
+  // The workspace to start a new project in; null when the dialog is closed.
+  const [newIn, setNewIn] = useState<number | 'any' | null>(null);
+  const currentWs = workspaces.find((w) => w.boards.some((b) => path === `/boards/${b.id}`))?.id;
 
   const create = async (kind: 'board' | 'dashboard' | 'workspace', ws?: number) => {
     const label = kind === 'workspace' ? 'Workspace name' : kind === 'board' ? 'Board name' : 'Dashboard name';
@@ -87,6 +91,7 @@ function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
+      {user.role !== 'viewer' && <button className="btn primary new-project" onClick={() => setNewIn(currentWs ?? 'any')}><Icon name="plus" />New project</button>}
       <nav className="side-nav">
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
         {hasFeature(user, 'company') && <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>}
@@ -103,7 +108,7 @@ function Sidebar() {
       {bellEl && <Popover anchor={bellEl} onClose={() => setBellEl(null)} width={360}><Inbox onDone={() => setBellEl(null)} /></Popover>}
       <div className="side-section">
         <div className="side-head"><span>Workspaces</span><button className="icon-btn" title="Add workspace" onClick={() => create('workspace')}><Icon name="plus" /></button></div>
-        <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a board" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+        <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a project" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {workspaces.map((w) => {
           const boards = w.boards.filter((b) => !f || b.name.toLowerCase().includes(f));
           const dashes = hasFeature(user, 'dashboards') ? w.dashboards.filter((d) => !f || d.name.toLowerCase().includes(f)) : [];
@@ -136,7 +141,7 @@ function Sidebar() {
       {addEl && (
         <Popover anchor={addEl.el} onClose={() => setAddEl(null)} width={200}>
           <div className="menu">
-            <button onClick={() => { setAddEl(null); create('board', addEl.ws); }}><Icon name="board" />New board</button>
+            <button onClick={() => { setAddEl(null); setNewIn(addEl.ws); }}><Icon name="board" />New project</button>
             <button onClick={() => { setAddEl(null); create('dashboard', addEl.ws); }}><Icon name="dashboard" />New dashboard</button>
             <hr />
             <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete workspace</button>
@@ -157,6 +162,8 @@ function Sidebar() {
         </Popover>
       )}
       {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
+      {newIn !== null && <NewProjectDialog workspaces={workspaces} defaultWs={newIn === 'any' ? undefined : newIn} onClose={() => setNewIn(null)}
+        onCreated={async (id) => { setNewIn(null); await reload(); router.push(`/boards/${id}`); }} />}
       {dialog === 'admin' && <ClaimAdminDialog onClose={() => setDialog(null)} onDone={reload} />}
     </aside>
   );

@@ -408,4 +408,15 @@ test('viewers can look but not change', async ({ page }) => {
   await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
   await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automate/ })).toBeVisible();
+  // New project: name it, start a new workspace for it, and land on its Overview without a Sponsor field
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Project name').fill('Open Elm Grove clinic');
+  await page.getByLabel('Workspace', { exact: true }).selectOption('new');
+  await page.getByLabel('New workspace name').fill('Clinics');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.locator('.board-title-row h1')).toContainText('Open Elm Grove clinic');
+  await expect(page.locator('.ws', { hasText: 'Clinics' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();
+  await page.getByRole('button', { name: 'Overview' }).or(page.getByRole('tab', { name: 'Overview' })).first().click();
+  await expect(page.getByText('Project owner')).toBeVisible();
+  await expect(page.getByText('Sponsor', { exact: true })).toHaveCount(0);
 });

@@ -99,7 +99,7 @@ export async function saveScores(boardId: number, month: string, location: strin
 
 const addDays = (day: string, n: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-/** Every 90 days from a project's start, its owner and sponsor review it. Keeps one open review per started project. */
+/** Every 90 days from a project's start, its owner reviews it. Keeps one open review per started project. */
 export async function ensureReviews() {
   const boards = await q<{ id: number; start: string }>(
     `SELECT b.id, b.overview->>'start' AS start FROM wm_boards b
