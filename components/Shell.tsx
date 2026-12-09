@@ -98,6 +98,7 @@ function Sidebar() {
         {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>}
         {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}
         {hasFeature(user, 'scorecards') && <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>}
+        {hasFeature(user, 'report') && <Link href="/report" className={path === '/report' ? 'active' : ''}><Icon name="flag" />CEO / COO report</Link>}
         {hasFeature(user, 'ideas') && <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>}
         {hasFeature(user, 'dashboards') && <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>}
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}
