@@ -36,9 +36,24 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
+/** Emails listed in the ADMIN_EMAILS environment variable (comma separated) are always admins. */
+export function isListedAdmin(email: string) {
+  const list = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
 export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
+  const user = await sessionUser(id);
+  if (user && user.role !== 'admin' && isListedAdmin(user.email)) {
+    await q("UPDATE wm_users SET role = 'admin', custom_role_id = NULL WHERE id = $1", [user.id]);
+    return sessionUser(id);
+  }
+  return user;
+}
+
+function sessionUser(id: string) {
   return one<User>(
     `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features
@@ -50,7 +65,7 @@ export async function createUser(name: string, email: string, passwordHash: stri
   const count = await one<{ n: number }>('SELECT COUNT(*) AS n FROM wm_users');
   const settings = await getSettings();
   // The very first account administers the site.
-  const role = !count?.n ? 'admin' : forcedRole ?? settings.defaultRole;
+  const role = !count?.n || isListedAdmin(email) ? 'admin' : forcedRole ?? settings.defaultRole;
   const [user] = await q<{ id: number }>('INSERT INTO wm_users (name, email, password_hash, color, role) VALUES ($1, $2, $3, $4, $5) RETURNING id',
     [name, email, passwordHash, PALETTE[(count?.n ?? 0) % 11], role]);
   return user.id;

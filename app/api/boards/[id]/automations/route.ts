@@ -1,5 +1,5 @@
 import { q } from '@/lib/db';
-import { body, id, json, route, HttpError } from '@/lib/api';
+import { body, id, json, requireAdmin, route, HttpError } from '@/lib/api';
 import { loadBoard } from '@/lib/board-logic';
 import type { Automation, AutomationAction, AutomationTrigger } from '@/lib/types';
 
@@ -22,7 +22,8 @@ function cleanRecipe(t: AutomationTrigger, a: AutomationAction) {
   return { trigger, action };
 }
 
-export const POST = route(async (req, _u, p) => {
+export const POST = route(async (req, user, p) => {
+  requireAdmin(user);
   const board = await loadBoard(id(p.id));
   const b = await body<{ trigger: AutomationTrigger; action: AutomationAction }>(req);
   const { trigger, action } = cleanRecipe(b.trigger, b.action);

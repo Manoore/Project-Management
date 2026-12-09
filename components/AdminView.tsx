@@ -1,6 +1,7 @@
 'use client';
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
+import { useBoard } from './board/useBoard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Automation, Board, CustomRole, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
 import { api, attempt, toast } from './api';
@@ -8,7 +9,7 @@ import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
 import { FEATURES } from '@/lib/features';
-import { describe } from './board/Automations';
+import { AutomationsDialog, describe } from './board/Automations';
 import { relTime } from './util';
 
 type AdminUser = User & { created_at: string; last_sign_in: string | null };
@@ -212,14 +213,31 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
   );
 }
 
+/** Loads one board and opens its automation builder, for adding rules from Admin. */
+function BoardRules({ boardId, onClose }: { boardId: number; onClose: () => void }) {
+  const b = useBoard(boardId);
+  return b.data ? <AutomationsDialog b={b} onClose={onClose} /> : null;
+}
+
 function Rules({ data, reload }: { data: Data; reload: () => Promise<void> }) {
-  const { userById } = useApp();
+  const { userById, workspaces } = useApp();
+  const boards = workspaces.flatMap((w) => w.boards.map((b) => ({ ...b, workspace: w.name })));
+  const [pick, setPick] = useState('');
+  const [open, setOpen] = useState<number | null>(null);
   const toggle = async (a: AdminAutomation) => { if (await attempt(api(`/automations/${a.id}`, 'PATCH', { enabled: !a.enabled }))) reload(); };
   const remove = async (a: AdminAutomation) => { if (await askConfirm({ title: 'Delete automation', message: 'Delete this automation?' }) && await attempt(api(`/automations/${a.id}`, 'DELETE'))) reload(); };
   return (
     <section>
       <div className="row between admin-head"><h2>{data.automations.length} automation rules</h2></div>
-      <p className="muted small">Every automation on every board. To add one, open a board and click Automate.</p>
+      <p className="muted small">Every automation on every board. Only admins can see, add or change them. Pick a board to add a rule to it.</p>
+      <form className="row gap role-add" onSubmit={(e) => { e.preventDefault(); if (pick) setOpen(Number(pick)); }}>
+        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Board for the new rule">
+          <option value="">Choose a board…</option>
+          {boards.map((b) => <option key={b.id} value={b.id}>{b.workspace} · {b.name}</option>)}
+        </select>
+        <button className="btn primary" disabled={!pick}><Icon name="plus" />Add rule</button>
+      </form>
+      {open !== null && <BoardRules boardId={open} onClose={() => { setOpen(null); reload(); }} />}
       {!data.automations.length ? <div className="empty-view"><p>No automations yet.</p></div> : (
         <ul className="recipes">
           {data.automations.map((a) => (
