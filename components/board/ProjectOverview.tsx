@@ -34,7 +34,7 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
   };
   const removeMeasure = (id: string) => { save({ measures: ov.measures.filter((x) => x.id !== id) }); setEditing(null); };
 
-  const person = (key: 'owner_id' | 'sponsor_id', label: string) => (
+  const person = (key: 'owner_id', label: string) => (
     <label>{label}
       <select value={ov[key] ?? ''} disabled={readOnly} onChange={(e) => save({ [key]: e.target.value ? Number(e.target.value) : null })}>
         <option value="">Not set</option>
@@ -74,8 +74,6 @@ export function ProjectOverview({ b, readOnly }: { b: BoardApi; readOnly: boolea
               <datalist id="ov-depts">{departments.map((d) => <option key={d} value={d} />)}</datalist>
             </label>
             {person('owner_id', 'Project owner')}
-            {person('sponsor_id', 'Sponsor')}
-            <span />
             <label>Start<input type="date" value={ov.start} onChange={(e) => save({ start: e.target.value })} /></label>
             <label>Go-live<input type="date" value={ov.go_live} onChange={(e) => save({ go_live: e.target.value })} /></label>
           </fieldset>

@@ -734,3 +734,4 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .table-scroll { overflow-x: auto; }
 .admin .tabs { overflow-x: auto; }
 .admin .tabs .tab { white-space: nowrap; flex-shrink: 0; }
+.new-project { width: 100%; justify-content: center; margin: 0 0 12px; }
