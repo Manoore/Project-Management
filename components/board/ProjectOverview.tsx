@@ -9,6 +9,7 @@ import { useApp } from '../Shell';
 import { fmtNumber, relTime, shortDate } from '../util';
 import type { BoardApi } from './useBoard';
 import { LocationPicker } from './RolloutView';
+import type { Focus } from '@/lib/focus';
 
 const FREQ: { id: MeasureFrequency; label: string }[] = [
   { id: 'weekly', label: 'Weekly' }, { id: 'monthly', label: 'Monthly' }, { id: 'quarterly', label: 'Quarterly' },
@@ -20,7 +21,7 @@ export function HealthPill({ status }: { status: keyof typeof HEALTH }) {
 }
 
 /** The project's details, health and success measures, above its task list. */
-export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: BoardApi; readOnly: boolean; onOpenPhase: (groupId: number) => void; onDelete: () => void }) {
+export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardApi; readOnly: boolean; onFocus: (f: Focus) => void; onDelete: () => void }) {
   const { users, userById, goals, departments, user, locations } = useApp();
   const [editing, setEditing] = useState<Measure | null>(null);
   const data = b.data!;
@@ -49,17 +50,18 @@ export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: Boa
       <section className="ov-health">
         <div className="ov-health-main">
           <div className="row gap"><HealthPill status={h.status} /><span className="muted small">Worked out from the tasks</span></div>
-          {h.reasons.length > 0 && <ul className="ov-reasons">{h.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+          {h.reasons.length > 0 && <ul className="ov-reasons">{h.reasons.map((r) => <li key={r}>{reasonFocus(r) ? <button className="link-btn" onClick={() => onFocus(reasonFocus(r)!)}>{r}</button> : r}</li>)}</ul>}
           <div className="ov-progress" aria-label={`${h.done} of ${h.total} tasks done`}>
             <div style={{ width: `${Math.round(h.progress * 100)}%`, background: HEALTH[h.status].color }} />
           </div>
-          <span className="muted small">{h.done} of {h.total} tasks done</span>
+          <span className="muted small"><button className="link-btn small" onClick={() => onFocus('done')}>{h.done} of {h.total} tasks done</button>
+            {' · '}<button className="link-btn small" onClick={() => onFocus('open')}>{h.total - h.done} open</button></span>
         </div>
-        <Stat label="Overdue" value={h.overdue} warn={h.overdue > 0} />
-        <Stat label="Stuck" value={h.blocked} warn={h.blocked > 0} />
-        <Stat label="Hours planned" value={fmtNumber(h.estimate, 'h')} />
-        <Stat label="Hours used" value={fmtNumber(h.actual, 'h')} warn={h.estimate > 0 && h.actual > h.estimate} />
-        <Stat label={h.nextLabel} value={h.nextDate ? shortDate(h.nextDate) : '—'} />
+        <Stat label="Overdue" value={h.overdue} warn={h.overdue > 0} onClick={() => onFocus('overdue')} />
+        <Stat label="Stuck" value={h.blocked} warn={h.blocked > 0} onClick={() => onFocus('stuck')} />
+        <Stat label="Hours planned" value={fmtNumber(h.estimate, 'h')} onClick={() => onFocus('hours')} />
+        <Stat label="Hours used" value={fmtNumber(h.actual, 'h')} warn={h.estimate > 0 && h.actual > h.estimate} onClick={() => onFocus('hours')} />
+        <Stat label={h.nextLabel} value={h.nextDate ? shortDate(h.nextDate) : '—'} onClick={() => onFocus('upcoming')} />
       </section>
 
       <div className="ov-grid">
@@ -86,18 +88,18 @@ export function ProjectOverview({ b, readOnly, onOpenPhase, onDelete }: { b: Boa
               const items = data.items.filter((i) => i.group_id === g.id);
               const done = items.filter((i) => itemState(data.board.columns, i).done).length;
               return (
-                <li key={g.id}>
+                <li key={g.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('.inline-text, input')) onFocus(`phase:${g.id}`); }}>
                   <span className="dot" style={{ background: g.color }} />
                   <span className="grow">{readOnly ? g.title : <InlineText value={g.title} onSave={(title) => title.trim() && b.updateGroup(g.id, { title: title.trim() })} />}</span>
-                  <span className="muted small">{done}/{items.length}</span>
+                  <span className="muted small" title={`${done} of ${items.length} tasks done`}>{done}/{items.length}</span>
                   <div className="ov-mini"><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%`, background: g.color }} /></div>
-                  <button className="link-btn small" onClick={() => onOpenPhase(g.id)} aria-label={`Open tasks in ${g.title}`}>Tasks →</button>
+                  <button className="link-btn small" onClick={(e) => { e.stopPropagation(); onFocus(`phase:${g.id}`); }} aria-label={`Open tasks in ${g.title}`}>Tasks →</button>
                 </li>
               );
             })}
           </ul>
           {!readOnly && <button className="btn ghost" onClick={() => b.addGroup(false, 'New phase')}><Icon name="plus" />Add phase</button>}
-          <p className="muted small">Phases are the groups of tasks on the Table. Click a name to rename it, or open its tasks to add and move them.</p>
+          <p className="muted small">Phases are the groups of tasks on the Table. Click a name to rename it, or click the row to see its tasks.</p>
         </section>
       </div>
 
@@ -187,8 +189,20 @@ function ListSelect({ value, options, empty, onChange }: { value: string; option
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: string | number; warn?: boolean }) {
-  return <div className={`ov-stat ${warn ? 'warn' : ''}`}><strong>{value}</strong><span>{label}</span></div>;
+/** Every number on the Overview opens the tasks behind it. */
+function Stat({ label, value, warn, onClick }: { label: string; value: string | number; warn?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`ov-stat ${warn ? 'warn' : ''}`} onClick={onClick} title={`Show the tasks behind ${label.toLowerCase()}`}>
+      <strong>{value}</strong><span>{label}</span>
+    </button>
+  );
+}
+
+function reasonFocus(r: string): Focus | null {
+  if (/overdue/.test(r)) return 'overdue';
+  if (/stuck/.test(r)) return 'stuck';
+  if (/Go-live in/.test(r)) return 'open';
+  return null;
 }
 
 function blankMeasure(): Measure {

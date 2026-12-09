@@ -16,7 +16,7 @@ export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
 
 type Sort = { col: string; dir: 1 | -1 } | null;
 
-export function TableView({ b, items, openItem }: ViewProps) {
+export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps) {
   const data = b.data!;
   const cols = data.board.columns;
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
@@ -61,8 +61,11 @@ export function TableView({ b, items, openItem }: ViewProps) {
 
   return (
     <div className="table-view" style={style}>
+      {focused && items.length === 0 && !onlyGroups && <p className="muted page-pad">No tasks match. Clear &quot;Showing&quot; above to see every task.</p>}
       {data.groups.map((g) => {
         const rows = sorted.filter((i) => i.group_id === g.id);
+        // Narrowed from the Overview: show only the phase asked for, or the phases with matching tasks.
+        if (onlyGroups ? !onlyGroups.includes(g.id) : focused && rows.length === 0) return null;
         const ordered = sort ? rows : [...rows].sort((a, z) => a.position - z.position);
         const isCollapsed = collapsed[g.id];
         const allSel = ordered.length > 0 && ordered.every((i) => selected.includes(i.id));

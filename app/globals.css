@@ -491,7 +491,16 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
 /* Project overview */
 .overview { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 60px; max-width: 1100px; }
 .ov-health { display: grid; grid-template-columns: 2fr repeat(5, 1fr); gap: 10px; }
-.ov-health > div { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+.ov-health > div, .ov-health > button { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+button.ov-stat { font: inherit; text-align: left; cursor: pointer; align-items: flex-start; transition: border-color .12s, box-shadow .12s; }
+button.ov-stat:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+button.ov-stat:hover span { color: var(--accent-2); }
+.ov-phases li.clickable { cursor: pointer; border-radius: 6px; }
+.ov-phases li.clickable:hover { background: var(--bg-2); }
+.ov-reasons .link-btn { font-size: 13px; padding: 0; text-align: left; }
+.focus-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft, #e6f4ef); color: var(--accent-2); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px; font-weight: 600; }
+.focus-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; }
+.focus-chip button:hover { background: rgba(0,0,0,.08); }
 .ov-health-main { display: flex; flex-direction: column; gap: 8px; }
 .ov-reasons { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
 .ov-progress, .ov-mini { height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
@@ -763,3 +772,15 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .help-item p, .help-item ol { margin: 0 0 10px 18px; line-height: 1.55; }
 .help-item ol { padding-left: 18px; }
 .help-item .link-btn { display: inline-block; margin: 0 0 12px 18px; }
+.item-panel .send-team { align-self: flex-start; margin: 8px 0 4px; }
+/* Who has what */
+.assign-stats { grid-template-columns: repeat(4, 1fr); }
+.assign-stats .co-stat { font: inherit; cursor: pointer; }
+.assign-controls { flex-wrap: wrap; margin: 0 0 14px; }
+.assign-controls select { width: auto; }
+.assign-scroll { overflow-x: auto; }
+.assign-table th .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.count-btn { font: inherit; border: 0; background: transparent; color: var(--accent-2); font-weight: 600; min-width: 32px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.count-btn:hover { background: var(--accent-soft); text-decoration: underline; }
+.count-btn.strong { color: var(--ink); }
+.count-btn.overdue { color: var(--danger); }
