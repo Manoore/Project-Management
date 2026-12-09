@@ -5,6 +5,7 @@ import type { Activity, HandoffPlan, Update } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
+import { handoffTargets } from '@/lib/handoff-access';
 import { useApp } from '../Shell';
 import { relTime } from '../util';
 import type { BoardApi } from './useBoard';
@@ -119,8 +120,11 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
 
 /** Marks a task as needing another team to confirm it once it is done. */
 function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
-  const { users, departments, user } = useApp();
+  const { users, departments, user, handoffAccess } = useApp();
   const item = b.data!.items.find((i) => i.id === itemId)!;
+  // With routes switched on in Admin → Handoffs, only the teams this team may hand to are offered.
+  const fromTeam = user.department || b.data!.board.overview?.department || '';
+  const targets = handoffTargets(handoffAccess, fromTeam);
   const plan = item.handoff ?? null;
   const [edit, setEdit] = useState<HandoffPlan | null>(null);
   const save = async (next: HandoffPlan | null) => {
@@ -143,12 +147,24 @@ function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
           <label>What should they confirm?<input autoFocus required value={edit.ask} placeholder="e.g. Signs received and posted" onChange={(e) => setEdit({ ...edit, ask: e.target.value })} /></label>
           <label>Who confirms it
             <select required value={edit.to_user ?? ''} onChange={(e) => setEdit({ ...edit, to_user: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Pick a person</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              <option value="">Pick a person</option>
+              {[...users].sort((x, y) => Number(y.department === edit.to_team && !!edit.to_team) - Number(x.department === edit.to_team && !!edit.to_team))
+                .map((u) => <option key={u.id} value={u.id}>{u.name}{u.department ? ` · ${u.department}` : ''}</option>)}
             </select>
           </label>
-          <label>Their team<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
-            <datalist id="ho-teams">{departments.map((d) => <option key={d} value={d} />)}</datalist>
-          </label>
+          {targets ? (
+            <label>Their team
+              <select required value={edit.to_team} onChange={(e) => setEdit({ ...edit, to_team: e.target.value })}>
+                <option value="">{targets.length ? 'Pick a team' : 'No routes for your team yet'}</option>
+                {targets.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              {!targets.length && <span className="muted small">An admin sets which teams {fromTeam || 'your team'} can hand work to in Admin → Handoffs.</span>}
+            </label>
+          ) : (
+            <label>Their team<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
+              <datalist id="ho-teams">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+            </label>
+          )}
           <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary">Save</button></div>
         </form>
       )}

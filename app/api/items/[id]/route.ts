@@ -2,6 +2,8 @@ import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanValue, describeValue, loadBoard, notifyNewAssignees, runAutomations, userNames } from '@/lib/board-logic';
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
+import { getSettings } from '@/lib/auth';
+import { routeAllows } from '@/lib/handoff-access';
 import type { Activity, Item, Update } from '@/lib/types';
 
 const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
@@ -39,6 +41,14 @@ export const PATCH = route(async (req, user, p) => {
     }
     if (b.handoff !== undefined) {
       const plan = cleanHandoffPlan(b.handoff);
+      if (plan) {
+        // Admin → Handoffs can limit which teams hand work to which.
+        const { handoffAccess } = await getSettings();
+        const from = user.department || board.overview?.department || '';
+        if (!routeAllows(handoffAccess, from, plan.to_team)) {
+          throw new HttpError(400, plan.to_team ? `${from || 'Your team'} can't hand work to ${plan.to_team}. An admin sets the routes in Admin → Handoffs.` : 'Pick the team that confirms it');
+        }
+      }
       await c.query('UPDATE wm_items SET handoff = $1 WHERE id = $2', [plan ? JSON.stringify(plan) : null, itemId]);
       await log(plan ? `${user.name} set this task to need confirmation: ${plan.ask}` : `${user.name} removed the confirmation step`);
     }

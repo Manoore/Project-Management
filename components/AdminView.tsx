@@ -2,7 +2,7 @@
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import type { Automation, Board, Group, Label, Location, Role, Settings, User } from '@/lib/types';
+import type { Automation, Board, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar } from './cells';
 import { Icon } from './Icon';
@@ -21,6 +21,7 @@ const TABS = [
   { id: 'workspaces', name: 'Workspaces', icon: 'folder' },
   { id: 'automations', name: 'Automation rules', icon: 'bolt' },
   { id: 'lists', name: 'Dropdown lists', icon: 'table' },
+  { id: 'handoffs', name: 'Handoffs', icon: 'handoff' },
   { id: 'general', name: 'General', icon: 'dashboard' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -67,6 +68,7 @@ export function AdminView() {
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'automations' && <Rules data={data} reload={load} />}
         {tab === 'lists' && <Lists data={data} save={saveSettings} />}
+        {tab === 'handoffs' && <HandoffSettings data={data} save={saveSettings} />}
         {tab === 'general' && <General data={data} save={saveSettings} />}
       </div>
     </div>
@@ -263,6 +265,87 @@ function DemoCard() {
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
       </div>
     </div>
+  );
+}
+
+const VISIBILITY: { id: HandoffAccess['visibility']; label: string; help: string }[] = [
+  { id: 'involved', label: 'Only the teams involved', help: 'People see handoffs they or their team send or receive. Admins see all of them.' },
+  { id: 'admins', label: 'Admins only', help: 'The Handoffs page is hidden from everyone else. People still get their own confirmation tasks on My week.' },
+  { id: 'everyone', label: 'Everyone', help: 'Every member and viewer sees every handoff.' },
+];
+
+/** Who sees handoffs, which teams may hand work to which, and the timing rules. */
+function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Settings>) => void }) {
+  const a = data.settings.handoffAccess;
+  const teams = data.settings.departments;
+  const [routes, setRoutes] = useState<HandoffRoute[]>(a.routes);
+  const [draft, setDraft] = useState<HandoffRoute>({ from: '', to: '', both: true });
+  useEffect(() => setRoutes(a.routes), [a.routes]);
+  const dirty = JSON.stringify(routes) !== JSON.stringify(a.routes);
+  const r = data.settings.rules;
+  return (
+    <section className="admin-cards">
+      <div className="admin-card">
+        <h3>Who can see handoffs</h3>
+        <p className="muted small">The person asked to confirm always gets the task on My week, whatever you pick here.</p>
+        <div className="radio-list">
+          {VISIBILITY.map((v) => (
+            <label key={v.id} className={a.visibility === v.id ? 'on' : ''}>
+              <input type="radio" name="ho-vis" checked={a.visibility === v.id} onChange={() => save({ handoffAccess: { ...a, visibility: v.id } })} />
+              <span><strong>{v.label}</strong><span className="muted small block">{v.help}</span></span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="admin-card">
+        <h3>Which teams hand work to which</h3>
+        <label className="row gap-s"><input type="checkbox" checked={a.restrict} onChange={(e) => save({ handoffAccess: { ...a, restrict: e.target.checked } })} />
+          Only allow handoffs along these routes</label>
+        <p className="muted small">{a.restrict
+          ? 'A task can only be handed to a team on a route from the sender’s team. “Both ways” lets either team send work to the other, and the receiving team can always send it back as not right.'
+          : 'Off: any team can hand work to any other team. Add routes now and switch this on when you are ready.'}</p>
+        {!teams.length && <p className="muted small">Add your teams first in <a href="/admin?tab=lists">Dropdown lists → Departments</a>.</p>}
+        <ul className="route-list">
+          {routes.map((rt, i) => (
+            <li key={`${rt.from}>${rt.to}`}>
+              <strong>{rt.from}</strong>
+              <button className={`route-dir ${rt.both ? 'both' : ''}`} title="Switch between one way and both ways" aria-label={`${rt.from} to ${rt.to}: ${rt.both ? 'both ways' : 'one way'}`}
+                onClick={() => setRoutes(routes.map((x, j) => (j === i ? { ...x, both: !x.both } : x)))}>{rt.both ? '⇄ both ways' : '→ one way'}</button>
+              <strong>{rt.to}</strong>
+              <button className="link-btn danger-text push" onClick={() => setRoutes(routes.filter((_, j) => j !== i))}>Remove</button>
+            </li>
+          ))}
+          {!routes.length && <li className="muted small">No routes yet.</li>}
+        </ul>
+        <div className="row gap route-add">
+          <select aria-label="From team" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })}>
+            <option value="">From team</option>{teams.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <select aria-label="Direction" value={draft.both ? 'both' : 'one'} onChange={(e) => setDraft({ ...draft, both: e.target.value === 'both' })}>
+            <option value="both">⇄ both ways</option><option value="one">→ one way</option>
+          </select>
+          <select aria-label="To team" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })}>
+            <option value="">To team</option>{teams.filter((t) => t !== draft.from).map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <button className="btn" disabled={!draft.from || !draft.to || routes.some((x) => x.from === draft.from && x.to === draft.to)}
+            onClick={() => { setRoutes([...routes, draft]); setDraft({ from: '', to: '', both: true }); }}>Add route</button>
+        </div>
+        <div className="row gap"><span className="grow" />
+          {dirty && <button className="btn" onClick={() => setRoutes(a.routes)}>Undo</button>}
+          <button className="btn primary" disabled={!dirty} onClick={() => save({ handoffAccess: { ...a, routes } })}>Save routes</button></div>
+      </div>
+
+      <div className="admin-card">
+        <h3>Timing</h3>
+        <label className="row gap-s"><input type="checkbox" checked={r.handoffTasks} onChange={(e) => save({ rules: { ...r, handoffTasks: e.target.checked } })} />Create a confirmation task for the receiving person</label>
+        <label className="row gap-s">They have
+          <input type="number" min={1} max={60} className="num-input" key={`c${r.confirmDays}`} defaultValue={r.confirmDays} aria-label="Days to confirm" onBlur={(e) => Number(e.target.value) !== r.confirmDays && save({ rules: { ...r, confirmDays: Number(e.target.value) } })} />
+          days to confirm, and after
+          <input type="number" min={1} max={60} className="num-input" key={`s${r.stuckDays}`} defaultValue={r.stuckDays} aria-label="Days until stuck" onBlur={(e) => Number(e.target.value) !== r.stuckDays && save({ rules: { ...r, stuckDays: Number(e.target.value) } })} />
+          days waiting it shows as stuck.</label>
+      </div>
+    </section>
   );
 }
 

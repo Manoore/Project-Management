@@ -6,6 +6,7 @@ import { HEALTH } from '@/lib/health';
 import { api } from './api';
 import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
 import { HealthPill } from './board/ProjectOverview';
+import { canOpenHandoffs } from '@/lib/handoff-access';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
 import { shortDate } from './util';
@@ -25,7 +26,7 @@ const ATTENTION: Record<string, { label: string; color: string }> = {
 
 /** Every project on one page, grouped by company goal. */
 export function CompanyView() {
-  const { user } = useApp();
+  const { user, handoffAccess } = useApp();
   const [data, setData] = useState<CompanyData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -75,9 +76,11 @@ export function CompanyView() {
             <span className="muted small">{s.hint}</span>
           </button>
         ))}
-        <Link href="/handoffs" className="co-stat">
-          <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One team done, next to confirm</span>
-        </Link>
+        {canOpenHandoffs(user, handoffAccess) && (
+          <Link href="/handoffs" className="co-stat">
+            <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One team done, next to confirm</span>
+          </Link>
+        )}
       </div>
 
       <div className="co-layout">

@@ -1,6 +1,7 @@
 import { q } from '@/lib/db';
 import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
 import { cleanLabels, getSettings } from '@/lib/auth';
+import { cleanHandoffAccess } from '@/lib/handoff-access';
 
 export const PATCH = route(async (req, user) => {
   requireAdmin(user);
@@ -35,6 +36,7 @@ export const PATCH = route(async (req, user) => {
       name: String(l?.name ?? '').trim().slice(0, 80), region: String(l?.region ?? '').trim().slice(0, 60),
     })).filter((l) => l.name && !seen.has(l.name) && seen.add(l.name)).slice(0, 200);
   }
+  if (b.handoffAccess !== undefined) patch.handoffAccess = cleanHandoffAccess(b.handoffAccess, (await getSettings()).handoffAccess);
   if (b.rules !== undefined) {
     const r = (b.rules ?? {}) as Record<string, unknown>;
     const cur = (await getSettings()).rules;

@@ -4,8 +4,9 @@ import { getSettings } from '@/lib/auth';
 import { companyView } from '@/lib/company';
 import { HANDOFF_SELECT, handoffStuck, runTimedRules } from '@/lib/handoffs';
 import type { Board, Handoff, Item } from '@/lib/types';
+import { canSeeHandoff } from '@/lib/handoff-access';
 
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
   await runTimedRules();
   const [boards, items, users, settings] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
@@ -16,7 +17,8 @@ export const GET = route(async () => {
   ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const data = companyView(boards, items, names, settings.goals);
-  const open = await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`);
+  const open = (await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`))
+    .filter((h) => canSeeHandoff(h, user, settings.handoffAccess));
   const stuck = open.filter((h) => handoffStuck(h, settings.rules.stuckDays));
   data.totals.handoffs = open.length;
   data.handoffBoards = open.map((h) => h.board_id);

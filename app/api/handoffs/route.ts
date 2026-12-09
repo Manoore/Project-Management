@@ -3,13 +3,18 @@ import { json, route } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
 import { HANDOFF_SELECT, runTimedRules } from '@/lib/handoffs';
 import type { Handoff } from '@/lib/types';
+import { canOpenHandoffs, canSeeHandoff } from '@/lib/handoff-access';
+import { HttpError } from '@/lib/api';
 
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
   await runTimedRules();
   const [open, recent, settings] = await Promise.all([
     q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`),
-    q<Handoff>(`${HANDOFF_SELECT} WHERE h.status <> 'open' AND h.resolved_at > NOW() - INTERVAL '30 days' ORDER BY h.resolved_at DESC LIMIT 50`),
+    q<Handoff>(`${HANDOFF_SELECT} WHERE h.status <> 'open' AND h.resolved_at > NOW() - INTERVAL '30 days' ORDER BY h.resolved_at DESC`),
     getSettings(),
   ]);
-  return json({ open, recent, rules: settings.rules });
+  const a = settings.handoffAccess;
+  if (!canOpenHandoffs(user, a)) throw new HttpError(403, 'Only admins can see handoffs');
+  const mine = (h: Handoff) => canSeeHandoff(h, user, a);
+  return json({ open: open.filter(mine), recent: recent.filter(mine).slice(0, 50), rules: settings.rules, access: a });
 });

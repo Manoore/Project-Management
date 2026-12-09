@@ -249,6 +249,25 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.getByLabel('Days before a handoff is stuck').selectOption('5');
   await page.reload();
   await expect(page.getByLabel('Days before a handoff is stuck')).toHaveValue('5');
+
+  // Admin → Handoffs: who sees them, and two-way routes between teams
+  await page.goto('/admin?tab=lists');
+  for (const t of ['Operations', 'Marketing']) {
+    await page.getByLabel('New departments').fill(t);
+    await page.getByLabel('New departments').press('Enter');
+    await expect(page.locator('.chip-list li', { hasText: t })).toBeVisible();
+  }
+  await page.goto('/admin?tab=handoffs');
+  await page.getByLabel('From team').selectOption('Marketing');
+  await page.getByLabel('To team').selectOption('Operations');
+  await page.getByRole('button', { name: 'Add route' }).click();
+  await page.getByRole('button', { name: 'Save routes' }).click();
+  await expect(page.getByRole('button', { name: 'Marketing to Operations: both ways' })).toBeVisible();
+  await page.getByText('Admins only').click();
+  await expect(page.locator('.radio-list label.on')).toContainText('Admins only');
+  await page.reload();
+  await expect(page.locator('.radio-list label.on')).toContainText('Admins only');
+  await expect(page.getByRole('link', { name: 'Handoffs' })).toBeVisible();
 });
 
 test('demo company, dropdown lists, teams, rollout, scorecards and report', async ({ page }) => {
@@ -343,4 +362,7 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0);
   const r = await page.request.post('/api/workspaces', { data: { name: 'Nope' } });
   expect(r.status()).toBe(403);
+  // Handoffs were set to admins only, so the page and its data are hidden from a viewer
+  await expect(page.getByRole('link', { name: 'Handoffs' })).toHaveCount(0);
+  expect((await page.request.get('/api/handoffs')).status()).toBe(403);
 });

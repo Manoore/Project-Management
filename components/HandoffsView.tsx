@@ -12,11 +12,13 @@ type Data = { open: Handoff[]; recent: Handoff[]; rules: CompanyRules };
 
 /** Work passed between teams, and the company-wide rules that keep it moving. */
 export function HandoffsView() {
-  const { userById, user } = useApp();
+  const { userById, user, handoffAccess } = useApp();
   const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState('');
   const [places, setPlaces] = useFilters();
-  const load = useCallback(() => api<Data>('/handoffs').then(setData).catch((e) => toast(e.message)), []);
+  const load = useCallback(() => api<Data>('/handoffs').then(setData).catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
+  if (error) return <div className="page-pad"><h1>Handoffs</h1><p className="muted">{error}.</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
 
   const today = todayStr();
@@ -40,6 +42,8 @@ export function HandoffsView() {
     <div className="page-pad handoffs">
       <h1>Handoffs and rules</h1>
       <p className="muted">When one team finishes its part, the next team gets a task to confirm it. Nothing depends on someone remembering to ask in a meeting.</p>
+      <p className="muted small">{handoffAccess.visibility === 'everyone' ? 'Everyone can see these handoffs.' : handoffAccess.visibility === 'admins' ? 'Only admins can see this page.' : user.role === 'admin' ? 'You see every handoff. Others see only the ones their team sends or receives.' : 'You see the handoffs you or your team send or receive.'}
+        {user.role === 'admin' && <> <Link href="/admin?tab=handoffs">Change who sees them and which teams hand work to which</Link></>}</p>
 
       <ol className="ho-flow">
         <li><strong>Team finishes a task</strong><span>marked “Needs confirmation” on the task’s Details tab</span></li>
