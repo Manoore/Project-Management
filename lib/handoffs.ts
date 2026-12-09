@@ -5,6 +5,7 @@ import { HttpError } from './api';
 import { getSettings } from './auth';
 import { loadBoard } from './board-logic';
 import { isBlockedLabel, itemState, todayISO } from './health';
+import { routeAllows } from './handoff-access';
 import type { Board, CellValue, Handoff, HandoffPlan, Item } from './types';
 
 export function cleanHandoffPlan(input: unknown): HandoffPlan | null {
@@ -60,6 +61,14 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
   const live = await c.query("SELECT 1 FROM wm_handoffs WHERE item_id = $1 AND status IN ('open', 'confirmed')", [item.id]);
   if (live.rowCount) return;
   const settings = await getSettings();
+  // The sending team is the finisher's own team, falling back to the project's department.
+  const fromTeam = (await c.query<{ department: string }>('SELECT department FROM wm_users WHERE id = $1', [actorId])).rows[0]?.department || board.overview?.department || '';
+  // Routes are checked again here: the plan may predate them, or someone on another team may finish the task.
+  if (!routeAllows(settings.handoffAccess, fromTeam, plan.to_team)) {
+    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)',
+      [board.id, item.id, actorId, `No handoff sent: ${fromTeam || 'this team'} can't hand work to ${plan.to_team || 'that team'} under the routes in Admin → Handoffs`]);
+    return;
+  }
   const due = addDays(settings.rules.confirmDays);
   let confirmId: number | null = null;
   if (settings.rules.handoffTasks) {
@@ -80,8 +89,6 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
         [board.id, confirmId, actorId, `Created automatically when "${item.name}" was done`]);
     }
   }
-  // The sending team is the finisher's own team, falling back to the project's department.
-  const fromTeam = (await c.query<{ department: string }>('SELECT department FROM wm_users WHERE id = $1', [actorId])).rows[0]?.department || board.overview?.department || '';
   await c.query(`INSERT INTO wm_handoffs (board_id, item_id, confirm_item_id, from_user, to_user, from_team, to_team, ask, due)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [board.id, item.id, confirmId, actorId, plan.to_user, fromTeam, plan.to_team, plan.ask, due]);
