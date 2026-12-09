@@ -59,6 +59,7 @@ export async function getSettings(): Promise<Settings> {
   const out: Settings = { ...DEFAULT_SETTINGS };
   for (const r of rows) if (r.key in out) (out as unknown as Record<string, unknown>)[r.key] = r.value;
   out.rules = { ...DEFAULT_SETTINGS.rules, ...(out.rules ?? {}) };
+  out.handoffAccess = { ...DEFAULT_SETTINGS.handoffAccess, ...(out.handoffAccess ?? {}) };
   if (!out.statusLabels?.length) out.statusLabels = STATUS_LABELS.map((l) => ({ ...l }));
   if (!out.priorityLabels?.length) out.priorityLabels = PRIORITY_LABELS.map((l) => ({ ...l }));
   return out;

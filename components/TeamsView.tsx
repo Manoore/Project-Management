@@ -7,6 +7,7 @@ import { api, attempt, toast } from './api';
 import { Avatar } from './cells';
 import { HealthPill } from './board/ProjectOverview';
 import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
+import { canOpenHandoffs } from '@/lib/handoff-access';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { shortDate } from './util';
@@ -20,7 +21,7 @@ const LEVEL = {
 
 /** One page per team: what the team owes, who has room, and who is overloaded. */
 export function TeamsView() {
-  const { departments, user, userById, reload: reloadApp } = useApp();
+  const { departments, user, userById, reload: reloadApp, handoffAccess } = useApp();
   const [data, setData] = useState<WorkloadData | null>(null);
   // Opens on the team picked in the Team filter elsewhere; the tabs here don't change that filter.
   const [places, setPlaces] = useFilters();
@@ -60,7 +61,7 @@ export function TeamsView() {
         <div className="co-stat"><strong>{sum((p) => p.open)}</strong><span className="co-stat-label">Open tasks</span><span className="muted small">Assigned to this team</span></div>
         <div className="co-stat"><strong style={{ color: sum((p) => p.overdue) ? HEALTH.behind.color : undefined }}>{sum((p) => p.overdue)}</strong><span className="co-stat-label">Overdue</span><span className="muted small">Still open past the due date</span></div>
         <div className="co-stat"><strong>{fmt(plannedNow)} <span className="of">of {fmt(available)} hr</span></strong><span className="co-stat-label">Project hours this week</span><span className="muted small">Planned vs available, whole team</span></div>
-        <Link href="/handoffs" className="co-stat"><strong>{sum((p) => p.confirmations)}</strong><span className="co-stat-label">Confirmations waiting</span><span className="muted small">Other teams are waiting on us</span></Link>
+        <Link href={canOpenHandoffs(user, handoffAccess) ? '/handoffs' : '/'} className="co-stat"><strong>{sum((p) => p.confirmations)}</strong><span className="co-stat-label">Confirmations waiting</span><span className="muted small">Other teams are waiting on us</span></Link>
       </div>
 
       <section className="co-goal">

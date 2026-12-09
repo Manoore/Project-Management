@@ -28,7 +28,8 @@ export function ReportView() {
     (async () => {
       const [company, work, handoffs, sc] = await Promise.all([
         api<CompanyData>('/company'), api<WorkloadData>('/workload'),
-        api<{ open: Handoff[]; rules: CompanyRules }>('/handoffs'),
+        // Handoffs may be admin-only; the report still works without them.
+        api<{ open: Handoff[]; rules: CompanyRules }>('/handoffs').catch(() => ({ open: [] as Handoff[], rules: { stuckDays: 3 } as CompanyRules })),
         api<{ projects: { id: number; questions: number; locations: number }[]; reviews: Review[] }>('/scorecards'),
       ]);
       const cards = await Promise.all(sc.projects.filter((p) => p.questions && p.locations).map((p) => api<Scorecard>(`/scorecards/${p.id}`)));

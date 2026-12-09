@@ -22,13 +22,13 @@ export interface User { id: number; name: string; email: string; color: string; 
 export interface Settings {
   orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
   goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];
-  statusLabels: Label[]; priorityLabels: Label[];
+  statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
 }
 /** A clinic, store or site that rollout projects reach. */
 export interface Location { name: string; region: string }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -56,6 +56,16 @@ export interface Handoff {
   status: HandoffStatus; due: string | null; response: string; created_at: string; resolved_at: string | null;
   item_name?: string; board_name?: string;
 }
+/** Who sees handoffs, and which teams may hand work to which. */
+export interface HandoffAccess {
+  /** admins: only admins see the Handoffs page; involved: people see the handoffs their team or they send or receive; everyone: all of them. */
+  visibility: 'admins' | 'involved' | 'everyone';
+  /** When on, a task can only be handed to a team along one of the routes. */
+  restrict: boolean;
+  /** both: either team can hand off to the other. */
+  routes: HandoffRoute[];
+}
+export interface HandoffRoute { from: string; to: string; both: boolean }
 export interface CompanyRules {
   handoffTasks: boolean; confirmDays: number;
   stuckAlerts: boolean; stuckDays: number;
