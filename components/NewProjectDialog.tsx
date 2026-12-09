@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from './api';
 import { Modal } from './Popover';
 import type { Workspace } from '@/lib/types';
@@ -13,13 +13,19 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
   const [wsName, setWsName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // A workspace made on an earlier try is reused, so a failed project save never leaves duplicates.
+  const made = useRef<{ name: string; id: number } | null>(null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true); setError('');
     try {
       let workspaceId = Number(ws);
-      if (ws === 'new') workspaceId = (await api<{ id: number }>('/workspaces', 'POST', { name: wsName.trim() || 'My workspace' })).id;
+      if (ws === 'new') {
+        const wsLabel = wsName.trim() || 'My workspace';
+        if (made.current?.name !== wsLabel) made.current = { name: wsLabel, id: (await api<{ id: number }>('/workspaces', 'POST', { name: wsLabel })).id };
+        workspaceId = made.current.id;
+      }
       const board = await api<{ id: number }>('/boards', 'POST', { workspace_id: workspaceId, name: name.trim() });
       onCreated(board.id);
     } catch (err) { setError((err as Error).message); setBusy(false); }
@@ -28,7 +34,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
     <Modal title="New project" onClose={onClose}>
       <form className="form-stack-auth" onSubmit={submit}>
         <label>Project name
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Open the Elm Grove clinic" />
+          <input autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Open the Elm Grove clinic" />
         </label>
         <label>Workspace
           <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace">
@@ -38,7 +44,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
         </label>
         {ws === 'new' && (
           <label>New workspace name
-            <input value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="e.g. Operations" />
+            <input maxLength={80} value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="e.g. Operations" />
           </label>
         )}
         <p className="muted small">A workspace is a folder for related projects, like a team or a region. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
