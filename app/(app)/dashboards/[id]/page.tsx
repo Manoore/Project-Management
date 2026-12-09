@@ -1,6 +1,6 @@
-import { DashboardView } from '@/components/dashboard/DashboardView';
+import { DashboardIndex } from '@/components/dashboard/DashboardIndex';
 
 export default async function DashboardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <DashboardView key={id} id={Number(id)} />;
+  return <DashboardIndex selected={Number(id)} />;
 }

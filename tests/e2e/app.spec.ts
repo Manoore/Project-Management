@@ -322,6 +322,16 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByRole('link', { name: 'CEO / COO report' }).click();
   await expect(page.locator('.report-block').first()).toContainText('active');
   await expect(page.locator('.report')).toContainText('Hospitality standard');
+
+  // Dashboards: a card per dashboard with what it covers; picking one opens it underneath
+  await page.getByRole('link', { name: 'Dashboards' }).click();
+  const demoCard = page.getByRole('option', { name: /Demo overview/ });
+  await expect(demoCard).toContainText('Covers');
+  await expect(page.getByRole('option', { name: /Launch overview/ })).toBeVisible();
+  await demoCard.click();
+  await expect(demoCard).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.dashboard.embedded h1')).toContainText('Demo overview');
+  await expect(page.locator('.dashboard.embedded .widget').first()).toBeVisible();
 });
 
 test('viewers can look but not change', async ({ page }) => {
