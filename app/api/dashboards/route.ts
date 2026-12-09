@@ -1,4 +1,6 @@
 import { q } from '@/lib/db';
+import { dueDate, itemState, todayISO } from '@/lib/health';
+import type { Board, DashboardCard, Item } from '@/lib/types';
 import { body, id, json, route, text } from '@/lib/api';
 import { newId } from '@/lib/board-logic';
 
@@ -13,4 +15,43 @@ export const POST = route(async (req) => {
   const [d] = await q('INSERT INTO wm_dashboards (workspace_id, name, board_ids, widgets) VALUES ($1,$2,$3,$4) RETURNING id',
     [ws, text(b.name, 'Dashboard name', 80), boards.map((x) => x.id), JSON.stringify(widgets)]);
   return json(d, 201);
+});
+
+
+/** Every dashboard with a short summary of what it covers, for the picker. */
+export const GET = route(async () => {
+  const [dashboards, boards, items] = await Promise.all([
+    q<{ id: number; name: string; board_ids: number[]; widgets: { type: string; title: string }[]; workspace: string; workspace_color: string }>(
+      `SELECT d.id, d.name, d.board_ids, d.widgets, w.name AS workspace, w.color AS workspace_color
+       FROM wm_dashboards d JOIN wm_workspaces w ON w.id = d.workspace_id ORDER BY w.position, d.id`),
+    q<Board>('SELECT id, workspace_id, name, columns FROM wm_boards'),
+    q<Item>('SELECT id, board_id, group_id, name, values, updated_at FROM wm_items'),
+  ]);
+  const boardById = new Map(boards.map((b) => [b.id, b]));
+  const byBoard = new Map<number, Item[]>();
+  for (const i of items) byBoard.set(i.board_id, [...(byBoard.get(i.board_id) ?? []), i]);
+  const today = todayISO();
+  const cards: DashboardCard[] = dashboards.map((d) => {
+    const mine = d.board_ids.map((bid) => boardById.get(bid)).filter((b): b is Board => !!b);
+    let total = 0, done = 0, overdue = 0, stuck = 0, updated: string | null = null;
+    const people = new Set<number>();
+    for (const b of mine) {
+      for (const i of byBoard.get(b.id) ?? []) {
+        total++;
+        const s = itemState(b.columns, i);
+        const due = dueDate(b.columns, i);
+        if (s.done) done++;
+        else { if (due && due < today) overdue++; if (s.blocked) stuck++; }
+        for (const c of b.columns) if (c.type === 'person') for (const u of (i.values[c.id] as number[] | null) ?? []) people.add(u);
+        const at = new Date(i.updated_at).toISOString();
+        if (!updated || at > updated) updated = at;
+      }
+    }
+    return {
+      id: d.id, name: d.name, workspace: d.workspace, workspace_color: d.workspace_color,
+      boards: mine.map((b) => ({ id: b.id, name: b.name })), widgets: d.widgets.map((w) => w.title || w.type),
+      items: total, done, overdue, stuck, people: people.size, updated_at: updated,
+    };
+  });
+  return json(cards);
 });

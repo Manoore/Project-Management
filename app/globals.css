@@ -686,3 +686,30 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .filter-pick.on > span { color: var(--accent); }
 .co-goal header .filter-bar, .rollout-bar .filter-bar { margin: 0; }
 .report-scope { margin: 4px 0 0; font-size: 14px; }
+
+/* Dashboards: a picker card for each dashboard, the open one underneath */
+.dash-hub-head { padding-bottom: 8px; }
+.dash-tools { margin-top: 12px; flex-wrap: wrap; }
+.dash-tools .search { min-width: 260px; }
+.dash-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; padding: 4px 28px 8px; }
+.dash-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.dash-card:hover { border-color: #b9c3cd; }
+.dash-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dash-card-ws { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.dash-card-ws i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.dash-card-open { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 8px; border-radius: 999px; }
+.dash-card-name { font-size: 15px; color: var(--ink); }
+.dash-card-boards { min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.dash-card-stats > span { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+.dash-card-stats b { font-size: 17px; color: var(--ink); font-weight: 650; }
+.dash-card-stats .bad b { color: #c8333f; }
+.dash-card-bar { width: 100%; height: 5px; }
+.dash-card-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.dash-card-foot { margin-top: 2px; }
+.dashboard.embedded { margin-top: 18px; border-top: 1px solid var(--line); }
+.wlist-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wlist-main > a, .wlist-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-hub .dash-hub-head { max-width: none; }
+.dash-hub .dash-hub-head > p { max-width: 760px; }
+.dash-picker { max-width: none; }

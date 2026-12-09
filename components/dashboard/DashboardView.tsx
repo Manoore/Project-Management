@@ -23,7 +23,7 @@ const WIDGETS: { type: WidgetType; name: string; hint: string; needs?: ColumnTyp
 
 const colKey = (c: Column) => `${c.title}|${c.type}`;
 
-export function DashboardView({ id }: { id: number }) {
+export function DashboardView({ id, embedded = false, onChanged }: { id: number; embedded?: boolean; onChanged?: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [addEl, setAddEl] = useState<HTMLElement | null>(null);
@@ -45,6 +45,7 @@ export function DashboardView({ id }: { id: number }) {
     setData({ ...data, dashboard: { ...d, ...patch } });
     await attempt(api(`/dashboards/${id}`, 'PATCH', patch));
     if (refetch) load();
+    onChanged?.();
   };
   const allBoards = workspaces.flatMap((w) => w.boards.map((b) => ({ ...b, ws: w.name })));
   const columns = new Map<string, Column>();
@@ -60,7 +61,7 @@ export function DashboardView({ id }: { id: number }) {
   };
 
   return (
-    <div className="dashboard">
+    <div className={`dashboard ${embedded ? 'embedded' : ''}`}>
       <header className="board-head">
         <div className="board-title-row">
           <h1><InlineText value={d.name} onSave={async (name) => { await save({ name }); reload(); }} /></h1>
@@ -69,7 +70,7 @@ export function DashboardView({ id }: { id: number }) {
             <button className="btn primary" onClick={(e) => setAddEl(e.currentTarget)}><Icon name="plus" />Add widget</button>
             <button className="icon-btn" aria-label="Delete dashboard" title="Delete dashboard" onClick={async () => {
               if (!await askConfirm({ title: 'Delete dashboard', message: `Delete dashboard "${d.name}"?` })) return;
-              if (await attempt(api(`/dashboards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
+              if (await attempt(api(`/dashboards/${id}`, 'DELETE'))) { await reload(); onChanged?.(); router.push('/dashboards'); }
             }}><Icon name="trash" /></button>
           </div>
         </div>
@@ -265,10 +266,12 @@ function WidgetBody({ w, data, refCol, drill }: { w: Widget; data: Data; refCol?
         const st = b.columns.find((c) => c.type === 'status');
         return (
           <li key={i.id}>
-            <Link href={`/boards/${b.id}?item=${i.id}`}>{i.name}</Link>
-            <span className="muted small">{b.name}</span>
+            <span className="wlist-main">
+              <Link href={`/boards/${b.id}?item=${i.id}`} title={i.name}>{i.name}</Link>
+              <span className="muted small">{b.name}</span>
+            </span>
             {st && <LabelPill label={labelOf(st, i.values[st.id])} className="tiny" />}
-            {due && <span className={`small ${due < today ? 'overdue' : 'muted'}`}>{shortDate(due)}</span>}
+            {due && <span className={`small nowrap ${due < today ? 'overdue' : 'muted'}`}>{shortDate(due)}</span>}
           </li>
         );
       })}

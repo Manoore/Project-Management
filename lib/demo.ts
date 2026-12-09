@@ -171,10 +171,10 @@ export async function loadDemo(actorId: number) {
       let pos = 0;
       for (const [gi, [title, tasks]] of p.phases.entries()) {
         const g = await c.query<{ id: number }>('INSERT INTO wm_groups (board_id, title, color, position) VALUES ($1, $2, $3, $4) RETURNING id', [boardId, title, PALETTE[[3, 4, 0, 1][gi % 4]], gi + 1]);
-        for (const t of tasks) {
+        for (const [ti, t] of tasks.entries()) {
           const values = {
             [person.id]: t.who.map((w) => people.get(w)).filter(Boolean), [status.id]: t.status, [date.id]: day(t.due),
-            [prio.id]: t.prio ?? 'p_med', [est.id]: t.est, [act.id]: t.actual ?? null,
+            [prio.id]: t.prio ?? (['p_med', 'p_low', 'p_high', 'p_med'] as const)[(ti + gi) % 4], [est.id]: t.est, [act.id]: t.actual ?? null,
           };
           const plan = t.handoff ? { to_user: people.get(t.handoff[0]) ?? null, to_team: t.handoff[1], ask: t.handoff[2], due_days: 3 } : null;
           const it = await c.query<{ id: number }>('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, handoff) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',

@@ -86,6 +86,12 @@ export interface Widget {
   filter?: 'overdue' | 'due_week' | 'all';
 }
 export interface Dashboard extends DashboardSummary { board_ids: number[]; widgets: Widget[] }
+/** A dashboard as the picker shows it: what it covers and how that work stands. */
+export interface DashboardCard {
+  id: number; name: string; workspace: string; workspace_color: string;
+  boards: { id: number; name: string }[]; widgets: string[];
+  items: number; done: number; overdue: number; stuck: number; people: number; updated_at: string | null;
+}
 
 export const PALETTE = [
   '#1f9d6b', '#f2a93b', '#e0505b', '#3b7ddd', '#8a63d2', '#16a3a8',
