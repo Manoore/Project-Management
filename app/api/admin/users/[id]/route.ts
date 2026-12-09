@@ -1,5 +1,4 @@
 import { one, q } from '@/lib/db';
-import { isListedAdmin } from '@/lib/auth';
 import { body, id, json, requireAdmin, route, HttpError } from '@/lib/api';
 
 async function adminCount() {
@@ -22,7 +21,6 @@ export const PATCH = route(async (req, user, p) => {
   const target = await one<{ role: string; email: string }>('SELECT role, email FROM wm_users WHERE id = $1', [uid]);
   if (!target) throw new HttpError(404, 'Person not found');
   if (target.role === 'admin' && role !== 'admin' && (await adminCount()) <= 1) throw new HttpError(400, 'Keep at least one admin');
-  if (role !== 'admin' && isListedAdmin(target.email)) throw new HttpError(400, 'This person is set as an admin by the ADMIN_EMAILS setting on the server');
   await q('UPDATE wm_users SET role = $1, custom_role_id = $2 WHERE id = $3', [role, customId, uid]);
   return json({ ok: true });
 });

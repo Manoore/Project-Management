@@ -1,6 +1,7 @@
 import { q, one } from '@/lib/db';
 import { json, route } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
+import { adminSetupOn } from '@/lib/admin-setup';
 import type { BoardSummary, DashboardSummary, User, Workspace } from '@/lib/types';
 
 export const GET = route(async (_req, user) => {
@@ -16,5 +17,5 @@ export const GET = route(async (_req, user) => {
     w.dashboards = dashboards.filter((d) => d.workspace_id === w.id);
   }
   const s = await getSettings();
-  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess });
+  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess, adminSetup: user.role !== 'admin' && adminSetupOn() });
 });

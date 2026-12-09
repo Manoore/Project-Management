@@ -11,10 +11,10 @@ import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
 import { Avatar } from './cells';
 import { relTime } from './util';
-import { ChangePasswordDialog } from './AccountDialogs';
+import { ChangePasswordDialog, ClaimAdminDialog } from './AccountDialogs';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean;
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -24,7 +24,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -55,8 +55,8 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar() {
-  const { user, workspaces, unread, reload, orgName, handoffAccess } = useApp();
-  const [dialog, setDialog] = useState<'password' | null>(null);
+  const { user, workspaces, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
+  const [dialog, setDialog] = useState<'password' | 'admin' | null>(null);
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -151,11 +151,13 @@ function Sidebar() {
           <div className="menu">
             <div className="menu-note">{user.email}</div>
             <button onClick={() => { setUserEl(null); setDialog('password'); }}><Icon name="user" />Change password</button>
+            {adminSetup && <button onClick={() => { setUserEl(null); setDialog('admin'); }}><Icon name="filter" />Become admin</button>}
             <button onClick={async () => { await api('/auth/signout', 'POST'); window.location.href = '/signin'; }}><Icon name="logout" />Sign out</button>
           </div>
         </Popover>
       )}
       {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
+      {dialog === 'admin' && <ClaimAdminDialog onClose={() => setDialog(null)} onDone={reload} />}
     </aside>
   );
 }

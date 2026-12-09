@@ -398,4 +398,14 @@ test('viewers can look but not change', async ({ page }) => {
   const boardId = page.url().split('/boards/')[1];
   const auto = await page.request.post(`/api/boards/${boardId}/automations`, { data: { trigger: { type: 'item_created' }, action: { type: 'set_date_today', columnId: 'x' } } });
   expect(auto.status()).toBe(403);
+  // With the server's admin setup code, a non-admin can make their own account an admin
+  await page.locator('.side-user').click();
+  await page.getByRole('button', { name: 'Become admin' }).click();
+  await page.getByLabel('Admin setup code').fill('wrong-code-wrong-code');
+  await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
+  await expect(page.locator('.modal .form-error')).toContainText("isn't right");
+  await page.getByLabel('Admin setup code').fill('test-setup-code-0123456789');
+  await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
+  await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Automate/ })).toBeVisible();
 });

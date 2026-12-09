@@ -29,3 +29,26 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
+
+/** Enter the server's admin setup code to make this account an admin. */
+export function ClaimAdminDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { await api('/auth/claim-admin', 'POST', { code }); toast('You are now an admin'); onClose(); onDone(); }
+    catch (err) { setError((err as Error).message); setBusy(false); }
+  };
+  return (
+    <Modal title="Become admin" onClose={onClose}>
+      <form className="form-stack-auth" onSubmit={submit}>
+        <p className="muted small">Enter the admin setup code that was set on the server as ADMIN_SETUP_CODE.</p>
+        <PasswordInput label="Admin setup code" value={code} onChange={setCode} autoComplete="off" />
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy || !code}>{busy ? 'Checking…' : 'Become admin'}</button>
+      </form>
+    </Modal>
+  );
+}
