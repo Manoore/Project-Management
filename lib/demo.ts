@@ -159,6 +159,7 @@ export async function loadDemo(actorId: number) {
       const overview: Overview = {
         goal: p.goal, department: p.dept, owner_id: people.get(p.owner) ?? null, sponsor_id: people.get(p.sponsor) ?? null,
         start: day(p.start), go_live: day(p.goLive), locations, score_items: p.scoreItems ?? [],
+        scope: locations.length === LOCATIONS.length ? 'company' : locations.length ? 'clinic' : '', regions: [],
         measures: p.measures.map(([name, target, baseline, current, frequency, who, ago]) => ({
           id: newId('m'), name, target, baseline, current, frequency, owner_id: people.get(who) ?? null,
           updated_at: new Date(Date.now() + ago * 86400000).toISOString(),

@@ -46,8 +46,11 @@ export interface Measure {
 export interface Overview {
   goal: string; department: string; owner_id: number | null; sponsor_id: number | null;
   start: string; go_live: string; measures: Measure[]; locations: string[]; score_items: string[];
+  /** Who the project reaches: everyone, whole regions (their clinics follow the Admin list), or picked clinics. */
+  scope: ProjectScope; regions: string[];
 }
-export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [] };
+export type ProjectScope = '' | 'company' | 'region' | 'clinic';
+export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [], scope: '', regions: [] };
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;

@@ -188,9 +188,24 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-health .health-pill')).toBeVisible();
   await expect(page.locator('.ov-stat', { hasText: 'Hours planned' })).toBeVisible();
-  const goal = page.locator('.ov-card label', { hasText: 'Company goal' }).locator('input');
-  await goal.fill('Patient experience');
-  await goal.press('Enter');
+  // Goal and department are dropdowns from the admin's lists
+  await page.locator('.ov-card label', { hasText: 'Company goal' }).locator('select').selectOption('Patient experience');
+  await expect(page.locator('.ov-card label', { hasText: 'Department' }).locator('select')).toBeVisible();
+  // Phases: rename one in place, add another, and open a phase's tasks
+  const phases = page.locator('.ov-phases li');
+  const before = await phases.count();
+  await page.getByRole('button', { name: 'Add phase' }).click();
+  await expect(phases).toHaveCount(before + 1);
+  await expect(phases.last()).toContainText('New phase');
+  await phases.last().getByText('New phase').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Wrap-up');
+  await page.keyboard.press('Enter');
+  await expect(phases.last()).toContainText('Wrap-up');
+  await phases.last().getByRole('button', { name: /Open tasks in/ }).click();
+  await expect(page.locator('.group', { hasText: 'Wrap-up' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.getByRole('button', { name: 'Delete project' })).toBeVisible();
   await page.getByRole('button', { name: 'Add measure' }).click();
   await page.getByLabel('What you will measure').fill('Clinics at standard');
   await page.getByLabel('Goal', { exact: true }).fill('90%');
@@ -202,6 +217,9 @@ test('project overview, company view and my week', async ({ page }) => {
 
   // Company view groups the project under its goal, and its counts filter the list
   await page.getByRole('link', { name: 'Company view' }).click();
+  // By default projects sit under their workspace, like the sidebar
+  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Main workspace' }) }).locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
   const goalBox = page.locator('.co-goal', { hasText: 'Patient experience' });
   await expect(goalBox.locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
   await expect(goalBox).toContainText('Sign-ups in launch month');
@@ -304,14 +322,16 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Dropdown lists hold every choice list, including default status options
   await page.goto('/admin?tab=lists');
   await expect(page.locator('.chip-list li', { hasText: 'Awareness of services' })).toBeVisible();
-  await expect(page.locator('.chip-list li', { hasText: 'Lakeside' })).toBeVisible();
+  await expect(page.locator('.loc-table tr', { hasText: 'Lakeside' })).toBeVisible();
   const opt = page.getByLabel('Status options for new boards option 1');
   await opt.fill('To do');
   await page.locator('.admin-card', { hasText: 'Status options for new boards' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast', { hasText: 'Settings saved' })).toBeVisible();
 
-  // Company view groups demo projects by goal
+  // Company view groups demo projects by workspace, or by goal
   await page.getByRole('link', { name: 'Company view' }).click();
+  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Demo company' }) }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
   await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
 
@@ -322,7 +342,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByLabel('Clinic').selectOption('Elm Grove');
   await page.getByRole('link', { name: 'Scorecards' }).click();
   await expect(page.getByLabel('Clinic')).toHaveValue('Elm Grove');
-  await page.getByLabel('Project').selectOption({ label: 'Hospitality standard' });
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await expect(page.locator('.score-loc', { hasText: 'Elm Grove' })).toBeVisible();
   await expect(page.locator('.score-region', { hasText: 'North' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -348,7 +368,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();
-  await page.getByLabel('Project').selectOption({ label: 'Hospitality standard' });
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
   await expect(page.locator('.score-table')).toContainText('Water offered in waiting room');
   await page.locator('tr', { hasText: 'Hospitality standard' }).getByRole('button', { name: 'Open review' }).click();
@@ -370,6 +390,30 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(demoCard).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.dashboard.embedded h1')).toContainText('Demo overview');
   await expect(page.locator('.dashboard.embedded .widget').first()).toBeVisible();
+
+  // Scope: a region-wide project takes its clinics from the Admin list, and renames carry through
+  await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  const scope = page.locator('.ov-scope');
+  await scope.getByRole('button', { name: 'Regions' }).click();
+  await scope.getByLabel(/^North/).check();
+  await expect(scope).toContainText('3 clinics in 1 region');
+  await scope.getByRole('button', { name: 'Company-wide' }).click();
+  await expect(scope).toContainText('12 clinics in 4 regions');
+  await scope.getByRole('button', { name: 'Regions' }).click();
+  await expect(scope).toContainText('3 clinics in 1 region');
+  await page.goto('/admin?tab=lists');
+  await page.locator('.loc-region > p').getByText('North', { exact: true }).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('North East');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.toast', { hasText: 'Region renamed everywhere' })).toBeVisible();
+  await page.getByLabel('Region for Lakeside').selectOption('South');
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.ov-scope').getByLabel(/^North East/)).toBeChecked();
+  await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
 });
 
 test('viewers can look but not change', async ({ page }) => {

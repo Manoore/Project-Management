@@ -104,7 +104,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
 }
 
 /** Picks which of the company's locations this project reaches. */
-function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: boolean }) {
+export function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: boolean }) {
   const { locations: all, user } = useApp();
   const ov = b.data!.board.overview;
   const [open, setOpen] = useState(!compact);
@@ -136,7 +136,7 @@ function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: boolean }
           <div className="row gap">
             <span className="muted small grow">{sel.length} selected</span>
             {compact && <button className="btn" onClick={() => setOpen(false)}>Cancel</button>}
-            <button className="btn primary" disabled={user.role === 'viewer'} onClick={async () => { await b.saveOverview({ locations: all.map((l) => l.name).filter((n) => sel.includes(n)) }); setOpen(false); }}>Save locations</button>
+            <button className="btn primary" disabled={user.role === 'viewer'} onClick={async () => { await b.saveOverview({ scope: 'clinic', locations: all.map((l) => l.name).filter((n) => sel.includes(n)) }); setOpen(false); }}>Save locations</button>
           </div>
         </>
       )}

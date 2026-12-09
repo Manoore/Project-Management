@@ -57,6 +57,10 @@ export function AdminView() {
     const s = await attempt(api<Settings>('/admin/settings', 'PATCH', patch));
     if (s) { setData({ ...data, settings: s }); toast('Settings saved'); reload(); }
   };
+  const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
+    const r = await attempt(api<{ locations: Location[] }>('/admin/locations', 'POST', { kind, from, to }));
+    if (r) { setData({ ...data, settings: { ...data.settings, locations: r.locations } }); toast(`${kind === 'clinic' ? 'Location' : 'Region'} renamed everywhere`); reload(); }
+  };
 
   return (
     <div className="page-pad admin">
@@ -71,7 +75,7 @@ export function AdminView() {
         {tab === 'access' && <Access data={data} save={saveSettings} />}
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'automations' && <Rules data={data} reload={load} />}
-        {tab === 'lists' && <Lists data={data} save={saveSettings} />}
+        {tab === 'lists' && <Lists data={data} save={saveSettings} rename={renamePlace} />}
         {tab === 'handoffs' && <HandoffSettings data={data} save={saveSettings} />}
         {tab === 'general' && <General data={data} save={saveSettings} />}
       </div>
@@ -449,7 +453,7 @@ function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Setting
   );
 }
 
-function Lists({ data, save }: { data: Data; save: (p: Partial<Settings>) => void }) {
+function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>) => void; rename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
   return (
     <section className="admin-cards">
       <p className="muted small">Every choice list people pick from across Loomwork. Changes apply right away.</p>
@@ -457,7 +461,7 @@ function Lists({ data, save }: { data: Data; save: (p: Partial<Settings>) => voi
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The teams that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
-      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} />
+      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename} />
       <LabelsCard title="Status options for new boards" hint="New boards start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing boards keep their own, which you can edit from a column's menu."
         items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
       <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
@@ -495,7 +499,7 @@ function LabelsCard({ title, hint, items, withDone, onSave }: { title: string; h
   );
 }
 
-function LocationsCard({ items, onSave }: { items: Location[]; onSave: (v: Location[]) => void }) {
+function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave: (v: Location[]) => void; onRename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
   const [name, setName] = useState('');
   const [region, setRegion] = useState('');
   const add = () => {
@@ -504,25 +508,53 @@ function LocationsCard({ items, onSave }: { items: Location[]; onSave: (v: Locat
     onSave([...items, { name: n, region: region.trim() }]);
     setName('');
   };
-  const regions = [...new Set(items.map((l) => l.region || 'No region'))];
+  const regionNames = [...new Set(items.map((l) => l.region).filter(Boolean))];
+  const regions = [...new Set(items.map((l) => l.region || 'Other'))];
+  const move = async (l: Location, to: string) => {
+    let target = to;
+    if (to === '__new') {
+      const r = await askText({ title: 'New region', label: 'Region name', action: 'Move' });
+      if (!r?.trim()) return;
+      target = r.trim();
+    }
+    onSave(items.map((x) => (x.name === l.name ? { ...x, region: target } : x)));
+  };
+  const remove = async (l: Location) => {
+    if (await askConfirm({ title: 'Remove location', message: `Remove ${l.name}? Projects stop showing it, and its rollout checks and scores are no longer shown.`, action: 'Remove' })) {
+      onSave(items.filter((x) => x.name !== l.name));
+    }
+  };
   return (
-    <div className="admin-card">
+    <div className="admin-card span-all">
       <h3>Locations</h3>
-      <p className="muted small">Clinics, stores or sites that rollout projects reach. Each project picks its locations, and its Rollout tab shows every action item across them.</p>
+      <p className="muted small">Your clinics and the regions they belong to. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
+      <p className="small muted">{items.length} {items.length === 1 ? 'location' : 'locations'} in {regions.length} {regions.length === 1 ? 'region' : 'regions'}</p>
       {regions.map((r) => (
-        <div key={r}>
-          <p className="small"><strong>{r}</strong></p>
-          <ul className="chip-list">
-            {items.filter((l) => (l.region || 'No region') === r).map((l) => (
-              <li key={l.name}>{l.name}<button className="icon-btn" aria-label={`Remove ${l.name}`} onClick={() => onSave(items.filter((x) => x.name !== l.name))}>✕</button></li>
-            ))}
-          </ul>
+        <div key={r} className="loc-region">
+          <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
+          <table className="admin-table loc-table">
+            <tbody>
+              {items.filter((l) => (l.region || 'Other') === r).map((l) => (
+                <tr key={l.name}>
+                  <td><InlineText value={l.name} onSave={(v) => v.trim() && v.trim() !== l.name && onRename('clinic', l.name, v.trim())} /></td>
+                  <td className="right">
+                    <select value={l.region} aria-label={`Region for ${l.name}`} onChange={(e) => move(l, e.target.value)}>
+                      <option value="">No region</option>
+                      {regionNames.map((x) => <option key={x} value={x}>{x}</option>)}
+                      <option value="__new">+ New region…</option>
+                    </select>
+                  </td>
+                  <td className="right"><button className="icon-btn" aria-label={`Remove ${l.name}`} onClick={() => remove(l)}><Icon name="trash" /></button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ))}
       <form className="row gap" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Berea clinic" aria-label="New location name" />
         <input list="loc-regions" value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Region, e.g. Cleveland" aria-label="New location region" />
-        <datalist id="loc-regions">{[...new Set(items.map((l) => l.region).filter(Boolean))].map((r) => <option key={r} value={r} />)}</datalist>
+        <datalist id="loc-regions">{regionNames.map((r) => <option key={r} value={r} />)}</datalist>
         <button className="btn">Add</button>
       </form>
     </div>
