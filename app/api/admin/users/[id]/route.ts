@@ -9,11 +9,19 @@ export const PATCH = route(async (req, user, p) => {
   requireAdmin(user);
   const uid = id(p.id);
   const b = await body(req);
-  if (!['admin', 'member', 'viewer'].includes(String(b.role))) throw new HttpError(400, 'Invalid role');
+  // Either a built-in role, or a custom role whose base (can edit or view only) becomes the person's role.
+  let role = String(b.role);
+  let customId: number | null = null;
+  if (b.custom_role_id !== undefined && b.custom_role_id !== null) {
+    const r = await one<{ id: number; base: string }>('SELECT id, base FROM wm_roles WHERE id = $1', [id(b.custom_role_id)]);
+    if (!r) throw new HttpError(404, 'Role not found');
+    role = r.base; customId = r.id;
+  }
+  if (!['admin', 'member', 'viewer'].includes(role)) throw new HttpError(400, 'Invalid role');
   const target = await one<{ role: string; email: string }>('SELECT role, email FROM wm_users WHERE id = $1', [uid]);
   if (!target) throw new HttpError(404, 'Person not found');
-  if (target.role === 'admin' && b.role !== 'admin' && (await adminCount()) <= 1) throw new HttpError(400, 'Keep at least one admin');
-  await q('UPDATE wm_users SET role = $1 WHERE id = $2', [b.role, uid]);
+  if (target.role === 'admin' && role !== 'admin' && (await adminCount()) <= 1) throw new HttpError(400, 'Keep at least one admin');
+  await q('UPDATE wm_users SET role = $1, custom_role_id = $2 WHERE id = $3', [role, customId, uid]);
   return json({ ok: true });
 });
 

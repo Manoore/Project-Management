@@ -1,10 +1,11 @@
 import { q } from '@/lib/db';
-import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { body, id, json, route, text, HttpError, requireFeature } from '@/lib/api';
 import type { Board, Dashboard, Group, Item, Widget } from '@/lib/types';
 
 const WIDGETS = ['numbers', 'chart', 'battery', 'workload', 'list'];
 
-export const GET = route(async (_req, _u, p) => {
+export const GET = route(async (_req, user, p) => {
+  requireFeature(user, 'dashboards');
   const [dashboard] = await q<Dashboard>('SELECT id, workspace_id, name, board_ids, widgets FROM wm_dashboards WHERE id = $1', [id(p.id)]);
   if (!dashboard) throw new HttpError(404, 'Dashboard not found');
   const ids = dashboard.board_ids;
@@ -16,7 +17,8 @@ export const GET = route(async (_req, _u, p) => {
   return json({ dashboard, boards, groups, items });
 });
 
-export const PATCH = route(async (req, _u, p) => {
+export const PATCH = route(async (req, user, p) => {
+  requireFeature(user, 'dashboards');
   const did = id(p.id);
   const b = await body(req);
   if (b.name !== undefined) await q('UPDATE wm_dashboards SET name = $1 WHERE id = $2', [text(b.name, 'Dashboard name', 80), did]);
@@ -41,7 +43,8 @@ export const PATCH = route(async (req, _u, p) => {
   return json({ ok: true });
 });
 
-export const DELETE = route(async (_req, _u, p) => {
+export const DELETE = route(async (_req, user, p) => {
+  requireFeature(user, 'dashboards');
   await q('DELETE FROM wm_dashboards WHERE id = $1', [id(p.id)]);
   return json({ ok: true });
 });

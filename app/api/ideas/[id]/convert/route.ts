@@ -1,10 +1,11 @@
 import { tx } from '@/lib/db';
-import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { body, id, json, route, text, HttpError, requireFeature } from '@/lib/api';
 import { createBoard } from '@/lib/board-logic';
 import type { Idea } from '@/lib/types';
 
 /** Turns an idea into a project board and links the two. */
 export const POST = route(async (req, user, p) => {
+  requireFeature(user, 'ideas');
   const iid = id(p.id);
   const b = await body(req);
   const ws = id(b.workspace_id);

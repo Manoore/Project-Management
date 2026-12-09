@@ -1,10 +1,11 @@
 import { q } from '@/lib/db';
 import { dueDate, itemState, todayISO } from '@/lib/health';
 import type { Board, DashboardCard, Item } from '@/lib/types';
-import { body, id, json, route, text } from '@/lib/api';
+import { body, id, json, route, text, requireFeature } from '@/lib/api';
 import { newId } from '@/lib/board-logic';
 
-export const POST = route(async (req) => {
+export const POST = route(async (req, user) => {
+  requireFeature(user, 'dashboards');
   const b = await body(req);
   const ws = id(b.workspace_id);
   const boards = await q<{ id: number }>('SELECT id FROM wm_boards WHERE workspace_id = $1 ORDER BY position LIMIT 5', [ws]);
@@ -19,7 +20,8 @@ export const POST = route(async (req) => {
 
 
 /** Every dashboard with a short summary of what it covers, for the picker. */
-export const GET = route(async () => {
+export const GET = route(async (_req, user) => {
+  requireFeature(user, 'dashboards');
   const [dashboards, boards, items] = await Promise.all([
     q<{ id: number; name: string; board_ids: number[]; widgets: { type: string; title: string }[]; workspace_id: number; workspace: string; workspace_color: string }>(
       `SELECT d.id, d.name, d.board_ids, d.widgets, d.workspace_id, w.name AS workspace, w.color AS workspace_color

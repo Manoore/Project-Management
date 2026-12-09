@@ -1,3 +1,4 @@
+import { hasFeature, type Feature } from './features';
 import { NextResponse } from 'next/server';
 import { currentUser } from './auth';
 import type { User } from './types';
@@ -28,6 +29,11 @@ export function route(fn: (req: Request, user: User, params: Record<string, stri
       return errorResponse(e);
     }
   };
+}
+
+/** Stops people whose role doesn't include any of these features. */
+export function requireFeature(user: User, ...any: Feature[]) {
+  if (!hasFeature(user, ...any)) throw new HttpError(403, 'Your role doesn\'t include this. Ask an admin.');
 }
 
 export function errorResponse(e: unknown) {

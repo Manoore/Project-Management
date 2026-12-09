@@ -1,9 +1,10 @@
 import { q } from '@/lib/db';
-import { body, id, json, route, HttpError } from '@/lib/api';
+import { body, id, json, route, HttpError, requireFeature } from '@/lib/api';
 import { cleanIdea, IDEA_SELECT } from '@/lib/ideas';
 import type { Idea } from '@/lib/types';
 
-export const PATCH = route(async (req, _u, p) => {
+export const PATCH = route(async (req, user, p) => {
+  requireFeature(user, 'ideas');
   const iid = id(p.id);
   const f = cleanIdea(await body(req), false);
   const cols = Object.keys(f);
@@ -16,7 +17,8 @@ export const PATCH = route(async (req, _u, p) => {
   return json(idea);
 });
 
-export const DELETE = route(async (_req, _u, p) => {
+export const DELETE = route(async (_req, user, p) => {
+  requireFeature(user, 'ideas');
   await q('DELETE FROM wm_ideas WHERE id = $1', [id(p.id)]);
   return json({ ok: true });
 });

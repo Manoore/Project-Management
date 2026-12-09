@@ -5,6 +5,7 @@ import type { Board, Review, ReviewDecision } from '@/lib/types';
 import type { LocationScore, Scorecard } from '@/lib/scorecards';
 import { api, attempt, toast } from './api';
 import { FilterBar, filterSummary, locationMatches, projectMatches, useFilters, useRegionOf } from './Filters';
+import { hasFeature } from '@/lib/features';
 import { Icon } from './Icon';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
@@ -74,7 +75,7 @@ export function ScorecardsView() {
 
   return (
     <div className="page-pad scorecards">
-      <div className="row"><h1 className="grow">Scorecards and reviews</h1><Link className="btn" href="/report"><Icon name="dashboard" />CEO / COO report</Link></div>
+      <div className="row"><h1 className="grow">Scorecards and reviews</h1>{hasFeature(user, 'report') && <Link className="btn" href="/report"><Icon name="dashboard" />CEO / COO report</Link>}</div>
       <p className="muted">Two routines that replace the status meeting: a monthly score for each location, and a quarterly review of each project.</p>
 
       <FilterBar show={['goal', 'department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces} />

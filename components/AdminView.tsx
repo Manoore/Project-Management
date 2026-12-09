@@ -1,22 +1,24 @@
 'use client';
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type { Automation, Board, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Automation, Board, CustomRole, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
 import { api, attempt, toast } from './api';
-import { Avatar } from './cells';
+import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
+import { FEATURES } from '@/lib/features';
 import { describe } from './board/Automations';
 import { relTime } from './util';
 
 type AdminUser = User & { created_at: string; last_sign_in: string | null };
 type AdminWorkspace = { id: number; name: string; color: string; boards: number; items: number };
 type AdminAutomation = Automation & { board_name: string; columns: Board['columns']; groups: Pick<Group, 'id' | 'title'>[] | null };
-type Data = { settings: Settings; users: AdminUser[]; workspaces: AdminWorkspace[]; automations: AdminAutomation[]; mail: boolean; signupEnvLocked: boolean };
+type Data = { settings: Settings; roles: CustomRole[]; users: AdminUser[]; workspaces: AdminWorkspace[]; automations: AdminAutomation[]; mail: boolean; signupEnvLocked: boolean };
 
 const TABS = [
   { id: 'members', name: 'Members', icon: 'person' },
+  { id: 'roles', name: 'Roles', icon: 'user' },
   { id: 'access', name: 'Sign-up & access', icon: 'user' },
   { id: 'workspaces', name: 'Workspaces', icon: 'folder' },
   { id: 'automations', name: 'Automation rules', icon: 'bolt' },
@@ -64,6 +66,7 @@ export function AdminView() {
       </div>
       <div className="admin-body">
         {tab === 'members' && <Members data={data} reload={load} />}
+        {tab === 'roles' && <Roles data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'access' && <Access data={data} save={saveSettings} />}
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'automations' && <Rules data={data} reload={load} />}
@@ -79,7 +82,15 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
   const { user: me, reload: reloadApp } = useApp();
   const [links, setLinks] = useState<Record<number, string>>({});
   const [q, setQ] = useState('');
-  const setRole = async (u: AdminUser, role: Role) => { if (await attempt(api(`/admin/users/${u.id}`, 'PATCH', { role }))) { await reload(); reloadApp(); toast(`${u.name} is now ${role === 'admin' ? 'an admin' : `a ${role}`}`); } };
+  const setRole = async (u: AdminUser, value: string) => {
+    // "r:<id>" picks a custom role; the others are the built-in roles.
+    const custom = value.startsWith('r:') ? data.roles.find((r) => r.id === Number(value.slice(2))) : null;
+    const patch = custom ? { custom_role_id: custom.id } : { role: value as Role, custom_role_id: null };
+    if (await attempt(api(`/admin/users/${u.id}`, 'PATCH', patch))) {
+      await reload(); reloadApp();
+      toast(`${u.name} is now ${custom ? custom.name : value === 'admin' ? 'an admin' : `a ${value}`}`);
+    }
+  };
   const remove = async (u: AdminUser) => {
     if (!await askConfirm({ title: 'Remove member', message: `Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`, action: 'Remove' })) return;
     if (await attempt(api(`/admin/users/${u.id}`, 'DELETE'))) { await reload(); reloadApp(); }
@@ -104,8 +115,9 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
               <tr key={u.id}>
                 <td><span className="row gap"><Avatar user={u} size={30} /><span><strong>{u.name}</strong>{u.id === me.id && <span className="muted small"> (you)</span>}<span className="muted small block">{u.email}</span></span></span></td>
                 <td>
-                  <select value={u.role} onChange={(e) => setRole(u, e.target.value as Role)} aria-label={`Role for ${u.name}`}>
+                  <select value={u.custom_role_id && u.role !== 'admin' ? `r:${u.custom_role_id}` : u.role} onChange={(e) => setRole(u, e.target.value)} aria-label={`Role for ${u.name}`}>
                     <option value="admin">Admin</option><option value="member">Member</option><option value="viewer">Viewer</option>
+                    {data.roles.length > 0 && <optgroup label="Your roles">{data.roles.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>}
                   </select>
                 </td>
                 <td className="muted small">{new Date(u.created_at).toLocaleDateString()}</td>
@@ -265,6 +277,76 @@ function DemoCard() {
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
       </div>
     </div>
+  );
+}
+
+/** Named roles: whether their people can edit, and which company-wide pages they can open. */
+function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const [name, setName] = useState('');
+  // Shown at once, saved one change at a time in order, and reloaded from the server only once
+  // every queued change has saved, so a reload never undoes a newer tick.
+  const [roles, setRoles] = useState<CustomRole[]>(data.roles);
+  const latest = useRef(roles);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  useEffect(() => { if (!pending.current) { latest.current = data.roles; setRoles(data.roles); } }, [data.roles]);
+  const patch = (id: number, change: (r: CustomRole) => Partial<CustomRole>) => {
+    const r = latest.current.find((x) => x.id === id);
+    if (!r) return;
+    const p = change(r);
+    latest.current = latest.current.map((x) => (x.id === id ? { ...x, ...p } : x));
+    setRoles(latest.current);
+    pending.current += 1;
+    queue.current = queue.current.then(async () => {
+      const ok = await attempt(api(`/admin/roles/${id}`, 'PATCH', p));
+      pending.current -= 1;
+      if (ok && !pending.current) toast('Role saved');
+      if (!pending.current) await reload();
+    });
+  };
+  const add = async () => {
+    if (!name.trim()) return;
+    if (await attempt(api('/admin/roles', 'POST', { name: name.trim() }))) { setName(''); await reload(); toast('Role added. Untick what it should not see.'); }
+  };
+  const remove = async (r: CustomRole) => {
+    if (!await askConfirm({ title: 'Delete role', message: `Delete "${r.name}"? Its ${r.people ?? 0} ${r.people === 1 ? 'person keeps' : 'people keep'} their edit level and get every feature back.`, action: 'Delete', danger: true })) return;
+    if (await attempt(api(`/admin/roles/${r.id}`, 'DELETE'))) await reload();
+  };
+  return (
+    <section>
+      <h2>Roles &amp; features</h2>
+      <p className="muted small">Make a role, tick the pages it can open, then give it to people under Members. Everyone can always use My week and the boards they work on. Admins see everything. Admin, Member and Viewer without a role of yours see every page.</p>
+      <div className="table-scroll">
+        <table className="admin-table roles-table">
+          <thead><tr><th>Role</th><th>Can edit?</th>{FEATURES.map((f) => <th key={f.id} className="center">{f.name}</th>)}<th className="right">People</th><th /></tr></thead>
+          <tbody>
+            {roles.map((r) => (
+              <tr key={r.id}>
+                <td><InlineText value={r.name} onSave={(v) => patch(r.id, () => ({ name: v }))} /></td>
+                <td>
+                  <select value={r.base} aria-label={`Edit level for ${r.name}`} onChange={(e) => { const base = e.target.value as CustomRole['base']; patch(r.id, () => ({ base })); }}>
+                    <option value="member">Can edit</option><option value="viewer">View only</option>
+                  </select>
+                </td>
+                {FEATURES.map((f) => (
+                  <td key={f.id} className="center">
+                    <input type="checkbox" aria-label={`${r.name} can open ${f.name}`} checked={r.features.includes(f.id)}
+                      onChange={(e) => { const on = e.target.checked; patch(r.id, (cur) => ({ features: on ? [...cur.features.filter((x) => x !== f.id), f.id] : cur.features.filter((x) => x !== f.id) })); }} />
+                  </td>
+                ))}
+                <td className="right">{r.people ?? 0}</td>
+                <td className="right"><button className="icon-btn" aria-label={`Delete ${r.name}`} title="Delete role" onClick={() => remove(r)}><Icon name="trash" /></button></td>
+              </tr>
+            ))}
+            {!roles.length && <tr><td colSpan={FEATURES.length + 4} className="muted">No roles yet. Add one below, for example Clinic manager or Regional lead.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <form className="row gap role-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Clinic manager" aria-label="New role name" />
+        <button className="btn primary" disabled={!name.trim()}><Icon name="plus" />Add role</button>
+      </form>
+    </section>
   );
 }
 

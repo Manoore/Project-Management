@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
 import { canOpenHandoffs } from '@/lib/handoff-access';
+import { hasFeature } from '@/lib/features';
 import { api, attempt } from './api';
 import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
@@ -88,12 +89,12 @@ function Sidebar() {
       <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
       <nav className="side-nav">
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
-        <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>
-        <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>
-        {canOpenHandoffs(user, handoffAccess) && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}
-        <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>
-        <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>
-        <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>
+        {hasFeature(user, 'company') && <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>}
+        {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>}
+        {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}
+        {hasFeature(user, 'scorecards') && <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>}
+        {hasFeature(user, 'ideas') && <Link href="/ideas" className={path === '/ideas' ? 'active' : ''}><Icon name="bolt" />Ideas</Link>}
+        {hasFeature(user, 'dashboards') && <Link href="/dashboards" className={path === '/dashboards' ? 'active' : ''}><Icon name="dashboard" />Dashboards</Link>}
         {user.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'active' : ''}><Icon name="filter" />Admin</Link>}
         <button onClick={(e) => setBellEl(bellEl ? null : e.currentTarget)} className="side-link">
           <Icon name="bell" />Notifications{unread > 0 && <span className="badge">{unread}</span>}
@@ -105,7 +106,7 @@ function Sidebar() {
         <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a board" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {workspaces.map((w) => {
           const boards = w.boards.filter((b) => !f || b.name.toLowerCase().includes(f));
-          const dashes = w.dashboards.filter((d) => !f || d.name.toLowerCase().includes(f));
+          const dashes = hasFeature(user, 'dashboards') ? w.dashboards.filter((d) => !f || d.name.toLowerCase().includes(f)) : [];
           const isOpen = open[w.id] !== false || !!f;
           return (
             <div key={w.id} className="ws">

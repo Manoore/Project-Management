@@ -7,6 +7,7 @@ import { api } from './api';
 import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
 import { HealthPill } from './board/ProjectOverview';
 import { canOpenHandoffs } from '@/lib/handoff-access';
+import { hasFeature } from '@/lib/features';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
 import { shortDate } from './util';
@@ -76,7 +77,7 @@ export function CompanyView() {
             <span className="muted small">{s.hint}</span>
           </button>
         ))}
-        {canOpenHandoffs(user, handoffAccess) && (
+        {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && (
           <Link href="/handoffs" className="co-stat">
             <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One team done, next to confirm</span>
           </Link>

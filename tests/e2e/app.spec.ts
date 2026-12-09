@@ -126,6 +126,20 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await page.getByRole('button', { name: 'Automation rules' }).click();
   await expect(page.locator('.recipes li').first()).toContainText('When Status changes to Done');
 
+  // Roles & features: a view-only role without Scorecards, given to Ben
+  await page.getByRole('button', { name: 'Roles', exact: true }).click();
+  await page.getByLabel('New role name').fill('Clinic manager');
+  await page.getByRole('button', { name: 'Add role' }).click();
+  await page.getByLabel('Edit level for Clinic manager').selectOption('viewer');
+  await expect(page.locator('.toast', { hasText: 'Role saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic manager can open Scorecards & reviews').uncheck();
+  await expect(page.getByLabel('Clinic manager can open Scorecards & reviews')).not.toBeChecked();
+  await page.getByLabel('Clinic manager can open Ideas').uncheck();
+  await expect(page.getByLabel('Clinic manager can open Ideas')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Members' }).click();
+  await page.getByLabel('Role for Ben Teammate').selectOption({ label: 'Clinic manager' });
+  await expect(page.locator('.toast', { hasText: 'Ben Teammate is now Clinic manager' })).toBeVisible();
+
   // Dashboard numbers and charts open the items behind them
   await page.locator('.ws-items a', { hasText: 'Launch overview' }).click();
   await page.locator('.widget', { hasText: 'Items by priority' }).getByRole('button', { name: /^High:/ }).click();
@@ -362,6 +376,13 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveCount(0);
   const r = await page.request.post('/api/workspaces', { data: { name: 'Nope' } });
   expect(r.status()).toBe(403);
+  // Ben's Clinic manager role leaves out Scorecards: no menu link, a notice on the page, and no data
+  await expect(page.getByRole('link', { name: 'Scorecards' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Company view' })).toBeVisible();
+  await page.goto('/scorecards');
+  await expect(page.locator('.page-pad')).toContainText("doesn't include Scorecards & reviews");
+  // The report still reads scorecards, so only a feature left out everywhere is refused outright
+  expect((await page.request.get('/api/ideas')).status()).toBe(403);
   // Handoffs were set to admins only, so the page and its data are hidden from a viewer
   await expect(page.getByRole('link', { name: 'Handoffs' })).toHaveCount(0);
   expect((await page.request.get('/api/handoffs')).status()).toBe(403);
