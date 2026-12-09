@@ -62,7 +62,9 @@ export function ReportView() {
   const hoursPct = est && act ? Math.round(((act - est) / est) * 100) : null;
   const stuckDays = d.handoffs.rules.stuckDays;
   const stuck = handoffs.filter((h) => Date.now() - Date.parse(h.created_at) > stuckDays * 86400000).length;
-  const overNext = people.filter((p) => p.hours_per_week > 0 && loadLevel(p.planned[1] ?? 0, p.hours_per_week) === 'over');
+  // Filtered by goal, region or clinic, only next week's hours on the matching projects count.
+  const nextWeek = (p: (typeof people)[number]) => (narrowed ? (p.tasks[1] ?? []).filter((x) => ids.has(x.board_id)).reduce((s, x) => s + x.hours, 0) : p.planned[1] ?? 0);
+  const overNext = people.filter((p) => p.hours_per_week > 0 && loadLevel(nextWeek(p), p.hours_per_week) === 'over');
   const reviewsDue = reviews.filter((r) => r.status === 'open' && r.due <= addDays(today, 14));
   const month = new Date().toLocaleString(undefined, { month: 'long', year: 'numeric' });
 
@@ -99,7 +101,7 @@ export function ReportView() {
             const low = scored.filter((r) => (r.score ?? 0) < 70);
             return <span key={c.board_id} className="block">{c.board_name}: {scored.filter((r) => (r.score ?? 0) >= 80).length} of {scored.length} {places.location ? 'clinic' : scored.length === 1 ? 'region' : 'regions'} above 80%{low.length ? `. ${low.map((r) => `${r.name} at ${r.score}%`).join(', ')}, training under way.` : '.'}</span>;
           })}</dd>
-          <dt>People</dt><dd>{overNext.length === 0 ? 'Nobody is over their project hours next week.' : `${overNext.length} ${overNext.length === 1 ? 'person is' : 'people are'} over their project hours next week: ${overNext.map((p) => p.name).join(', ')}.`}</dd>
+          <dt>People</dt><dd>{overNext.length === 0 ? (narrowed ? 'Nobody is over their project hours next week on these projects.' : 'Nobody is over their project hours next week.') : `${overNext.length} ${overNext.length === 1 ? 'person is' : 'people are'} over their project hours next week: ${overNext.map((p) => p.name).join(', ')}.`}</dd>
         </dl>
       </section>
 

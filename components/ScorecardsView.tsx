@@ -57,7 +57,17 @@ export function ScorecardsView() {
   const open = reviews.filter((r) => r.status === 'open');
   const decided = reviews.filter((r) => r.status === 'decided');
   const regions = (card?.regions ?? [])
-    .map((r) => ({ ...r, locations: r.locations.filter((l) => locationMatches(l.name, places, regionOf)) }))
+    .map((r) => {
+      const locations = r.locations.filter((l) => locationMatches(l.name, places, regionOf));
+      if (locations.length === r.locations.length) return { ...r, locations };
+      // Some clinics are filtered out, so the region row sums up only the ones on show.
+      const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+      const byQuestion = Object.fromEntries((card?.questions ?? []).map((qq) => {
+        const ans = locations.map((l) => l.answers[qq]).filter((v) => v !== undefined);
+        return [qq, ans.length ? Math.round((ans.filter(Boolean).length / ans.length) * 100) : null];
+      }));
+      return { ...r, locations, score: avg(locations.map((l) => l.score)), prev: avg(locations.map((l) => l.prev)), byQuestion };
+    })
     .filter((r) => r.locations.length);
   const narrowed = filterSummary(places, ['goal', 'department', 'region', 'location']);
   const readOnly = user.role === 'viewer';

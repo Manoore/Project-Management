@@ -37,7 +37,7 @@ export function TeamsView() {
   const inTeam = (d: string) => (active === NO_TEAM ? !d : d === active);
   const people = data.people.filter((p) => inTeam(p.department));
   const narrowed = filterSummary(places, ['goal', 'region', 'location']);
-  const projects = data.projects.filter((p) => (active === NO_TEAM ? !p.department : p.department === active) && projectMatches({ ...p, department: undefined }, places, regionOf));
+  const projects = data.projects.filter((p) => (active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
   const sum = (f: (p: PersonLoad) => number) => people.reduce((s, p) => s + f(p), 0);
   const plannedNow = sum((p) => p.planned[0]);
   const available = sum((p) => p.hours_per_week);
