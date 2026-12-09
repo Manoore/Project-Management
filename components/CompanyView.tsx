@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { CompanyData, CompanyProject } from '@/lib/company';
+import { departmentRows, NO_GOAL, totalsOf, type CompanyData, type CompanyProject } from '@/lib/company';
 import { HEALTH } from '@/lib/health';
 import { api } from './api';
+import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
 import { HealthPill } from './board/ProjectOverview';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
@@ -28,11 +29,23 @@ export function CompanyView() {
   const [data, setData] = useState<CompanyData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [places, setPlaces, clearPlaces] = useFilters();
+  const regionOf = useRegionOf();
   useEffect(() => { api<CompanyData>('/company').then(setData).catch((e) => setError(e.message)); }, []);
 
   if (error) return <div className="page-pad"><p className="form-error">{error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
-  const t = data.totals;
+  // Goal, team, region and clinic narrow every number on the page, not just the list.
+  const fits = (p: CompanyProject) => projectMatches({ ...p, goal: p.goal === NO_GOAL ? '' : p.goal }, places, regionOf);
+  const goals = data.goals.map((g) => ({ ...g, projects: g.projects.filter(fits) })).filter((g) => g.projects.length);
+  const all = goals.flatMap((g) => g.projects);
+  const ids = new Set(all.map((p) => p.id));
+  const narrowed = filterSummary(places, ['goal', 'department', 'region', 'location']);
+  const t = narrowed
+    ? { ...totalsOf(all, goals.filter((g) => g.name !== NO_GOAL).length), handoffs: data.handoffBoards.filter((id) => ids.has(id)).length }
+    : data.totals;
+  const departments = narrowed ? departmentRows(all) : data.departments;
+  const attention = narrowed ? data.attention.filter((a) => ids.has(a.board_id)) : data.attention;
   const keep = (p: CompanyProject) => {
     if (filter === 'all') return p.health.status !== 'done';
     if (filter === 'overdue') return p.health.overdue > 0;
@@ -44,7 +57,7 @@ export function CompanyView() {
     { id: 'on_track', n: t.on_track, label: 'On track', hint: 'Tasks on plan', color: HEALTH.on_track.color },
     { id: 'at_risk', n: t.at_risk, label: 'At risk', hint: 'Slipping, can still recover', color: HEALTH.at_risk.color },
     { id: 'behind', n: t.behind, label: 'Behind', hint: 'Will miss its date', color: HEALTH.behind.color },
-    { id: 'overdue', n: t.overdue, label: 'Tasks overdue', hint: 'All departments' },
+    { id: 'overdue', n: t.overdue, label: 'Tasks overdue', hint: narrowed || 'All departments' },
     { id: 'stuck', n: t.stuck, label: 'Tasks stuck', hint: 'Someone needs help' },
   ];
 
@@ -52,6 +65,8 @@ export function CompanyView() {
     <div className="page-pad company">
       <h1>Company view</h1>
       <p className="muted">Every project on one page, grouped by company goal. Status comes from the tasks, not from a meeting.</p>
+      <FilterBar show={['goal', 'department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces}
+        extraGoals={data.goals.map((g) => g.name).filter((g) => g !== NO_GOAL)} extraDepartments={data.departments.map((d) => d.name).filter((d) => d !== 'No department')} />
       <div className="co-stats">
         {stats.map((s) => (
           <button key={s.id} className={`co-stat ${filter === s.id ? 'on' : ''}`} onClick={() => setFilter(filter === s.id && s.id !== 'all' ? 'all' : s.id)} aria-pressed={filter === s.id}>
@@ -70,7 +85,7 @@ export function CompanyView() {
           {filter !== 'all' && (
             <p className="co-filter">Showing: <strong>{FILTER_TEXT[filter]}</strong> <button className="link-btn" onClick={() => setFilter('all')}>Show all</button></p>
           )}
-          {data.goals.map((g) => {
+          {goals.map((g) => {
             const list = g.projects.filter(keep);
             if (!list.length) return null;
             return (
@@ -109,7 +124,7 @@ export function CompanyView() {
               </section>
             );
           })}
-          {!data.goals.some((g) => g.projects.some(keep)) && <p className="muted">No projects match.</p>}
+          {!goals.some((g) => g.projects.some(keep)) && <p className="muted">{narrowed ? `No projects match these filters (${narrowed}). Region and clinic look at the locations picked on each project's Rollout tab.` : 'No projects match.'}</p>}
           {user.role === 'admin' && data.totals.goals === 0 && (
             <p className="muted small">Tip: add your company goals in <Link href="/admin?tab=lists">Admin → Dropdown lists</Link>, then pick one on each project&apos;s Overview tab.</p>
           )}
@@ -119,7 +134,7 @@ export function CompanyView() {
             <table className="admin-table">
               <thead><tr><th>Department</th><th className="right">Projects</th><th className="right">Open tasks</th><th className="right">Overdue</th><th className="right">Stuck</th><th className="right">Behind</th></tr></thead>
               <tbody>
-                {data.departments.map((d) => (
+                {departments.map((d) => (
                   <tr key={d.name}>
                     <td><strong>{d.name}</strong></td><td className="right">{d.projects}</td><td className="right">{d.open}</td>
                     <td className={`right ${d.overdue ? 'overdue' : ''}`}>{d.overdue}</td>
@@ -135,9 +150,9 @@ export function CompanyView() {
         <aside className="co-side">
           <h2><Icon name="bell" size={15} />Needs attention</h2>
           <p className="muted small">The things you would otherwise ask about.</p>
-          {data.attention.length === 0 ? <p className="muted">Nothing needs you right now.</p> : (
+          {attention.length === 0 ? <p className="muted">Nothing needs you right now.</p> : (
             <ul className="co-attention">
-              {data.attention.slice(0, 12).map((a, i) => (
+              {attention.slice(0, 12).map((a, i) => (
                 <li key={i}>
                   <span className="co-kind" style={{ color: ATTENTION[a.kind].color }}>{ATTENTION[a.kind].label}</span>
                   <Link href={a.href}>{a.title}</Link>
@@ -146,7 +161,7 @@ export function CompanyView() {
               ))}
             </ul>
           )}
-          {data.attention.length > 12 && <p className="muted small">And {data.attention.length - 12} more.</p>}
+          {attention.length > 12 && <p className="muted small">And {attention.length - 12} more.</p>}
         </aside>
       </div>
     </div>

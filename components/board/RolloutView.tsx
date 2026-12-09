@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { RolloutState } from '@/lib/types';
 import { dueDate, itemState, todayISO } from '@/lib/health';
 import { AvatarStack } from '../cells';
+import { FilterBar, locationMatches, useFilters } from '../Filters';
 import { Icon } from '../Icon';
 import { Modal } from '../Popover';
 import { useApp } from '../Shell';
@@ -19,12 +20,11 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const { locations: all, user } = useApp();
   const data = b.data!;
   const ov = data.board.overview;
-  const [region, setRegion] = useState('');
+  const [places, setPlaces, clearPlaces] = useFilters();
   const [onlyOpen, setOnlyOpen] = useState(false);
   const today = todayISO();
-  const regionOf = new Map(all.map((l) => [l.name, l.region]));
-  const regions = [...new Set(ov.locations.map((l) => regionOf.get(l) || 'Other'))];
-  const cols = ov.locations.filter((l) => !region || (regionOf.get(l) || 'Other') === region);
+  const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
+  const cols = ov.locations.filter((l) => locationMatches(l, places, regionOf));
   const marks = new Map(data.rollout.map((r) => [`${r.item_id}|${r.location}`, r.state]));
   const personCol = data.board.columns.find((c) => c.type === 'person');
   const readOnly = user.role === 'viewer';
@@ -42,9 +42,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   return (
     <div className="rollout">
       <div className="row gap rollout-bar">
-        <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
-          <option value="">All regions</option>{regions.map((r) => <option key={r} value={r}>{r}</option>)}
-        </select>
+        <FilterBar show={['region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces} onlyLocations={ov.locations} />
         <label className="row gap-s"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />Only not done</label>
         <span className="rollout-key push">
           <span><b className="rc done">✓</b>Location says done, waiting to confirm</span>
@@ -54,6 +52,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
         </span>
         <LocationPicker b={b} compact />
       </div>
+      {cols.length === 0 && <p className="muted">None of this project&apos;s locations match the region or clinic filter. <button className="link-btn" onClick={clearPlaces}>Clear filters</button></p>}
       <div className="rollout-scroll">
         <table className="rollout-grid">
           <thead>

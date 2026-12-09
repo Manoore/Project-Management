@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { CompanyRules, Handoff } from '@/lib/types';
 import { api, attempt, toast } from './api';
+import { FilterBar, useFilters } from './Filters';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
 import { relTime, shortDate, todayStr } from './util';
@@ -13,6 +14,7 @@ type Data = { open: Handoff[]; recent: Handoff[]; rules: CompanyRules };
 export function HandoffsView() {
   const { userById, user } = useApp();
   const [data, setData] = useState<Data | null>(null);
+  const [places, setPlaces] = useFilters();
   const load = useCallback(() => api<Data>('/handoffs').then(setData).catch((e) => toast(e.message)), []);
   useEffect(() => { load(); }, [load]);
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
@@ -20,7 +22,12 @@ export function HandoffsView() {
   const today = todayStr();
   const name = (id: number | null) => (id ? userById.get(id)?.name ?? 'Former member' : '');
   const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
-  const stuck = data.open.filter((h) => days(h.created_at) > data.rules.stuckDays);
+  // The Team filter keeps handoffs that team sends or receives.
+  const team = places.department;
+  const mine = (h: Handoff) => !team || h.from_team === team || h.to_team === team;
+  const openList = data.open.filter(mine);
+  const recent = data.recent.filter(mine);
+  const stuck = openList.filter((h) => days(h.created_at) > data.rules.stuckDays);
   const answer = async (h: Handoff, a: 'confirm' | 'not_right') => {
     if (await attempt(api(`/handoffs/${h.id}`, 'POST', { answer: a }))) { toast(a === 'confirm' ? 'Confirmed' : 'Sent back'); load(); }
   };
@@ -42,12 +49,14 @@ export function HandoffsView() {
       </ol>
 
       <section className="co-goal">
-        <header><h2>Open handoffs</h2><span className="muted small">{data.open.length} open{stuck.length ? ` · ${stuck.length} stuck longer than ${data.rules.stuckDays} days` : ''}</span></header>
-        {data.open.length === 0 ? <p className="muted">Nothing is waiting on another team.</p> : (
+        <header><h2>Open handoffs</h2><span className="muted small">{openList.length} open{team ? ` for ${team}` : ''}{stuck.length ? ` · ${stuck.length} stuck longer than ${data.rules.stuckDays} days` : ''}</span></header>
+        <FilterBar show={['department']} filters={places} onChange={setPlaces} onClear={() => setPlaces({ department: '' })}
+          extraDepartments={[...data.open, ...data.recent].flatMap((h) => [h.from_team, h.to_team]).filter(Boolean)} />
+        {openList.length === 0 ? <p className="muted">{team ? `Nothing is waiting between ${team} and another team.` : 'Nothing is waiting on another team.'}</p> : (
           <table className="admin-table co-table">
             <thead><tr><th>From</th><th>To</th><th>What is waiting</th><th>Project</th><th>Waiting</th><th>Status</th><th /></tr></thead>
             <tbody>
-              {data.open.map((h) => {
+              {openList.map((h) => {
                 const isStuck = days(h.created_at) > data.rules.stuckDays;
                 const late = h.due && h.due < today;
                 return (
@@ -95,11 +104,11 @@ export function HandoffsView() {
         <p className="muted small">Board-level rules, such as “when status changes to Done, move to Completed”, live under Automate on each board and are listed in Admin.</p>
       </section>
 
-      {data.recent.length > 0 && (
+      {recent.length > 0 && (
         <section className="co-goal">
           <header><h2>Answered in the last 30 days</h2></header>
           <ul className="co-attention">
-            {data.recent.map((h) => (
+            {recent.map((h) => (
               <li key={h.id}>
                 <span className="co-kind" style={{ color: h.status === 'confirmed' ? '#1f9d6b' : '#c8333f' }}>{h.status === 'confirmed' ? 'Confirmed' : 'Not right'}</span>
                 <Link href={`/boards/${h.board_id}?item=${h.item_id}`}>{h.ask}</Link>

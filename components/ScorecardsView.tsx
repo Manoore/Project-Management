@@ -4,12 +4,13 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { Board, Review, ReviewDecision } from '@/lib/types';
 import type { LocationScore, Scorecard } from '@/lib/scorecards';
 import { api, attempt, toast } from './api';
+import { FilterBar, filterSummary, locationMatches, projectMatches, useFilters, useRegionOf } from './Filters';
 import { Icon } from './Icon';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { relTime, shortDate, todayStr } from './util';
 
-type Project = { id: number; name: string; questions: number; locations: number; owner_id: number | null; sponsor_id: number | null };
+type Project = { id: number; name: string; questions: number; locations: number; owner_id: number | null; sponsor_id: number | null; goal: string; department: string; places: string[] };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 const lastMonths = () => Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
@@ -28,6 +29,8 @@ export function ScorecardsView() {
   const [entering, setEntering] = useState<LocationScore | null>(null);
   const [editQs, setEditQs] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
+  const [places, setPlaces, clearPlaces] = useFilters();
+  const regionOf = useRegionOf();
 
   const loadList = useCallback(() => api<{ projects: Project[]; reviews: Review[] }>('/scorecards').then((d) => {
     setData(d);
@@ -35,13 +38,38 @@ export function ScorecardsView() {
   }).catch((e) => toast(e.message)), []);
   const loadCard = useCallback(() => { if (projectId) api<Scorecard>(`/scorecards/${projectId}?month=${month}`).then(setCard).catch((e) => toast(e.message)); }, [projectId, month]);
   useEffect(() => { loadList(); }, [loadList]);
+  // When the filters rule out the project on show, move to one that fits.
+  useEffect(() => {
+    if (!data) return;
+    const fits = data.projects.filter((p) => projectMatches({ ...p, locations: p.places }, places, regionOf));
+    if (fits.length && !fits.some((p) => p.id === projectId)) setProjectId((fits.find((p) => p.locations > 0 && p.questions > 0) ?? fits[0]).id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [places, data]);
   useEffect(() => { setCard(null); loadCard(); }, [loadCard]);
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
 
+  // Projects that fit the goal, team, region and clinic filters; the scored project stays listed so the table never goes blank.
+  const fit = new Set(data.projects.filter((p) => projectMatches({ ...p, locations: p.places }, places, regionOf)).map((p) => p.id));
+  const choices = data.projects.filter((p) => fit.has(p.id) || p.id === projectId);
   const project = data.projects.find((p) => p.id === projectId);
   const today = todayStr();
-  const open = data.reviews.filter((r) => r.status === 'open');
-  const decided = data.reviews.filter((r) => r.status === 'decided');
+  const reviews = data.reviews.filter((r) => fit.has(r.board_id));
+  const open = reviews.filter((r) => r.status === 'open');
+  const decided = reviews.filter((r) => r.status === 'decided');
+  const regions = (card?.regions ?? [])
+    .map((r) => {
+      const locations = r.locations.filter((l) => locationMatches(l.name, places, regionOf));
+      if (locations.length === r.locations.length) return { ...r, locations };
+      // Some clinics are filtered out, so the region row sums up only the ones on show.
+      const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+      const byQuestion = Object.fromEntries((card?.questions ?? []).map((qq) => {
+        const ans = locations.map((l) => l.answers[qq]).filter((v) => v !== undefined);
+        return [qq, ans.length ? Math.round((ans.filter(Boolean).length / ans.length) * 100) : null];
+      }));
+      return { ...r, locations, score: avg(locations.map((l) => l.score)), prev: avg(locations.map((l) => l.prev)), byQuestion };
+    })
+    .filter((r) => r.locations.length);
+  const narrowed = filterSummary(places, ['goal', 'department', 'region', 'location']);
   const readOnly = user.role === 'viewer';
 
   return (
@@ -49,12 +77,14 @@ export function ScorecardsView() {
       <div className="row"><h1 className="grow">Scorecards and reviews</h1><Link className="btn" href="/report"><Icon name="dashboard" />CEO / COO report</Link></div>
       <p className="muted">Two routines that replace the status meeting: a monthly score for each location, and a quarterly review of each project.</p>
 
+      <FilterBar show={['goal', 'department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces} />
+
       <section className="co-goal">
         <header>
           <h2>Monthly location score</h2>
           <span className="push row gap">
             <select aria-label="Project" value={projectId ?? ''} onChange={(e) => setProjectId(Number(e.target.value))}>
-              {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
               {lastMonths().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
@@ -67,11 +97,12 @@ export function ScorecardsView() {
           : project.locations === 0 ? <p className="muted">This project has no locations yet. Pick them on its <Link href={`/boards/${project.id}?view=rollout`}>Rollout tab</Link>.</p>
           : !card ? <div className="spinner" />
           : card.questions.length === 0 ? <p className="muted">Add the yes or no questions the regional manager answers on each monthly visit. Use the Questions button above.</p>
+          : regions.length === 0 ? <p className="muted">None of this project&apos;s locations match {narrowed}.</p>
           : (
             <table className="admin-table co-table score-table">
               <thead><tr><th>Region / location</th>{card.questions.map((qq) => <th key={qq} className="center q-head" title={qq}>{qq}</th>)}<th className="center">Overall</th><th>Change from last month</th><th>What happened next</th><th /></tr></thead>
               <tbody>
-                {card.regions.map((r) => (
+                {regions.map((r) => (
                   <Fragment key={r.name}>
                     <tr className="score-region">
                       <td><strong>{r.name}</strong><span className="muted small">{r.locations.length} {r.locations.length === 1 ? 'location' : 'locations'}</span></td>
@@ -101,7 +132,7 @@ export function ScorecardsView() {
 
       <section className="co-goal">
         <header><h2>Quarterly project reviews</h2><span className="muted small">Every 90 days from a project&apos;s start, its owner and sponsor review it and record a decision.</span></header>
-        {open.length === 0 ? <p className="muted">No reviews yet. Set a start date on a project&apos;s Overview tab and its first review is scheduled 90 days later.</p> : (
+        {open.length === 0 && narrowed ? <p className="muted">No open reviews for {narrowed}.</p> : open.length === 0 ? <p className="muted">No reviews yet. Set a start date on a project&apos;s Overview tab and its first review is scheduled 90 days later.</p> : (
           <table className="admin-table co-table">
             <thead><tr><th>Project</th><th>Due</th><th>Owner and sponsor</th><th>Status</th><th /></tr></thead>
             <tbody>

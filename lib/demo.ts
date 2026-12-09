@@ -76,7 +76,7 @@ const PROJECTS: Project[] = [
   },
   {
     name: 'Patient engagement messages', goal: 'Patient experience', dept: 'IT', owner: 'Omar Haddad', sponsor: 'Maya Torres',
-    start: -50, goLive: 12, description: 'Automatic follow-up messages after each visit type.',
+    start: -50, goLive: 12, locations: 6, description: 'Automatic follow-up messages after each visit type.',
     measures: [['48-hour follow-up sent', '95%', '60%', '91%', 'weekly', 'Omar Haddad', -2]],
     phases: [
       ['Build', [
@@ -105,7 +105,7 @@ const PROJECTS: Project[] = [
   },
   {
     name: 'More patient surveys completed', goal: 'Growth and revenue', dept: 'Primary Care', owner: 'Jonah Weiss', sponsor: 'Maya Torres',
-    start: -30, goLive: 40, description: 'Raise completed surveys per 100 visits.',
+    start: -30, goLive: 40, locations: 3, description: 'Raise completed surveys per 100 visits.',
     measures: [['Surveys per 100 visits', '12', '7', '10', 'monthly', 'Jonah Weiss', -5]],
     phases: [
       ['Now', [

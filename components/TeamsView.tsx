@@ -6,6 +6,7 @@ import { HEALTH } from '@/lib/health';
 import { api, attempt, toast } from './api';
 import { Avatar } from './cells';
 import { HealthPill } from './board/ProjectOverview';
+import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { shortDate } from './util';
@@ -21,7 +22,10 @@ const LEVEL = {
 export function TeamsView() {
   const { departments, user, userById, reload: reloadApp } = useApp();
   const [data, setData] = useState<WorkloadData | null>(null);
-  const [team, setTeam] = useState<string>('');
+  // Opens on the team picked in the Team filter elsewhere; the tabs here don't change that filter.
+  const [places, setPlaces] = useFilters();
+  const [team, setTeam] = useState('');
+  const regionOf = useRegionOf();
   const [drill, setDrill] = useState<{ title: string; tasks: WorkTask[] } | null>(null);
   const load = useCallback(() => api<WorkloadData>('/workload').then(setData).catch((e) => toast(e.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -29,10 +33,11 @@ export function TeamsView() {
 
   const teams = [...new Set([...departments, ...data.people.map((p) => p.department).filter(Boolean)])];
   if (data.people.some((p) => !p.department)) teams.push(NO_TEAM);
-  const active = team || teams[0] || NO_TEAM;
+  const active = team || (teams.includes(places.department) ? places.department : teams[0] || NO_TEAM);
   const inTeam = (d: string) => (active === NO_TEAM ? !d : d === active);
   const people = data.people.filter((p) => inTeam(p.department));
-  const projects = data.projects.filter((p) => (active === NO_TEAM ? !p.department : p.department === active));
+  const narrowed = filterSummary(places, ['goal', 'region', 'location']);
+  const projects = data.projects.filter((p) => (active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
   const sum = (f: (p: PersonLoad) => number) => people.reduce((s, p) => s + f(p), 0);
   const plannedNow = sum((p) => p.planned[0]);
   const available = sum((p) => p.hours_per_week);
@@ -108,8 +113,9 @@ export function TeamsView() {
       </section>
 
       <section className="co-goal">
-        <header><h2>This team&apos;s projects</h2><span className="muted small">Projects whose department is {active === NO_TEAM ? 'not set' : active}</span></header>
-        {projects.length === 0 ? <p className="muted">No projects yet. Set the department on a project&apos;s Overview tab.</p> : (
+        <header><h2>This team&apos;s projects</h2><span className="muted small">Projects whose department is {active === NO_TEAM ? 'not set' : active}</span>
+          <span className="push"><FilterBar show={['goal', 'region', 'location']} filters={places} onChange={setPlaces} onClear={() => setPlaces({ goal: '', region: '', location: '' })} /></span></header>
+        {projects.length === 0 && narrowed ? <p className="muted">No projects of this team match {narrowed}.</p> : projects.length === 0 ? <p className="muted">No projects yet. Set the department on a project&apos;s Overview tab.</p> : (
           <table className="admin-table co-table">
             <thead><tr><th>Project</th><th>Status</th><th className="right">Open tasks</th><th className="right">Hours estimated</th><th className="right">Hours so far</th><th>Finished tasks: est. vs actual</th></tr></thead>
             <tbody>
