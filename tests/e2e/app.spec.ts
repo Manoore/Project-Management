@@ -15,6 +15,14 @@ test('sign up lands on My work with a sample board', async ({ page }) => {
   await signUp(page, 'Ada Owner', `ada-${stamp}@example.com`);
   await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Ada/ })).toBeVisible();
   await expect(page.locator('.ws-items a', { hasText: 'Product launch' })).toBeVisible();
+  // Help & questions: topics, answers that open, and search
+  await page.getByRole('link', { name: 'Help & questions' }).click();
+  await expect(page.getByRole('heading', { name: 'Help & questions' })).toBeVisible();
+  await page.getByText('What is a workspace?').click();
+  await expect(page.getByText('A folder that groups related projects')).toBeVisible();
+  await page.getByLabel('Search help').fill('reaches');
+  await expect(page.locator('.help-item summary', { hasText: 'What does "Reaches" on a project mean?' })).toBeVisible();
+  await expect(page.locator('.help-item summary', { hasText: 'What is a workspace?' })).toHaveCount(0);
 });
 
 test('board table: add, edit, automate, add column, switch views', async ({ page }) => {
