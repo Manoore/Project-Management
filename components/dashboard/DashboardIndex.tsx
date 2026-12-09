@@ -24,7 +24,7 @@ export function DashboardIndex({ selected }: { selected?: number }) {
   useEffect(() => { load(); }, [load]);
 
   const create = async () => {
-    const target = workspaces.find((w) => w.name === ws) ?? workspaces[0];
+    const target = workspaces.find((w) => String(w.id) === ws) ?? workspaces[0];
     if (!target) return;
     const name = await askText({ title: 'New dashboard', label: 'Dashboard name', value: 'New dashboard', action: 'Create' });
     if (!name?.trim()) return;
@@ -34,9 +34,9 @@ export function DashboardIndex({ selected }: { selected?: number }) {
   };
 
   if (!cards) return <div className="center-screen"><div className="spinner" /></div>;
-  const wsNames = [...new Set(cards.map((c) => c.workspace))];
+  const wsOptions = [...new Map(cards.map((c) => [c.workspace_id, c.workspace])).entries()];
   const s = search.trim().toLowerCase();
-  const shown = cards.filter((c) => (!ws || c.workspace === ws)
+  const shown = cards.filter((c) => (!ws || String(c.workspace_id) === ws)
     && (!s || c.name.toLowerCase().includes(s) || c.boards.some((b) => b.name.toLowerCase().includes(s))));
   const current = cards.find((c) => c.id === selected) ?? (selected ? undefined : shown[0]);
 
@@ -51,10 +51,10 @@ export function DashboardIndex({ selected }: { selected?: number }) {
         {cards.length > 0 && (
           <div className="row gap dash-tools">
             <div className="search"><Icon name="search" size={15} /><input placeholder="Find a dashboard or board" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Find a dashboard" /></div>
-            {wsNames.length > 1 && (
+            {wsOptions.length > 1 && (
               <label className={`filter-pick ${ws ? 'on' : ''}`}><span>Workspace</span>
                 <select aria-label="Workspace" value={ws} onChange={(e) => setWs(e.target.value)}>
-                  <option value="">All workspaces</option>{wsNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                  <option value="">All workspaces</option>{wsOptions.map(([wid, n]) => <option key={wid} value={wid}>{n}</option>)}
                 </select>
               </label>
             )}

@@ -88,7 +88,7 @@ export interface Widget {
 export interface Dashboard extends DashboardSummary { board_ids: number[]; widgets: Widget[] }
 /** A dashboard as the picker shows it: what it covers and how that work stands. */
 export interface DashboardCard {
-  id: number; name: string; workspace: string; workspace_color: string;
+  id: number; name: string; workspace_id: number; workspace: string; workspace_color: string;
   boards: { id: number; name: string }[]; widgets: string[];
   items: number; done: number; overdue: number; stuck: number; people: number; updated_at: string | null;
 }
