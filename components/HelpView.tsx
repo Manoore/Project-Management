@@ -66,7 +66,7 @@ const SECTIONS: Section[] = [
     entries: [
       { q: 'How do I add and update tasks?', a: ['On the Table tab, type in the "Add item" row of a phase and press Enter. Click any cell to change the person, status, dates, priority or hours. Open a task to write updates and see its activity log.'] },
       { q: 'What do the different views do?', a: ['Table is the full list. Kanban shows cards by status, and dragging a card changes its status. Calendar places tasks on their due dates. Timeline shows tasks with a start and end as bars. Rollout is the clinic grid.'] },
-      { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview, Teams & workload and the CEO / COO report, so you can see where estimates were off. You can skip it.'] },
+      { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview and Teams & workload, so you can see where estimates were off. You can skip it.'] },
       { q: 'What is My week?', a: ['Your own page: every task assigned to you across all projects, with what is overdue and what is due soon. Tick "Show done items" to see finished ones.'] },
       { q: 'How do notifications work?', a: ['The bell in the sidebar shows when someone assigns you a task, a handoff reaches you, or a task is overdue or stuck for too long. Click one to open it.'] },
     ],
@@ -80,7 +80,6 @@ const SECTIONS: Section[] = [
       { q: 'How do I send a task to another team?', a: ['Open the task and click Send to another team at the top. Pick the team and the person, say what you need from them, set a due date and add any notes, then Send request. They get a task of their own and a notification, the request shows on the Handoffs page, and you are told when they finish it or say it is not right yet.', 'To have a task go to another team automatically once it is done instead, use Needs confirmation on the task\'s Details tab.'] },
       { q: 'How do I see how many tasks each team or person has?', a: ['Open Who has what in the sidebar. Choose Rows (Team, Person, Project or Phase) and Split by (Status or Phase), and narrow it with the Project and Team filters or Hide done. Click any number to see the tasks behind it, and click a task to open it.'] },
       { q: 'What are Scorecards?', a: ['Monthly yes/no checks per clinic for projects that roll out a standard (for example "patient greeted within 1 minute"), rolled up by region, plus a quarterly review where the project owner records notes and a decision every 90 days from the start date.'] },
-      { q: 'What is the CEO / COO report?', a: ['A one-page summary for leadership: how projects are doing, what is behind, measures that need updates, and hours planned against used. It follows the same filters.'] },
       { q: 'What are Ideas?', a: ['A place for anyone to suggest a project. When an idea is approved it can be turned into a project with its details filled in.'] },
       { q: 'What are Dashboards?', a: ['Pages of charts and lists built from one or more projects. The Dashboards page shows a card for each dashboard with what it covers; pick one to open it underneath. Create one with the + next to a workspace.'] },
     ],

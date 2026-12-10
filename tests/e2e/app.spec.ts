@@ -426,7 +426,8 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.co-attention li', { hasText: 'Continue as planned' })).toBeVisible();
 
   // The CEO / COO report reads the same live data
-  await page.locator('.page-pad').getByRole('link', { name: 'CEO / COO report' }).click();
+  await expect(page.getByRole('link', { name: 'CEO / COO report' })).toHaveCount(0);
+  await page.goto('/report');
   await expect(page.locator('.report-block').first()).toContainText('active');
   await expect(page.locator('.report')).toContainText('Hospitality standard');
 
@@ -479,9 +480,8 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Company view' })).toBeVisible();
   await page.goto('/scorecards');
   await expect(page.locator('.page-pad')).toContainText("doesn't include Scorecards & reviews");
-  // The report is still in the role, so the menu links straight to it
-  await page.getByRole('link', { name: 'CEO / COO report' }).click();
-  await expect(page).toHaveURL(/\/report$/);
+  // The report is still in the role (hidden from the menu for now), so it opens by its address
+  await page.goto('/report');
   await expect(page.locator('.page-pad')).not.toContainText("doesn't include");
   // The report still reads scorecards, so only a feature left out everywhere is refused outright
   expect((await page.request.get('/api/ideas')).status()).toBe(403);
