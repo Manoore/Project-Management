@@ -58,7 +58,8 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
 
   const plan = (await c.query<{ handoff: HandoffPlan | null }>('SELECT handoff FROM wm_items WHERE id = $1', [item.id])).rows[0]?.handoff;
   if (!plan) return;
-  const live = await c.query("SELECT 1 FROM wm_handoffs WHERE item_id = $1 AND status IN ('open', 'confirmed')", [item.id]);
+  // Only this plan's own handoff stops it going out again; a request sent by hand to someone else doesn't.
+  const live = await c.query("SELECT 1 FROM wm_handoffs WHERE item_id = $1 AND to_user = $2 AND ask = $3 AND status IN ('open', 'confirmed')", [item.id, plan.to_user, plan.ask]);
   if (live.rowCount) return;
   const settings = await getSettings();
   // The sending team is the finisher's own team, falling back to the project's department.
@@ -69,9 +70,18 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
       [board.id, item.id, actorId, `No handoff sent: ${fromTeam || 'this team'} can't hand work to ${plan.to_team || 'that team'} under the routes in Admin → Handoffs`]);
     return;
   }
-  const due = addDays(settings.rules.confirmDays);
+  await sendHandoff(c, board, item, plan, { id: actorId, name: actorName }, fromTeam, addDays(settings.rules.confirmDays), settings.rules.handoffTasks);
+}
+
+/**
+ * Hands a task to another person now: makes them a confirmation task (when the rule is on),
+ * records the handoff and notifies them. The note, if any, goes on both tasks as an update.
+ */
+export async function sendHandoff(c: PoolClient, board: Board, item: Pick<Item, 'id' | 'name'>, plan: HandoffPlan,
+  actor: { id: number; name: string }, fromTeam: string, due: string, makeTask: boolean, note = '') {
+  const actorId = actor.id, actorName = actor.name;
   let confirmId: number | null = null;
-  if (settings.rules.handoffTasks) {
+  if (makeTask) {
     const person = board.columns.find((x) => x.type === 'person');
     const date = board.columns.find((x) => x.type === 'date');
     const status = board.columns.find((x) => x.type === 'status');
@@ -86,13 +96,15 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
         [board.id, group.id, `Confirm: ${plan.ask}`.slice(0, 255), JSON.stringify(values), actorId]);
       confirmId = r.rows[0].id;
       await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)',
-        [board.id, confirmId, actorId, `Created automatically when "${item.name}" was done`]);
+        [board.id, confirmId, actorId, note ? `${actorName} sent this from "${item.name}"` : `Created automatically when "${item.name}" was done`]);
+      if (note) await c.query('INSERT INTO wm_updates (item_id, user_id, body) VALUES ($1, $2, $3)', [confirmId, actorId, note]);
     }
   }
   await c.query(`INSERT INTO wm_handoffs (board_id, item_id, confirm_item_id, from_user, to_user, from_team, to_team, ask, due)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [board.id, item.id, confirmId, actorId, plan.to_user, fromTeam, plan.to_team, plan.ask, due]);
   await notify(c, plan.to_user, board, confirmId ?? item.id, `${actorName} handed off "${item.name}". Please confirm: ${plan.ask}`);
+  return confirmId;
 }
 
 /** The receiving person answers a handoff. */

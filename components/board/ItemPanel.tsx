@@ -9,11 +9,13 @@ import { handoffTargets } from '@/lib/handoff-access';
 import { useApp } from '../Shell';
 import { relTime } from '../util';
 import type { BoardApi } from './useBoard';
+import { SendToTeamDialog } from './SendToTeam';
 
 export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number; onClose: () => void }) {
   const data = b.data!;
   const item = data.items.find((i) => i.id === itemId)!;
-  const { userById } = useApp();
+  const { userById, user } = useApp();
+  const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<'updates' | 'info' | 'activity'>('updates');
   const [updates, setUpdates] = useState<Update[] | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -55,6 +57,7 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
             <button className="icon-btn" onClick={onClose} aria-label="Close panel"><Icon name="x" /></button>
           </div>
           <h2><InlineText value={item.name} onSave={(name) => b.updateItem(item.id, { name })} /></h2>
+          {user.role !== 'viewer' && <button className="btn send-team" onClick={() => setSending(true)}><Icon name="handoff" />Send to another team</button>}
           <div className="tabs">
             {(['updates', 'info', 'activity'] as const).map((t) => (
               <button key={t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
@@ -114,6 +117,7 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
           )}
         </div>
       </aside>
+      {sending && <SendToTeamDialog b={b} itemId={item.id} onClose={() => setSending(false)} onSent={() => { setSending(false); setTab('updates'); load(); }} />}
     </>
   );
 }

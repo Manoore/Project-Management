@@ -19,6 +19,7 @@ import { ProjectOverview } from './ProjectOverview';
 import { RolloutView } from './RolloutView';
 import { HoursPrompt } from '../HoursPrompt';
 import { hoursColumns } from '@/lib/health';
+import { focusLabel, focusPhase, matchesFocus, parseFocus, type Focus } from '@/lib/focus';
 
 const VIEWS = [
   { id: 'overview', name: 'Overview', icon: 'flag' },
@@ -32,6 +33,9 @@ export type ViewId = (typeof VIEWS)[number]['id'];
 
 export interface ViewProps {
   b: BoardApi; items: Item[]; openItem: (id: number) => void;
+  /** When the view is narrowed to some tasks: the phases to show (null: those with matching tasks). */
+  onlyGroups?: number[] | null;
+  focused?: boolean;
 }
 
 export function BoardView({ id }: { id: number }) {
@@ -57,17 +61,13 @@ export function BoardView({ id }: { id: number }) {
 
   useEffect(() => { setSearch(''); setPeople([]); setStatusFilter([]); }, [id]);
 
-  // "Tasks →" on a phase opens the Table with ?phase=<id>: scroll to it once that group is on the page.
-  const phase = params.get('phase');
-  useEffect(() => {
-    if (!phase || view !== 'table') return;
-    const el = document.getElementById(`group-${phase}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // A number clicked on the Overview narrows the task views to the tasks behind it (?only=<focus>).
+  const focus = parseFocus(params.get('only'));
+  const openFocus = (f: Focus) => {
     const p = new URLSearchParams(params.toString());
-    p.delete('phase');
+    p.delete('view'); p.set('only', f);
     router.replace(`?${p.toString()}`, { scroll: false });
-  });
+  };
 
   const data = b.data;
   const statusCol = data?.board.columns.find((c) => c.type === 'status');
@@ -76,12 +76,13 @@ export function BoardView({ id }: { id: number }) {
     const s = search.trim().toLowerCase();
     const personCols = data.board.columns.filter((c) => c.type === 'person');
     return data.items.filter((i) => {
+      if (focus && !matchesFocus(focus, data.board.columns, i)) return false;
       if (s && !i.name.toLowerCase().includes(s) && !data.board.columns.some((c) => c.type === 'text' && String(i.values[c.id] ?? '').toLowerCase().includes(s))) return false;
       if (people.length && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).some((u) => people.includes(u)))) return false;
       if (statusFilter.length && statusCol && !statusFilter.includes(String(i.values[statusCol.id] ?? '__empty'))) return false;
       return true;
     });
-  }, [data, search, people, statusFilter, statusCol]);
+  }, [data, search, people, statusFilter, statusCol, focus]);
 
   if (b.error) return <div className="page-pad"><h2>Board unavailable</h2><p className="muted">{b.error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
@@ -99,7 +100,8 @@ export function BoardView({ id }: { id: number }) {
     if (item) openItem(item.id);
   };
   const activeFilters = people.length + statusFilter.length;
-  const vp: ViewProps = { b, items: filtered, openItem };
+  const phaseId = focusPhase(focus);
+  const vp: ViewProps = { b, items: filtered, openItem, focused: !!focus, onlyGroups: phaseId !== null ? [phaseId] : null };
 
   return (
     <div className="board">
@@ -124,6 +126,8 @@ export function BoardView({ id }: { id: number }) {
           <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
           <button className={`btn ghost ${people.length ? 'on' : ''}`} onClick={(e) => setPersonEl(e.currentTarget)}><Icon name="person" />Person{people.length ? ` (${people.length})` : ''}</button>
           {statusCol && <button className={`btn ghost ${statusFilter.length ? 'on' : ''}`} onClick={(e) => setFilterEl(e.currentTarget)}><Icon name="filter" />Filter{statusFilter.length ? ` (${statusFilter.length})` : ''}</button>}
+          {focus && <span className="focus-chip">Showing: {focusLabel(focus, data.groups.find((g) => g.id === phaseId)?.title)}
+            <button onClick={() => setParam('only', null)} aria-label="Show all tasks" title="Show all tasks"><Icon name="x" size={13} /></button></span>}
           {activeFilters > 0 && <button className="link-btn" onClick={() => { setPeople([]); setStatusFilter([]); }}>Clear filters</button>}
           <span className="muted small push">{filtered.length} of {data.items.length} items</span>
         </div>}
@@ -164,12 +168,7 @@ export function BoardView({ id }: { id: number }) {
         </Popover>
       )}
       <div className="board-body">
-        {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} onDelete={deleteBoard}
-          onOpenPhase={(gid) => {
-            const p = new URLSearchParams(params.toString());
-            p.delete('view'); p.set('phase', String(gid));
-            router.replace(`?${p.toString()}`, { scroll: false });
-          }} />}
+        {view === 'overview' && <ProjectOverview b={b} readOnly={user.role === 'viewer'} onDelete={deleteBoard} onFocus={openFocus} />}
         {view === 'table' && <TableView {...vp} />}
         {view === 'kanban' && <KanbanView {...vp} />}
         {view === 'calendar' && <CalendarView {...vp} />}

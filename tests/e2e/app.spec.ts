@@ -212,6 +212,11 @@ test('project overview, company view and my week', async ({ page }) => {
   await expect(phases.last()).toContainText('Wrap-up');
   await phases.last().getByRole('button', { name: /Open tasks in/ }).click();
   await expect(page.locator('.group', { hasText: 'Wrap-up' })).toBeVisible();
+  await expect(page.locator('.focus-chip')).toContainText('Phase: Wrap-up');
+  await expect(page.locator('.group')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Show all tasks' }).click();
+  await expect(page.locator('.focus-chip')).toHaveCount(0);
+  expect(await page.locator('.group').count()).toBeGreaterThan(1);
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.getByRole('button', { name: 'Delete project' })).toBeVisible();
   await page.getByRole('button', { name: 'Add measure' }).click();
@@ -363,6 +368,42 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(maya).toBeVisible();
   await maya.locator('.load-cell').first().click();
   await expect(page.locator('.modal')).toContainText('Maya Torres');
+  await page.getByLabel('Close').click();
+
+  // Every number on a project's Overview opens the tasks behind it
+  await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.locator('button.ov-stat', { hasText: 'Overdue' }).click();
+  await expect(page.locator('.focus-chip')).toContainText('Overdue tasks');
+  const overdueRows = await page.locator('.grid-row.item').count();
+  expect(overdueRows).toBeGreaterThan(0);
+  await expect(page.locator('.toolbar')).toContainText(`${overdueRows} of`);
+
+  // Send a task to another team from its panel
+  await page.locator('.grid-row.item').first().locator('[aria-label^="Open "]').click();
+  await page.getByRole('button', { name: 'Send to another team' }).click();
+  const send = page.getByRole('dialog', { name: 'Send to another team' });
+  const teamPick = send.getByLabel('Team', { exact: true });
+  await teamPick.selectOption({ index: 1 });
+  await send.getByLabel('Person', { exact: true }).selectOption({ index: 1 });
+  await send.getByLabel('What do you need from them?').fill('Check water stations');
+  await send.getByLabel('Notes and details').fill('Two per waiting room');
+  await send.getByRole('button', { name: 'Send request' }).click();
+  await expect(page.locator('.toast', { hasText: /^Sent to/ })).toBeVisible();
+  await expect(page.locator('.item-panel .update').first()).toContainText('Check water stations');
+  await page.getByLabel('Close panel').click();
+  await page.getByRole('button', { name: 'Show all tasks' }).click();
+  await expect(page.locator('.grid-row.item', { hasText: 'Confirm: Check water stations' })).toBeVisible();
+
+  // Who has what: tasks by team and person, split by status or phase
+  await page.getByRole('link', { name: 'Who has what' }).click();
+  await expect(page.getByRole('heading', { name: 'Who has what' })).toBeVisible();
+  await expect(page.locator('.assign-table tr', { hasText: 'Operations' })).toBeVisible();
+  await page.getByRole('group', { name: 'Rows' }).getByRole('button', { name: 'Person' }).click();
+  await expect(page.locator('.assign-table tr', { hasText: 'Maya Torres' })).toBeVisible();
+  await page.getByRole('group', { name: 'Split by' }).getByRole('button', { name: 'Phase' }).click();
+  await page.locator('.assign-table tr', { hasText: 'Maya Torres' }).getByRole('button', { name: /total/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('Maya Torres');
   await page.getByLabel('Close').click();
 
   // Rollout grid on a demo project
