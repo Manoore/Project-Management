@@ -9,6 +9,7 @@ import { HealthPill } from './board/ProjectOverview';
 import { canOpenHandoffs } from '@/lib/handoff-access';
 import { hasFeature } from '@/lib/features';
 import { Icon } from './Icon';
+import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { shortDate } from './util';
 
@@ -25,6 +26,15 @@ const ATTENTION: Record<string, { label: string; color: string }> = {
   no_measure: { label: 'No measure', color: '#f2a93b' },
 };
 
+type Metric = 'projects' | 'open' | 'overdue' | 'stuck' | 'behind';
+const METRIC: Record<Metric, { label: string; only?: string; count: (p: CompanyProject) => number }> = {
+  projects: { label: 'Projects', count: () => 1 },
+  open: { label: 'Open tasks', only: 'open', count: (p) => p.health.total - p.health.done },
+  overdue: { label: 'Overdue', only: 'overdue', count: (p) => p.health.overdue },
+  stuck: { label: 'Stuck', only: 'stuck', count: (p) => p.health.blocked },
+  behind: { label: 'Behind', count: (p) => (p.health.status === 'behind' ? 1 : 0) },
+};
+
 /** Every project on one page, grouped by workspace or by company goal. */
 export function CompanyView() {
   const { user, handoffAccess, workspaces } = useApp();
@@ -35,6 +45,7 @@ export function CompanyView() {
   const [data, setData] = useState<CompanyData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [drill, setDrill] = useState<{ dept: string; metric: Metric } | null>(null);
   const [places, setPlaces, clearPlaces] = useFilters();
   const regionOf = useRegionOf();
   useEffect(() => { api<CompanyData>('/company').then(setData).catch((e) => setError(e.message)); }, []);
@@ -158,18 +169,45 @@ export function CompanyView() {
             <table className="admin-table">
               <thead><tr><th>Department</th><th className="right">Projects</th><th className="right">Open tasks</th><th className="right">Overdue</th><th className="right">Stuck</th><th className="right">Behind</th></tr></thead>
               <tbody>
-                {departments.map((d) => (
-                  <tr key={d.name}>
-                    <td><strong>{d.name}</strong></td><td className="right">{d.projects}</td><td className="right">{d.open}</td>
-                    <td className={`right ${d.overdue ? 'overdue' : ''}`}>{d.overdue}</td>
-                    <td className={`right ${d.stuck ? 'overdue' : ''}`}>{d.stuck}</td>
-                    <td className="right">{d.behind}</td>
-                  </tr>
-                ))}
+                {departments.map((d) => {
+                  // Every number opens the projects behind it, and from there the tasks.
+                  const n = (metric: Metric, v: number, warn = false) => (
+                    <td className="right">{v ? <button className={`count-btn ${warn ? 'overdue' : ''}`} aria-label={`${d.name}: ${v} ${METRIC[metric].label.toLowerCase()}`}
+                      onClick={() => setDrill({ dept: d.name, metric })}>{v}</button> : <span className="muted">0</span>}</td>
+                  );
+                  return (
+                    <tr key={d.name}>
+                      <td><strong>{d.name}</strong></td>
+                      {n('projects', d.projects)}{n('open', d.open)}{n('overdue', d.overdue, true)}{n('stuck', d.stuck, true)}{n('behind', d.behind)}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
         </div>
+
+        {drill && (() => {
+          const m = METRIC[drill.metric];
+          const list = all.filter((p) => (p.department || 'No department') === drill.dept).map((p) => ({ p, v: m.count(p) })).filter((x) => x.v > 0);
+          return (
+            <Modal title={`${drill.dept}: ${m.label.toLowerCase()}`} onClose={() => setDrill(null)}>
+              <table className="admin-table">
+                <thead><tr><th>Project</th><th>Health</th>{m.only !== undefined && <th className="right">{m.label}</th>}<th /></tr></thead>
+                <tbody>
+                  {list.map(({ p, v }) => (
+                    <tr key={p.id}>
+                      <td><strong>{p.name}</strong><br /><span className="muted small">{p.workspace}</span></td>
+                      <td><HealthPill status={p.health.status} /></td>
+                      {m.only !== undefined && <td className="right">{v}</td>}
+                      <td className="right"><Link className="link-btn" href={m.only ? `/boards/${p.id}?only=${m.only}` : `/boards/${p.id}?view=overview`}>{m.only ? 'See tasks →' : 'Open →'}</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Modal>
+          );
+        })()}
 
         <aside className="co-side">
           <h2><Icon name="bell" size={15} />Needs attention</h2>

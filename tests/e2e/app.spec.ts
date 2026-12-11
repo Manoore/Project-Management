@@ -348,6 +348,15 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
 
+  // Department numbers open the projects behind them, and from there the tasks
+  await page.getByRole('button', { name: /^Operations: \d+ overdue$/ }).click();
+  const deptDlg = page.getByRole('dialog', { name: 'Operations: overdue' });
+  await expect(deptDlg.locator('tbody tr').first()).toBeVisible();
+  await deptDlg.getByRole('link', { name: 'See tasks →' }).first().click();
+  await expect(page.locator('.focus-chip')).toContainText('Overdue tasks');
+  await page.getByRole('link', { name: 'Company view' }).click();
+  await expect(page.getByRole('heading', { name: 'Company view' })).toBeVisible();
+
   // Filters: region narrows the Company view, and the choice carries to other pages
   await page.getByLabel('Region').selectOption('West');
   await expect(page.locator('.co-name', { hasText: 'Free blood pressure checks' })).toBeVisible();
