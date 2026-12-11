@@ -146,7 +146,7 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
         </label>
         <label>Priority<select value={f.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
         <label>Owner<select value={f.owner_id} onChange={(e) => set('owner_id', e.target.value ? Number(e.target.value) : '')}><option value="">Nobody yet</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-        <label>Workspace<select value={f.workspace_id} onChange={(e) => set('workspace_id', e.target.value ? Number(e.target.value) : '')}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label>Department<select value={f.workspace_id} onChange={(e) => set('workspace_id', e.target.value ? Number(e.target.value) : '')}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <span />
         {Object.entries(f.details).map(([k, v]) => (
           <label key={k} className="span2">
@@ -204,7 +204,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
     <Modal title="New project" onClose={onClose}>
       <div className="form-stack-auth">
         <label>Project name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>Workspace<select value={ws} onChange={(e) => setWs(Number(e.target.value))}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label>Department<select value={ws} onChange={(e) => setWs(Number(e.target.value))}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <button className="btn primary" disabled={busy || !name.trim() || !ws} onClick={create}>Create project</button>
       </div>
     </Modal>

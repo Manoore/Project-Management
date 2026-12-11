@@ -21,7 +21,7 @@ const TABS = [
   { id: 'members', name: 'Members', icon: 'person' },
   { id: 'roles', name: 'Roles', icon: 'user' },
   { id: 'access', name: 'Sign-up & access', icon: 'user' },
-  { id: 'workspaces', name: 'Workspaces', icon: 'folder' },
+  { id: 'workspaces', name: 'Departments', icon: 'folder' },
   { id: 'automations', name: 'Automation rules', icon: 'bolt' },
   { id: 'lists', name: 'Dropdown lists', icon: 'table' },
   { id: 'handoffs', name: 'Handoffs', icon: 'handoff' },
@@ -65,7 +65,7 @@ export function AdminView() {
   return (
     <div className="page-pad admin">
       <h1>Admin</h1>
-      <p className="muted">Manage people, access rules, workspaces and automation rules for this site.</p>
+      <p className="muted">Manage people, access rules, departments and automation rules for this site.</p>
       <div className="tabs">
         {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'tab active' : 'tab'} onClick={() => setTab(t.id)}><Icon name={t.icon} size={15} />{t.name}</button>)}
       </div>
@@ -188,21 +188,21 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
 
 function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const rename = async (w: AdminWorkspace) => {
-    const name = await askText({ title: 'Rename workspace', label: 'Workspace name', value: w.name, action: 'Save' });
+    const name = await askText({ title: 'Rename department', label: 'Department name', value: w.name, action: 'Save' });
     if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
-    if (await askConfirm({ title: 'Delete workspace', message: `Delete workspace "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
+    if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
-    const name = await askText({ title: 'New workspace', label: 'Workspace name', value: 'New workspace' });
+    const name = await askText({ title: 'New department', label: 'Department name', value: 'New department' });
     if (name?.trim() && await attempt(api('/workspaces', 'POST', { name }))) reload();
   };
   return (
     <section>
       <div className="row between admin-head"><h2>{data.workspaces.length} workspaces</h2><button className="btn primary" onClick={add}><Icon name="plus" />New workspace</button></div>
       <table className="admin-table">
-        <thead><tr><th>Workspace</th><th>Boards</th><th>Items</th><th /></tr></thead>
+        <thead><tr><th>Department</th><th>Boards</th><th>Items</th><th /></tr></thead>
         <tbody>
           {data.workspaces.map((w) => (
             <tr key={w.id}>
@@ -284,7 +284,7 @@ function DemoCard() {
   const [busy, setBusy] = useState(false);
   const has = workspaces.some((w) => w.name === 'Demo company');
   const run = async (method: 'POST' | 'DELETE') => {
-    if (method === 'DELETE' && !await askConfirm({ title: 'Remove demo data', message: 'Remove the Demo company workspace and its 10 demo people? Your own boards are not touched.', action: 'Remove' })) return;
+    if (method === 'DELETE' && !await askConfirm({ title: 'Remove demo data', message: 'Remove the Demo company department and its 10 demo people? Your own boards are not touched.', action: 'Remove' })) return;
     setBusy(true);
     const ok = await attempt(api('/admin/demo', method));
     setBusy(false);

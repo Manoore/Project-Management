@@ -22,7 +22,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
     try {
       let workspaceId = Number(ws);
       if (ws === 'new') {
-        const wsLabel = wsName.trim() || 'My workspace';
+        const wsLabel = wsName.trim() || 'My department';
         if (made.current?.name !== wsLabel) made.current = { name: wsLabel, id: (await api<{ id: number }>('/workspaces', 'POST', { name: wsLabel })).id };
         workspaceId = made.current.id;
       }
@@ -36,18 +36,18 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
         <label>Project name
           <input autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Open the Elm Grove clinic" />
         </label>
-        <label>Workspace
-          <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace">
+        <label>Department
+          <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Department">
             {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            <option value="new">+ New workspace…</option>
+            <option value="new">+ New department…</option>
           </select>
         </label>
         {ws === 'new' && (
-          <label>New workspace name
+          <label>New department name
             <input maxLength={80} value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="e.g. Operations" />
           </label>
         )}
-        <p className="muted small">A workspace is a folder for related projects, like a team or a region. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
+        <p className="muted small">A department is a folder for related projects, like Operations or Marketing. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy || !name.trim()}>{busy ? 'Creating…' : 'Create project'}</button>
       </form>

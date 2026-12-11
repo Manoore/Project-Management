@@ -10,7 +10,9 @@ export const GET = route(async (_req, _u, p) => {
   const [groups, items, automations, rollout] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
     q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.created_at, i.updated_at,
-               (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count
+               (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count,
+               (SELECT COUNT(*) FROM wm_subtasks s WHERE s.item_id = i.id) AS subtask_total,
+               (SELECT COUNT(*) FROM wm_subtasks s WHERE s.item_id = i.id AND s.done) AS subtask_done
              FROM wm_items i WHERE i.board_id = $1 ORDER BY i.position, i.id`, [board.id]),
     q<Automation>('SELECT id, board_id, trigger, action, enabled, runs FROM wm_automations WHERE board_id = $1 ORDER BY id', [board.id]),
     q<RolloutMark>(`SELECT r.item_id, r.location, r.state, r.updated_by, r.updated_at FROM wm_rollout r

@@ -101,6 +101,12 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                       <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open item">
                         <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
                       </button>
+                      {(i.subtask_total ?? 0) > 0 && (
+                        <button className={`sub-chip ${i.subtask_done === i.subtask_total ? 'all' : ''}`} onClick={() => openItem(i.id, 'subtasks')}
+                          aria-label={`${i.subtask_done ?? 0} of ${i.subtask_total} subtasks done in ${i.name}`} title="Subtasks">
+                          <Icon name="check" size={13} />{i.subtask_done ?? 0}/{i.subtask_total}
+                        </button>
+                      )}
                     </span>
                     {cols.map((c) => (
                       <span key={c.id} className={`cell t-${c.type}`}>

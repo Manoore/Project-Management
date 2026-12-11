@@ -148,6 +148,12 @@ CREATE TABLE IF NOT EXISTS wm_reviews (
   due DATE NOT NULL, status TEXT NOT NULL DEFAULT 'open', notes TEXT NOT NULL DEFAULT '',
   decision TEXT, decided_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, decided_at TIMESTAMPTZ,
   UNIQUE (board_id, due));
+CREATE TABLE IF NOT EXISTS wm_subtasks (
+  id SERIAL PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, done BOOLEAN NOT NULL DEFAULT FALSE,
+  assignee INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, due DATE,
+  position DOUBLE PRECISION NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS wm_subtasks_item ON wm_subtasks(item_id);
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);

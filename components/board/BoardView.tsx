@@ -32,7 +32,7 @@ const VIEWS = [
 export type ViewId = (typeof VIEWS)[number]['id'];
 
 export interface ViewProps {
-  b: BoardApi; items: Item[]; openItem: (id: number) => void;
+  b: BoardApi; items: Item[]; openItem: (id: number, tab?: string) => void;
   /** When the view is narrowed to some tasks: the phases to show (null: those with matching tasks). */
   onlyGroups?: number[] | null;
   focused?: boolean;
@@ -63,6 +63,8 @@ export function BoardView({ id }: { id: number }) {
 
   // A number clicked on the Overview narrows the task views to the tasks behind it (?only=<focus>).
   const focus = parseFocus(params.get('only'));
+  // From My projects: only the tasks assigned to the person looking.
+  const mineOnly = params.get('mine') === '1';
   const openFocus = (f: Focus) => {
     const p = new URLSearchParams(params.toString());
     p.delete('view'); p.set('only', f);
@@ -77,17 +79,23 @@ export function BoardView({ id }: { id: number }) {
     const personCols = data.board.columns.filter((c) => c.type === 'person');
     return data.items.filter((i) => {
       if (focus && !matchesFocus(focus, data.board.columns, i)) return false;
+      if (mineOnly && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).includes(user.id))) return false;
       if (s && !i.name.toLowerCase().includes(s) && !data.board.columns.some((c) => c.type === 'text' && String(i.values[c.id] ?? '').toLowerCase().includes(s))) return false;
       if (people.length && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).some((u) => people.includes(u)))) return false;
       if (statusFilter.length && statusCol && !statusFilter.includes(String(i.values[statusCol.id] ?? '__empty'))) return false;
       return true;
     });
-  }, [data, search, people, statusFilter, statusCol, focus]);
+  }, [data, search, people, statusFilter, statusCol, focus, mineOnly, user.id]);
 
   if (b.error) return <div className="page-pad"><h2>Board unavailable</h2><p className="muted">{b.error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
 
-  const openItem = (itemId: number) => setParam('item', String(itemId));
+  const openItem = (itemId: number, tab?: string) => {
+    const p = new URLSearchParams(params.toString());
+    p.set('item', String(itemId));
+    if (tab) p.set('tab', tab); else p.delete('tab');
+    router.replace(`?${p.toString()}`, { scroll: false });
+  };
   const deleteBoard = async () => {
     setMenuEl(null);
     if (!await askConfirm({ title: 'Delete project', message: `Delete project "${data.board.name}" with all its tasks, phases and measures? This cannot be undone.` })) return;
@@ -101,7 +109,7 @@ export function BoardView({ id }: { id: number }) {
   };
   const activeFilters = people.length + statusFilter.length;
   const phaseId = focusPhase(focus);
-  const vp: ViewProps = { b, items: filtered, openItem, focused: !!focus, onlyGroups: phaseId !== null ? [phaseId] : null };
+  const vp: ViewProps = { b, items: filtered, openItem, focused: !!focus || mineOnly, onlyGroups: phaseId !== null ? [phaseId] : null };
 
   return (
     <div className="board">
@@ -126,8 +134,8 @@ export function BoardView({ id }: { id: number }) {
           <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
           <button className={`btn ghost ${people.length ? 'on' : ''}`} onClick={(e) => setPersonEl(e.currentTarget)}><Icon name="person" />Person{people.length ? ` (${people.length})` : ''}</button>
           {statusCol && <button className={`btn ghost ${statusFilter.length ? 'on' : ''}`} onClick={(e) => setFilterEl(e.currentTarget)}><Icon name="filter" />Filter{statusFilter.length ? ` (${statusFilter.length})` : ''}</button>}
-          {focus && <span className="focus-chip">Showing: {focusLabel(focus, data.groups.find((g) => g.id === phaseId)?.title)}
-            <button onClick={() => setParam('only', null)} aria-label="Show all tasks" title="Show all tasks"><Icon name="x" size={13} /></button></span>}
+          {(focus || mineOnly) && <span className="focus-chip">Showing: {focus ? focusLabel(focus, data.groups.find((g) => g.id === phaseId)?.title) : 'Tasks'}{mineOnly ? ' assigned to me' : ''}
+            <button onClick={() => { const p = new URLSearchParams(params.toString()); p.delete('only'); p.delete('mine'); router.replace(`?${p.toString()}`, { scroll: false }); }} aria-label="Show all tasks" title="Show all tasks"><Icon name="x" size={13} /></button></span>}
           {activeFilters > 0 && <button className="link-btn" onClick={() => { setPeople([]); setStatusFilter([]); }}>Clear filters</button>}
           <span className="muted small push">{filtered.length} of {data.items.length} items</span>
         </div>}
@@ -175,7 +183,11 @@ export function BoardView({ id }: { id: number }) {
         {view === 'timeline' && <TimelineView {...vp} />}
         {view === 'rollout' && <RolloutView {...vp} />}
       </div>
-      {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
+      {openId && data.items.some((i) => i.id === openId) && <ItemPanel key={openId} b={b} itemId={openId} initialTab={params.get('tab')} onClose={() => {
+        const p = new URLSearchParams(params.toString());
+        p.delete('item'); p.delete('tab');
+        router.replace(`?${p.toString()}`, { scroll: false });
+      }} />}
       {b.askHours && <ActualHoursDialog b={b} itemId={b.askHours} />}
       {showAuto && user.role === 'admin' && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
     </div>
