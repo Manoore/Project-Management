@@ -1,6 +1,6 @@
-import { FeatureGate } from '@/components/FeatureGate';
-import { AssignmentsView } from '@/components/AssignmentsView';
+import { redirect } from 'next/navigation';
 
+// Who has what now lives on Teams & workload; old links still land there.
 export default function AssignmentsPage() {
-  return <FeatureGate feature="teams"><AssignmentsView /></FeatureGate>;
+  redirect('/teams?view=tasks');
 }

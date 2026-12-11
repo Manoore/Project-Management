@@ -435,8 +435,10 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.grid-row.item', { hasText: 'Confirm: Check water stations' })).toBeVisible();
 
   // Who has what: tasks by team and person, split by status or phase
-  await page.getByRole('link', { name: 'Who has what' }).click();
-  await expect(page.getByRole('heading', { name: 'Who has what' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Who has what' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Teams & workload' }).click();
+  await page.getByRole('group', { name: 'View' }).getByRole('link', { name: 'Who has what' }).click();
+  await expect(page).toHaveURL(/\/teams\?view=tasks/);
   await expect(page.locator('.assign-table tr', { hasText: 'Operations' })).toBeVisible();
   await page.getByRole('group', { name: 'Rows' }).getByRole('button', { name: 'Person' }).click();
   await expect(page.locator('.assign-table tr', { hasText: 'Maya Torres' })).toBeVisible();
@@ -444,6 +446,9 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.locator('.assign-table tr', { hasText: 'Maya Torres' }).getByRole('button', { name: /total/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Maya Torres');
   await page.getByLabel('Close').click();
+  await page.goto('/assignments');
+  await expect(page).toHaveURL(/\/teams\?view=tasks/);
+  await expect(page.locator('.assign-table')).toBeVisible();
 
   // Rollout grid on a demo project
   await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
