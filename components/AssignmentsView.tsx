@@ -6,6 +6,7 @@ import { api } from './api';
 import { Avatar } from './cells';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
+import { TeamsHeader } from './TeamsView';
 import { shortDate } from './util';
 
 type RowBy = 'team' | 'person' | 'project' | 'phase';
@@ -71,7 +72,7 @@ export function AssignmentsView() {
 
   return (
     <div className="page-pad teams assign">
-      <h1>Who has what</h1>
+      <TeamsHeader view="tasks" />
       <p className="muted">How many tasks each team and person has, by status or phase. Click any number to see the tasks behind it.</p>
 
       <div className="co-stats assign-stats">
@@ -126,7 +127,7 @@ export function AssignmentsView() {
             </table>
           </div>
         )}
-        {(rowBy === 'team' || rowBy === 'person') && <p className="muted small">A task with more than one person counts once for each of them. A person&apos;s team is set on Teams &amp; workload.</p>}
+        {(rowBy === 'team' || rowBy === 'person') && <p className="muted small">A task with more than one person counts once for each of them. A person&apos;s team is set under Who has room.</p>}
       </section>
 
       {drill && (

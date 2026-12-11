@@ -97,7 +97,6 @@ function Sidebar() {
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
         {hasFeature(user, 'company') && <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>}
         {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>}
-        {hasFeature(user, 'teams') && <Link href="/assignments" className={path === '/assignments' ? 'active' : ''}><Icon name="table" />Who has what</Link>}
         {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}
         {hasFeature(user, 'scorecards') && <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>}
         {/* The CEO / COO report is hidden until it is redesigned; /report still works by its address. */}

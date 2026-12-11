@@ -13,6 +13,19 @@ import { useApp } from './Shell';
 import { shortDate } from './util';
 
 const NO_TEAM = 'No team set';
+
+/** The page title and the switch between its two views: hours (who has room) and task counts (who has what). */
+export function TeamsHeader({ view }: { view: 'room' | 'tasks' }) {
+  return (
+    <div className="row gap teams-head">
+      <h1>Teams and workload</h1>
+      <div className="seg push" role="group" aria-label="View">
+        <Link href="/teams" className={view === 'room' ? 'on' : ''} aria-current={view === 'room' ? 'page' : undefined}>Who has room</Link>
+        <Link href="/teams?view=tasks" className={view === 'tasks' ? 'on' : ''} aria-current={view === 'tasks' ? 'page' : undefined}>Who has what</Link>
+      </div>
+    </div>
+  );
+}
 const LEVEL = {
   room: { label: 'Has room', color: '#1f9d6b', bg: '#e3f4ec' },
   full: { label: 'Full', color: '#9a6a00', bg: '#fdf1d8' },
@@ -50,7 +63,7 @@ export function TeamsView() {
 
   return (
     <div className="page-pad teams">
-      <h1>Teams and workload</h1>
+      <TeamsHeader view="room" />
       <p className="muted">What each team owes, who has room, and who is overloaded, before a new project is handed out.</p>
       <div className="tabs team-tabs" role="tablist">
         {teams.map((t) => <button key={t} role="tab" aria-selected={t === active} className={t === active ? 'tab active' : 'tab'} onClick={() => setTeam(t)}>{t}</button>)}
