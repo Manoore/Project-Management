@@ -16,7 +16,7 @@ const SECTIONS: Section[] = [
         a: ['Set up the lists people pick from, create a project, then add its tasks. Everything else (health, Company view, reports) fills in from the tasks.'],
         steps: [
           'An admin opens Admin → Dropdown lists and adds the company goals, departments and locations (clinics with their regions).',
-          'Click New project at the top of the sidebar, name it and pick a workspace.',
+          'Click New project at the top of the sidebar, name it and pick a department.',
           'On the project\'s Overview tab, pick the company goal, department, owner, start and go-live dates, and set who it reaches.',
           'Add at least one success measure so everyone knows what done looks like.',
           'Open the Table tab and add a task per row, with a person, status, due date and estimated hours.',
@@ -24,7 +24,7 @@ const SECTIONS: Section[] = [
       },
       {
         q: 'Can I try it with sample data first?',
-        a: ['Yes. An admin can open Admin → General and click Load demo data. It adds a "Demo company" workspace with 5 projects, 10 people, 12 clinics in 4 regions, measures, handoffs and scores. Remove demo data takes it away again without touching your own projects.'],
+        a: ['Yes. An admin can open Admin → General and click Load demo data. It adds a "Demo company" department with 5 projects, 10 people, 12 clinics in 4 regions, measures, handoffs and scores. Remove demo data takes it away again without touching your own projects.'],
         link: { href: '/admin', label: 'Open Admin' },
       },
       {
@@ -37,9 +37,9 @@ const SECTIONS: Section[] = [
     ],
   },
   {
-    id: 'blocks', title: 'Workspaces, projects and measures', intro: 'The building blocks and how they fit together.',
+    id: 'blocks', title: 'Departments, projects and measures', intro: 'The building blocks and how they fit together.',
     entries: [
-      { q: 'What is a workspace?', a: ['A folder that groups related projects, such as a team, a region or a program. It holds no work itself; it keeps the sidebar organised and Company view groups projects by it. Add one with the + next to Workspaces in the sidebar, or with "+ New workspace…" when creating a project.'] },
+      { q: 'What is a department?', a: ['A folder in the sidebar that groups the projects one department runs, such as Operations or Marketing. It holds no work itself; it keeps the sidebar organised. Add one with the + next to Departments in the sidebar, or with + New department when you create a project. Departments used to be called workspaces.'] },
       { q: 'What is a project?', a: ['One piece of work with a goal and an end date, such as "Open Elm Grove clinic". Each project has an Overview (details, health, phases, measures) and views of its tasks: Table, Kanban, Calendar, Timeline and Rollout.'] },
       { q: 'What are phases?', a: ['Phases are the groups of tasks on the Table, such as Prepare, Pilot and Full rollout. On the Overview, click a phase name to rename it, use Add phase for a new one, and click the rest of the row (or Tasks →) to see only that phase\'s tasks on the Table. Each phase shows how many of its tasks are done.'] },
       { q: 'Can I see the tasks behind a number on the Overview?', a: ['Yes. Every number on a project\'s Overview opens its tasks: Overdue, Stuck, Hours planned and used, the next date, "2 of 6 tasks done", the open count, the reasons under the health label, and each phase\'s count. The Table then shows only those tasks, with a "Showing: …" tag at the top. Click its ✕ to see every task again.'] },
@@ -65,8 +65,10 @@ const SECTIONS: Section[] = [
     id: 'tasks', title: 'Tasks and daily work', intro: 'Adding, updating and finishing work.',
     entries: [
       { q: 'How do I add and update tasks?', a: ['On the Table tab, type in the "Add item" row of a phase and press Enter. Click any cell to change the person, status, dates, priority or hours. Open a task to write updates and see its activity log.'] },
+      { q: 'How do I add subtasks?', a: ['Open the task and go to its Subtasks tab. Type a step and press Enter to add it, tick it when it is done, and give it a person and a due date if you like. The Table shows a small "1/3" counter on the task; click it to jump straight to the list. Subtasks belong to their task, so they don\'t change the project\'s counts.'] },
       { q: 'What do the different views do?', a: ['Table is the full list. Kanban shows cards by status, and dragging a card changes its status. Calendar places tasks on their due dates. Timeline shows tasks with a start and end as bars. Rollout is the clinic grid.'] },
       { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview and Teams & workload, so you can see where estimates were off. You can skip it.'] },
+      { q: 'What is My projects?', a: ['The first page everyone sees: the projects you own or have tasks in, with each one\'s status, progress, your own open and overdue tasks, and the next date. Click a number to open those tasks.'] },
       { q: 'What is My week?', a: ['Your own page: every task assigned to you across all projects, with what is overdue and what is due soon. Tick "Show done items" to see finished ones.'] },
       { q: 'How do notifications work?', a: ['The bell in the sidebar shows when someone assigns you a task, a handoff reaches you, or a task is overdue or stuck for too long. Click one to open it.'] },
     ],
@@ -74,7 +76,8 @@ const SECTIONS: Section[] = [
   {
     id: 'company', title: 'Company-wide pages', intro: 'Seeing every project at once.',
     entries: [
-      { q: 'What is Company view?', a: ['Every project on one page with its health, progress, first success measure and next date. Group it by workspace or by company goal with the switch at the top, filter by goal, team, region or clinic, and click a count (At risk, Tasks stuck…) to show only those projects. Needs attention on the right lists what you would otherwise chase in a meeting.'], link: { href: '/company', label: 'Open Company view' } },
+      { q: 'What is Company view?', a: ['Every project on one page with its health, progress, first success measure and next date. Group it by department or by company goal with the switch at the top, filter by goal, team, region or clinic, and click a count (At risk, Tasks stuck…) to show only those projects. Needs attention on the right lists what you would otherwise chase in a meeting.'], link: { href: '/company', label: 'Open Company view' } },
+      { q: 'How do I show Company view only to leadership?', a: ['Admin → Roles. Untick Company view on the Member role (and any role that shouldn\'t see it), then add a role such as "Leadership" with it ticked and give it to your leaders in Admin → Members. Everyone else still has My projects.'] },
       { q: 'What is Teams & workload?', a: ['Each department\'s people, their weekly hours against what is planned for them, and the projects the team runs. Use it to spot who is overloaded before work slips.'] },
       { q: 'What are handoffs?', a: ['When one team finishes its part, the task can be handed to the next team, who confirms they have picked it up. The Handoffs page shows what is waiting and what is stuck. Admins choose who can see handoffs and which teams can hand to which (one way or both ways) under Admin → Handoffs.'] },
       { q: 'How do I send a task to another team?', a: ['Open the task and click Send to another team at the top. Pick the team and the person, say what you need from them, set a due date and add any notes, then Send request. They get a task of their own and a notification, the request shows on the Handoffs page, and you are told when they finish it or say it is not right yet.', 'To have a task go to another team automatically once it is done instead, use Needs confirmation on the task\'s Details tab.'] },

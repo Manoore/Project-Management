@@ -8,7 +8,10 @@ async function signUp(page: Page, name: string, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.waitForURL('/');
+  // New people land on My projects
+  await page.waitForURL('/projects');
+  await expect(page.getByRole('heading', { name: 'My projects' })).toBeVisible();
+  await page.goto('/');
 }
 
 test('sign up lands on My work with a sample board', async ({ page }) => {
@@ -18,11 +21,11 @@ test('sign up lands on My work with a sample board', async ({ page }) => {
   // Help & questions: topics, answers that open, and search
   await page.getByRole('link', { name: 'Help & questions' }).click();
   await expect(page.getByRole('heading', { name: 'Help & questions' })).toBeVisible();
-  await page.getByText('What is a workspace?').click();
-  await expect(page.getByText('A folder that groups related projects')).toBeVisible();
+  await page.getByText('What is a department?').click();
+  await expect(page.getByText('A folder in the sidebar that groups the projects')).toBeVisible();
   await page.getByLabel('Search help').fill('reaches');
   await expect(page.locator('.help-item summary', { hasText: 'What does "Reaches" on a project mean?' })).toBeVisible();
-  await expect(page.locator('.help-item summary', { hasText: 'What is a workspace?' })).toHaveCount(0);
+  await expect(page.locator('.help-item summary', { hasText: 'What is a department?' })).toHaveCount(0);
 });
 
 test('board table: add, edit, automate, add column, switch views', async ({ page }) => {
@@ -231,7 +234,7 @@ test('project overview, company view and my week', async ({ page }) => {
   // Company view groups the project under its goal, and its counts filter the list
   await page.getByRole('link', { name: 'Company view' }).click();
   // By default projects sit under their workspace, like the sidebar
-  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Main workspace' }) }).locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
+  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'General' }) }).locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
   await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
   const goalBox = page.locator('.co-goal', { hasText: 'Patient experience' });
   await expect(goalBox.locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
@@ -264,11 +267,36 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
 
   // Naming a new workspace happens in an in-app dialog, not a browser prompt
   page.on('dialog', () => { throw new Error('Browser dialog should not appear'); });
-  await page.getByTitle('Add workspace').click();
-  const dlg = page.getByRole('dialog', { name: 'New workspace' });
-  await dlg.getByLabel('Workspace name').fill('Clinics');
+  await page.getByTitle('Add department').click();
+  const dlg = page.getByRole('dialog', { name: 'New department' });
+  await dlg.getByLabel('Department name').fill('Clinics');
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
+
+  // Break a task into subtasks: add, tick, and see the counter on the Table
+  await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
+  await page.getByLabel('Open Write help center articles').click();
+  await page.locator('.item-panel .tab', { hasText: 'Subtasks' }).click();
+  for (const s of ['Outline articles', 'Draft FAQ']) {
+    await page.getByLabel('Add subtask').fill(s);
+    await page.getByLabel('Add subtask').press('Enter');
+    await expect(page.locator('.subtasks li', { hasText: s })).toBeVisible();
+  }
+  await page.getByLabel('Done: Outline articles').check();
+  await expect(page.locator('.subtasks')).toContainText('1 of 2 done');
+  await page.getByLabel('Person for Draft FAQ').selectOption({ label: 'Ada Owner' });
+  await page.getByLabel('Close panel').click();
+  const chip = page.getByRole('button', { name: '1 of 2 subtasks done in Write help center articles' });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.locator('.item-panel .tab.active')).toContainText('Subtasks (1/2)');
+  await page.reload();
+  await expect(page.locator('.subtasks li', { hasText: 'Draft FAQ' }).getByLabel('Person for Draft FAQ')).toHaveValue(/\d+/);
+  await page.getByLabel('Close panel').click();
+
+  // My projects lists the projects Ada has tasks in
+  await page.getByRole('link', { name: 'My projects' }).click();
+  await expect(page.locator('.co-table .co-name', { hasText: 'Product launch' })).toBeVisible();
 
   // Mark a task as needing confirmation, then finish it
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -517,8 +545,8 @@ test('viewers can look but not change', async ({ page }) => {
   // New project: name it, start a new workspace for it, and land on its Overview without a Sponsor field
   await page.getByRole('button', { name: 'New project' }).click();
   await page.getByLabel('Project name').fill('Open Elm Grove clinic');
-  await page.getByLabel('Workspace', { exact: true }).selectOption('new');
-  await page.getByLabel('New workspace name').fill('Clinics');
+  await page.getByLabel('Department', { exact: true }).selectOption('new');
+  await page.getByLabel('New department name').fill('Clinics');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.locator('.board-title-row h1')).toContainText('Open Elm Grove clinic');
   await expect(page.locator('.ws', { hasText: 'Clinics' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();

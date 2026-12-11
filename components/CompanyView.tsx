@@ -90,7 +90,7 @@ export function CompanyView() {
         <p className="muted">Every project on one page. Status comes from the tasks, not from a meeting.</p>
         <div className="row gap"><span className="muted small">Group by</span>
           <div className="seg" role="group" aria-label="Group projects by">
-            <button className={groupBy === 'workspace' ? 'on' : ''} aria-pressed={groupBy === 'workspace'} onClick={() => pickGroup('workspace')}>Workspace</button>
+            <button className={groupBy === 'workspace' ? 'on' : ''} aria-pressed={groupBy === 'workspace'} onClick={() => pickGroup('workspace')}>Department</button>
             <button className={groupBy === 'goal' ? 'on' : ''} aria-pressed={groupBy === 'goal'} onClick={() => pickGroup('goal')}>Company goal</button>
           </div>
         </div>

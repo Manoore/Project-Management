@@ -64,7 +64,7 @@ test('show password toggle, change password, and reset link', async ({ page }) =
   await page.getByRole('button', { name: 'Show password' }).click();
   await expect(pw).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.waitForURL('/');
+  await page.waitForURL('/projects');
 
   // Change password from the account menu
   await page.locator('.side-user').click();

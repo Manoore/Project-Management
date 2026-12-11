@@ -289,7 +289,7 @@ export async function seedIfEmpty(userId: number) {
     await c.query('SELECT pg_advisory_xact_lock(727002)');
     const ws = await c.query('SELECT 1 FROM wm_workspaces LIMIT 1');
     if (ws.rowCount) return;
-    const w = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position) VALUES ('Main workspace', $1, 1) RETURNING id", [PALETTE[5]]);
+    const w = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position) VALUES ('General', $1, 1) RETURNING id", [PALETTE[5]]);
     const boardId = await createBoard(c, w.rows[0].id, 'Product launch', userId, true);
     const board = (await c.query<Board>('SELECT columns FROM wm_boards WHERE id = $1', [boardId])).rows[0];
     const col = (t: ColumnType) => board.columns.find((x) => x.type === t)?.id;

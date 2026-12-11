@@ -54,7 +54,7 @@ export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: nu
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
-  values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
+  values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number; subtask_total?: number; subtask_done?: number;
   handoff?: HandoffPlan | null;
 }
 /** Set on a task that needs another team to confirm it once it is done. */
@@ -167,3 +167,6 @@ export interface Review {
   id: number; board_id: number; board_name?: string; due: string; status: 'open' | 'decided';
   notes: string; decision: ReviewDecision | null; decided_by: number | null; decided_at: string | null;
 }
+
+/** A checklist step under a task. Subtasks don't count toward project health. */
+export interface Subtask { id: number; item_id: number; name: string; done: boolean; assignee: number | null; due: string | null; position: number }

@@ -4,7 +4,7 @@ import { cleanValue, describeValue, loadBoard, notifyNewAssignees, runAutomation
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
-import type { Activity, Item, Update } from '@/lib/types';
+import type { Activity, Item, Subtask, Update } from '@/lib/types';
 
 const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
@@ -12,11 +12,12 @@ export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
   const [item] = await q<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId]);
   if (!item) throw new HttpError(404, 'Item not found');
-  const [updates, activity] = await Promise.all([
+  const [updates, activity, subtasks] = await Promise.all([
     q<Update>('SELECT id, item_id, user_id, body, created_at FROM wm_updates WHERE item_id = $1 ORDER BY created_at DESC, id DESC', [itemId]),
     q<Activity>('SELECT id, item_id, user_id, text, created_at FROM wm_activity WHERE item_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100', [itemId]),
+    q<Subtask>('SELECT id, item_id, name, done, assignee, due, position FROM wm_subtasks WHERE item_id = $1 ORDER BY position, id', [itemId]),
   ]);
-  return json({ item, updates, activity });
+  return json({ item, updates, activity, subtasks });
 });
 
 export const PATCH = route(async (req, user, p) => {

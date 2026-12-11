@@ -1,7 +1,7 @@
 'use client';
 import { askConfirm, askText } from '../dialogs';
 import { useCallback, useEffect, useState } from 'react';
-import type { Activity, HandoffPlan, Update } from '@/lib/types';
+import type { Activity, HandoffPlan, Subtask, Update } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
@@ -10,21 +10,23 @@ import { useApp } from '../Shell';
 import { relTime } from '../util';
 import type { BoardApi } from './useBoard';
 import { SendToTeamDialog } from './SendToTeam';
+import { SubtaskList } from './Subtasks';
 
-export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number; onClose: () => void }) {
+export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; itemId: number; onClose: () => void; initialTab?: string | null }) {
   const data = b.data!;
   const item = data.items.find((i) => i.id === itemId)!;
   const { userById, user } = useApp();
   const [sending, setSending] = useState(false);
-  const [tab, setTab] = useState<'updates' | 'info' | 'activity'>('updates');
+  const [tab, setTab] = useState<'subtasks' | 'updates' | 'info' | 'activity'>(initialTab === 'subtasks' || (item.subtask_total ?? 0) > 0 ? 'subtasks' : 'updates');
+  const [subtasks, setSubtasks] = useState<Subtask[] | null>(null);
   const [updates, setUpdates] = useState<Update[] | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await attempt(api<{ updates: Update[]; activity: Activity[] }>(`/items/${itemId}`));
-    if (r) { setUpdates(r.updates); setActivity(r.activity); }
+    const r = await attempt(api<{ updates: Update[]; activity: Activity[]; subtasks: Subtask[] }>(`/items/${itemId}`));
+    if (r) { setUpdates(r.updates); setActivity(r.activity); setSubtasks(r.subtasks); }
   }, [itemId]);
   useEffect(() => { setUpdates(null); load(); }, [load]);
   // Refresh the activity log when the item changes.
@@ -59,14 +61,22 @@ export function ItemPanel({ b, itemId, onClose }: { b: BoardApi; itemId: number;
           <h2><InlineText value={item.name} onSave={(name) => b.updateItem(item.id, { name })} /></h2>
           {user.role !== 'viewer' && <button className="btn send-team" onClick={() => setSending(true)}><Icon name="handoff" />Send to another team</button>}
           <div className="tabs">
-            {(['updates', 'info', 'activity'] as const).map((t) => (
+            {(['subtasks', 'updates', 'info', 'activity'] as const).map((t) => (
               <button key={t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
-                {t === 'updates' ? `Updates${updates?.length ? ` (${updates.length})` : ''}` : t === 'info' ? 'Details' : 'Activity log'}
+                {t === 'subtasks' ? `Subtasks${subtasks?.length ? ` (${subtasks.filter((x) => x.done).length}/${subtasks.length})` : ''}`
+                  : t === 'updates' ? `Updates${updates?.length ? ` (${updates.length})` : ''}` : t === 'info' ? 'Details' : 'Activity log'}
               </button>
             ))}
           </div>
         </header>
         <div className="panel-body">
+          {tab === 'subtasks' && (subtasks === null ? <div className="spinner" /> : (
+            <SubtaskList itemId={item.id} subtasks={subtasks} readOnly={user.role === 'viewer'} onChange={(next) => {
+              setSubtasks(next);
+              // Keep the Table's "2/5" counter in step with the list.
+              b.replaceItem({ ...item, subtask_total: next.length, subtask_done: next.filter((x) => x.done).length });
+            }} />
+          ))}
           {tab === 'updates' && (
             <>
               <div className="composer">

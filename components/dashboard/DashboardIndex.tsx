@@ -52,9 +52,9 @@ export function DashboardIndex({ selected }: { selected?: number }) {
           <div className="row gap dash-tools">
             <div className="search"><Icon name="search" size={15} /><input placeholder="Find a dashboard or board" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Find a dashboard" /></div>
             {wsOptions.length > 1 && (
-              <label className={`filter-pick ${ws ? 'on' : ''}`}><span>Workspace</span>
-                <select aria-label="Workspace" value={ws} onChange={(e) => setWs(e.target.value)}>
-                  <option value="">All workspaces</option>{wsOptions.map(([wid, n]) => <option key={wid} value={wid}>{n}</option>)}
+              <label className={`filter-pick ${ws ? 'on' : ''}`}><span>Department</span>
+                <select aria-label="Department" value={ws} onChange={(e) => setWs(e.target.value)}>
+                  <option value="">All departments</option>{wsOptions.map(([wid, n]) => <option key={wid} value={wid}>{n}</option>)}
                 </select>
               </label>
             )}

@@ -32,7 +32,7 @@ const VIEWS = [
 export type ViewId = (typeof VIEWS)[number]['id'];
 
 export interface ViewProps {
-  b: BoardApi; items: Item[]; openItem: (id: number) => void;
+  b: BoardApi; items: Item[]; openItem: (id: number, tab?: string) => void;
   /** When the view is narrowed to some tasks: the phases to show (null: those with matching tasks). */
   onlyGroups?: number[] | null;
   focused?: boolean;
@@ -87,7 +87,12 @@ export function BoardView({ id }: { id: number }) {
   if (b.error) return <div className="page-pad"><h2>Board unavailable</h2><p className="muted">{b.error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
 
-  const openItem = (itemId: number) => setParam('item', String(itemId));
+  const openItem = (itemId: number, tab?: string) => {
+    const p = new URLSearchParams(params.toString());
+    p.set('item', String(itemId));
+    if (tab) p.set('tab', tab); else p.delete('tab');
+    router.replace(`?${p.toString()}`, { scroll: false });
+  };
   const deleteBoard = async () => {
     setMenuEl(null);
     if (!await askConfirm({ title: 'Delete project', message: `Delete project "${data.board.name}" with all its tasks, phases and measures? This cannot be undone.` })) return;
@@ -175,7 +180,11 @@ export function BoardView({ id }: { id: number }) {
         {view === 'timeline' && <TimelineView {...vp} />}
         {view === 'rollout' && <RolloutView {...vp} />}
       </div>
-      {openId && data.items.some((i) => i.id === openId) && <ItemPanel b={b} itemId={openId} onClose={() => setParam('item', null)} />}
+      {openId && data.items.some((i) => i.id === openId) && <ItemPanel key={openId} b={b} itemId={openId} initialTab={params.get('tab')} onClose={() => {
+        const p = new URLSearchParams(params.toString());
+        p.delete('item'); p.delete('tab');
+        router.replace(`?${p.toString()}`, { scroll: false });
+      }} />}
       {b.askHours && <ActualHoursDialog b={b} itemId={b.askHours} />}
       {showAuto && user.role === 'admin' && <AutomationsDialog b={b} onClose={() => setShowAuto(false)} />}
     </div>
