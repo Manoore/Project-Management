@@ -297,6 +297,8 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   // My projects lists the projects Ada has tasks in
   await page.getByRole('link', { name: 'My projects' }).click();
   await expect(page.locator('.co-table .co-name', { hasText: 'Product launch' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open tasks in Product launch' }).click();
+  await expect(page.locator('.focus-chip')).toContainText('Open tasks assigned to me');
 
   // Mark a task as needing confirmation, then finish it
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();

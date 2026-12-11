@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Subtask } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Avatar, InlineText } from '../cells';
@@ -14,6 +14,10 @@ export function SubtaskList({ itemId, subtasks, readOnly, onChange }: {
   const { users, userById } = useApp();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  // Requests resolve later: always build on the newest list, so a pending add can't undo an edit made meanwhile.
+  const latest = useRef(subtasks);
+  latest.current = subtasks;
+  const apply = (fn: (cur: Subtask[]) => Subtask[]) => { latest.current = fn(latest.current); onChange(latest.current); };
   const done = subtasks.filter((s) => s.done).length;
   const today = todayStr();
 
@@ -23,16 +27,16 @@ export function SubtaskList({ itemId, subtasks, readOnly, onChange }: {
     setBusy(true);
     const s = await attempt(api<Subtask>(`/items/${itemId}/subtasks`, 'POST', { name }));
     setBusy(false);
-    if (s) { onChange([...subtasks, s]); setDraft(''); }
+    if (s) { apply((cur) => [...cur, s]); setDraft(''); }
   };
   const patch = async (s: Subtask, p: Partial<Subtask>) => {
-    onChange(subtasks.map((x) => (x.id === s.id ? { ...x, ...p } : x)));
+    apply((cur) => cur.map((x) => (x.id === s.id ? { ...x, ...p } : x)));
     const r = await attempt(api<Subtask>(`/subtasks/${s.id}`, 'PATCH', p));
-    if (!r) onChange(subtasks);
+    if (!r) apply((cur) => cur.map((x) => (x.id === s.id ? s : x)));
   };
   const remove = async (s: Subtask) => {
-    onChange(subtasks.filter((x) => x.id !== s.id));
-    if (!await attempt(api(`/subtasks/${s.id}`, 'DELETE'))) onChange(subtasks);
+    apply((cur) => cur.filter((x) => x.id !== s.id));
+    if (!await attempt(api(`/subtasks/${s.id}`, 'DELETE'))) apply((cur) => [...cur, s].sort((a, z) => a.position - z.position));
   };
 
   return (

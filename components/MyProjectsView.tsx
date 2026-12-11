@@ -65,8 +65,8 @@ export function MyProjectsView() {
                     <span className="muted small">{p.health.done} of {p.health.total} tasks done</span>
                   </td>
                   <td className="right">
-                    {p.mine.open ? <Link className="count-btn" href={`/boards/${p.id}?only=open`} aria-label={`Open tasks in ${p.name}`}>{p.mine.open} open</Link> : <span className="muted">—</span>}
-                    {p.mine.overdue > 0 && <Link className="count-btn overdue" href={`/boards/${p.id}?only=overdue`}>{p.mine.overdue} overdue</Link>}
+                    {p.mine.open ? <Link className="count-btn" href={`/boards/${p.id}?only=open&mine=1`} aria-label={`Open tasks in ${p.name}`}>{p.mine.open} open</Link> : <span className="muted">—</span>}
+                    {p.mine.overdue > 0 && <Link className="count-btn overdue" href={`/boards/${p.id}?only=overdue&mine=1`}>{p.mine.overdue} overdue</Link>}
                   </td>
                   <td>{p.health.nextDate ? <><strong>{shortDate(p.health.nextDate)}</strong><span className="muted small">{p.health.nextLabel}</span></> : <span className="muted">—</span>}</td>
                 </tr>
