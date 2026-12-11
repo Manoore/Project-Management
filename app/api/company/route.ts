@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { q } from '@/lib/db';
 import { json, route, requireFeature } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
@@ -8,7 +9,8 @@ import { canSeeHandoff } from '@/lib/handoff-access';
 
 export const GET = route(async (_req, user) => {
   requireFeature(user, 'company', 'report');
-  await runTimedRules();
+  // Alerts run after the response is sent, so a page never waits on them.
+  after(() => runTimedRules());
   const [boards, items, users, settings] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
        FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),

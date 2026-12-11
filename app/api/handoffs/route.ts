@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { q } from '@/lib/db';
 import { json, route, requireFeature } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
@@ -8,7 +9,8 @@ import { HttpError } from '@/lib/api';
 
 export const GET = route(async (_req, user) => {
   requireFeature(user, 'handoffs', 'report');
-  await runTimedRules();
+  // Alerts run after the response is sent, so a page never waits on them.
+  after(() => runTimedRules());
   const [open, recent, settings] = await Promise.all([
     q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`),
     q<Handoff>(`${HANDOFF_SELECT} WHERE h.status <> 'open' AND h.resolved_at > NOW() - INTERVAL '30 days' ORDER BY h.resolved_at DESC`),

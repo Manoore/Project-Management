@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { q } from '@/lib/db';
 import { json, route } from '@/lib/api';
 import { HANDOFF_SELECT, runTimedRules } from '@/lib/handoffs';
@@ -10,7 +11,8 @@ export const GET = route(async (_req, user) => {
      FROM wm_items i JOIN wm_boards b ON b.id = i.board_id JOIN wm_groups g ON g.id = i.group_id
      WHERE EXISTS (SELECT 1 FROM jsonb_each(i.values) e WHERE jsonb_typeof(e.value) = 'array' AND e.value @> to_jsonb($1::int))
      ORDER BY i.updated_at DESC LIMIT 500`, [user.id]);
-  await runTimedRules();
+  // Alerts run after the response is sent, so a page never waits on them.
+  after(() => runTimedRules());
   const confirm = await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' AND h.to_user = $1 ORDER BY h.due NULLS LAST`, [user.id]);
   return json({ items, confirm });
 });

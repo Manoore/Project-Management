@@ -157,14 +157,24 @@ UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo
   WHERE b.workspace_id = w.id AND u.email LIKE '%@demo.loomwork.invalid');
 `;
 
+// Changes whenever SCHEMA does.
+const SCHEMA_VERSION = (() => { let h = 0; for (let i = 0; i < SCHEMA.length; i++) h = (h * 31 + SCHEMA.charCodeAt(i)) | 0; return `v${(h >>> 0).toString(36)}`; })();
+
 function ready(): Promise<void> {
   if (!globalForPool.loomReady) {
     globalForPool.loomReady = (async () => {
       const c = await pool().connect();
       try {
+        // A cold start only replays the schema when it has changed since the last run: one quick read instead of ~30 statements.
+        const cur = await c.query<{ value: string }>("SELECT value FROM wm_settings WHERE key = 'schema_version'").catch(() => null);
+        if (cur?.rows[0]?.value === SCHEMA_VERSION) return;
         await c.query('SELECT pg_advisory_lock(727001)');
-        await c.query(SCHEMA);
-        await c.query('SELECT pg_advisory_unlock(727001)');
+        try {
+          await c.query(SCHEMA);
+          await c.query("INSERT INTO wm_settings (key, value) VALUES ('schema_version', to_jsonb($1::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [SCHEMA_VERSION]);
+        } finally {
+          await c.query('SELECT pg_advisory_unlock(727001)');
+        }
       } finally {
         c.release();
       }
