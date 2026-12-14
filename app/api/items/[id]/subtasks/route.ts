@@ -1,7 +1,12 @@
-import { tx } from '@/lib/db';
+import { q, tx } from '@/lib/db';
 import { body, id, json, route, HttpError } from '@/lib/api';
 import { cleanSubtaskPatch, SUBTASK_COLS } from '@/lib/subtasks';
 import type { Subtask } from '@/lib/types';
+
+/** A task's subtasks, in order. */
+export const GET = route(async (_req, _user, p) => {
+  return json(await q<Subtask>(`SELECT ${SUBTASK_COLS} FROM wm_subtasks WHERE item_id = $1 ORDER BY position, id`, [id(p.id)]));
+});
 
 /** Adds a subtask to the end of a task's list. */
 export const POST = route(async (req, user, p) => {

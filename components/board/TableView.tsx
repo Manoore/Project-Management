@@ -1,7 +1,7 @@
 'use client';
 import { useApp } from '../Shell';
 import { askConfirm, askText } from '../dialogs';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
 import { COLUMN_TYPES, PALETTE } from '@/lib/types';
 import { Icon } from '../Icon';
@@ -10,6 +10,9 @@ import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
 import { openSteps } from './WaitsOn';
+import { SubtaskList } from './Subtasks';
+import { api, attempt } from '../api';
+import type { Subtask } from '@/lib/types';
 import type { ViewProps } from './BoardView';
 
 const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
@@ -23,6 +26,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const waiting = (i: Item) => openSteps(i, data.items, cols);
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<number[]>([]);
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [sort, setSort] = useState<Sort>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -83,14 +87,15 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                   <span className="cell chk"><input type="checkbox" checked={allSel} onChange={() => setSelected(allSel ? selected.filter((id) => !ordered.some((i) => i.id === id)) : [...new Set([...selected, ...ordered.map((i) => i.id)])])} aria-label="Select all" /></span>
                   <span className="cell name-head">
                     <button className="sort-btn" onClick={() => setSort(sort?.col === '__name' ? (sort.dir === 1 ? { col: '__name', dir: -1 } : null) : { col: '__name', dir: 1 })}>
-                      Item{sort?.col === '__name' && (sort.dir === 1 ? ' ↑' : ' ↓')}
+                      Task{sort?.col === '__name' && (sort.dir === 1 ? ' ↑' : ' ↓')}
                     </button>
                   </span>
                   {cols.map((c) => <ColumnHeader key={c.id} col={c} b={b} sort={sort} setSort={setSort} />)}
                   <span className="cell add-col"><AddColumn b={b} /></span>
                 </div>
                 {ordered.map((i) => (
-                  <div key={i.id} role="row"
+                  <Fragment key={i.id}>
+                  <div role="row"
                     className={`grid-row item ${selected.includes(i.id) ? 'selected' : ''} ${dropTarget === `i${i.id}` ? 'drop-before' : ''} ${drag === i.id ? 'dragging' : ''}`}
                     draggable={!sort} onDragStart={(e) => { setDrag(i.id); e.dataTransfer.effectAllowed = 'move'; }}
                     onDragEnd={() => { setDrag(null); setDropTarget(null); }}
@@ -99,7 +104,10 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                     <span className="gbar" />
                     <span className="cell chk"><input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.name}`} /></span>
                     <span className="cell name">
-                      <InlineText value={i.name} onSave={(name) => b.updateItem(i.id, { name })} />
+                      <button className={`sub-toggle ${expanded[i.id] ? 'open' : ''} ${(i.subtask_total ?? 0) > 0 ? 'has' : ''}`} aria-expanded={!!expanded[i.id]}
+                        aria-label={`${expanded[i.id] ? 'Hide' : 'Show'} subtasks of ${i.name}`} title={expanded[i.id] ? 'Hide subtasks' : 'Show and add subtasks'}
+                        onClick={() => setExpanded((x) => ({ ...x, [i.id]: !x[i.id] }))}><Icon name="chevron" size={13} /></button>
+                      <button className="task-name" onClick={() => openItem(i.id)} title="Open task">{i.name}</button>
                       <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
                         <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
                       </button>
@@ -123,6 +131,8 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                     ))}
                     <span className="cell" />
                   </div>
+                  {expanded[i.id] && <NestedSubtasks b={b} item={i} />}
+                  </Fragment>
                 ))}
                 <AddItemRow onAdd={(name) => b.addItem(g.id, name)} onDragOver={() => drag !== null && setDropTarget(`g${g.id}`)} highlight={dropTarget === `g${g.id}`} />
                 <SummaryRow cols={cols} rows={rows} />
@@ -134,7 +144,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
       <button className="btn ghost add-group" onClick={() => b.addGroup()}><Icon name="plus" />Add new phase</button>
       {selected.length > 0 && (
         <div className="bulk-bar" role="toolbar">
-          <span className="bulk-count">{selected.length}</span><span>{selected.length === 1 ? 'item' : 'items'} selected</span>
+          <span className="bulk-count">{selected.length}</span><span>{selected.length === 1 ? 'task' : 'tasks'} selected</span>
           <select value="" onChange={(e) => { if (e.target.value) { b.moveItems(selected, Number(e.target.value)); setSelected([]); } }} aria-label="Move to phase">
             <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
@@ -155,7 +165,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
         <Icon name={collapsed ? 'chevron' : 'down'} />
       </button>
       <h3 style={{ color: g.color }}><InlineText value={g.title} onSave={(title) => b.updateGroup(g.id, { title })} /></h3>
-      <span className="muted small">{count} {count === 1 ? 'item' : 'items'}</span>
+      <span className="muted small">{count} {count === 1 ? 'task' : 'tasks'}</span>
       <button className="icon-btn group-menu" onClick={(e) => setEl(e.currentTarget)} aria-label="Group menu"><Icon name="dots" /></button>
       {el && (
         <Popover anchor={el} onClose={() => setEl(null)} width={220}>
@@ -305,6 +315,21 @@ function CollapsedSummary({ cols, rows }: { cols: Column[]; rows: Item[] }) {
         const n = rows.filter((r) => r.values[status.id] === l.id).length;
         return <span key={l.id} className="pill tiny" style={{ background: l.color, color: onColor(l.color) }}>{n} {l.label.toLowerCase()}</span>;
       })}
+    </div>
+  );
+}
+
+/** A task's subtasks, shown as rows nested under it in the table. */
+function NestedSubtasks({ b, item }: { b: ViewProps['b']; item: Item }) {
+  const { user } = useApp();
+  const [subs, setSubs] = useState<Subtask[] | null>(null);
+  useEffect(() => { attempt(api<Subtask[]>(`/items/${item.id}/subtasks`)).then((r) => setSubs(r ?? [])); }, [item.id]);
+  return (
+    <div className="nested-subtasks" role="group" aria-label={`Subtasks of ${item.name}`}>
+      {subs === null ? <div className="spinner small" /> : (
+        <SubtaskList itemId={item.id} subtasks={subs} readOnly={user.role === 'viewer'}
+          onChange={(next) => { setSubs(next); b.replaceItem({ id: item.id, subtask_total: next.length, subtask_done: next.filter((s) => s.done).length } as Item); }} />
+      )}
     </div>
   );
 }

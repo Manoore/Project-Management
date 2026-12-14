@@ -1,6 +1,7 @@
 import { hasFeature, type Feature } from './features';
 import { NextResponse } from 'next/server';
 import { currentUser } from './auth';
+import { dbTiming } from './db';
 import type { User } from './types';
 
 export class HttpError extends Error {
@@ -15,19 +16,24 @@ type Ctx = { params: Promise<Record<string, string>> };
 
 /** Wraps a route handler: requires a signed-in user and turns errors into JSON responses. */
 export function route(fn: (req: Request, user: User, params: Record<string, string>) => Promise<Response>) {
-  return async (req: Request, ctx: Ctx) => {
-    try {
-      const user = await currentUser();
-      if (!user) return json({ error: 'Please sign in' }, 401);
-      // Viewers can look at everything but change only their own account and notifications.
-      const path = new URL(req.url).pathname;
-      if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications)\//.test(path + '/')) {
-        return json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
+  return (req: Request, ctx: Ctx) => {
+    const timing = { n: 0, ms: 0 };
+    const t0 = performance.now();
+    return dbTiming.run(timing, async () => {
+      let res: Response;
+      try {
+        const user = await currentUser();
+        if (!user) res = json({ error: 'Please sign in' }, 401);
+        // Viewers can look at everything but change only their own account and notifications.
+        else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications)\//.test(new URL(req.url).pathname + '/')) {
+          res = json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
+        } else res = await fn(req, user, (await ctx?.params) ?? {});
+      } catch (e) {
+        res = errorResponse(e);
       }
-      return await fn(req, user, (await ctx?.params) ?? {});
-    } catch (e) {
-      return errorResponse(e);
-    }
+      try { res.headers.set('Server-Timing', `db;dur=${timing.ms.toFixed(0)};desc="${timing.n} queries", total;dur=${(performance.now() - t0).toFixed(0)}`); } catch { /* immutable headers */ }
+      return res;
+    });
   };
 }
 

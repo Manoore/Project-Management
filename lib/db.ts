@@ -1,4 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, types, type PoolClient } from 'pg';
+
+/** Per-request database timing, reported to the browser in a Server-Timing header. */
+export const dbTiming = new AsyncLocalStorage<{ n: number; ms: number }>();
+async function timed<T>(p: Promise<T>): Promise<T> {
+  const s = dbTiming.getStore();
+  if (!s) return p;
+  const t = performance.now();
+  try { return await p; } finally { s.n += 1; s.ms += performance.now() - t; }
+}
 
 // Keep DATE values as plain YYYY-MM-DD strings.
 types.setTypeParser(1082, (v: string) => v);
@@ -23,7 +33,7 @@ function pool(): Pool {
 
 export async function q<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
   await ready();
-  const res = await pool().query(text, params);
+  const res = await timed(pool().query(text, params));
   return res.rows as T[];
 }
 
