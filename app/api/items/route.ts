@@ -1,13 +1,13 @@
 import { tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
-import { cleanValue, loadBoard, runAutomations } from '@/lib/board-logic';
+import { cleanValue, loadBoard, runAutomations, syncDoneAt } from '@/lib/board-logic';
 import type { CellValue, Item } from '@/lib/types';
 
 export const POST = route(async (req, user) => {
   const b = await body(req);
   const board = await loadBoard(id(b.board_id));
   const groupId = id(b.group_id);
-  const name = text(b.name, 'Item name', 255);
+  const name = text(b.name, 'Task name', 255);
   const values: Record<string, CellValue> = {};
   if (b.values && typeof b.values === 'object') {
     for (const [k, v] of Object.entries(b.values as Record<string, unknown>)) {
@@ -23,8 +23,9 @@ export const POST = route(async (req, user) => {
       'INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
       [board.id, groupId, name, JSON.stringify(values), pos.rows[0].p, user.id]);
     const created = r.rows[0];
-    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1,$2,$3,$4)', [board.id, created.id, user.id, `${user.name} created this item`]);
+    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1,$2,$3,$4)', [board.id, created.id, user.id, `${user.name} created this task`]);
     await runAutomations(c, board, created, { type: 'created' }, user.id);
+    await syncDoneAt(c, board, [created.id]);
     return (await c.query<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at, 0 AS update_count FROM wm_items WHERE id = $1', [created.id])).rows[0];
   });
   return json(item, 201);

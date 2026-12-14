@@ -72,11 +72,15 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
               <ListSelect value={ov.goal} options={goals} empty="Which company goal does this serve?" onChange={(goal) => save({ goal })} />
             </label>
             <label>Department
-              <ListSelect value={ov.department} options={departments} empty="Pick the team that runs it" onChange={(department) => save({ department })} />
+              <ListSelect value={ov.department} options={departments} empty="Pick the department that runs it" onChange={(department) => save({ department })} />
             </label>
             {person('owner_id', 'Project owner')}
             <label>Start<input type="date" value={ov.start} onChange={(e) => save({ start: e.target.value })} /></label>
             <label>Go-live<input type="date" value={ov.go_live} onChange={(e) => save({ go_live: e.target.value })} /></label>
+            <label>Compliance goal (%)
+              <input type="number" min={1} max={100} defaultValue={ov.compliance_goal ?? 90} key={ov.compliance_goal ?? 90}
+                onBlur={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= 100 && n !== (ov.compliance_goal ?? 90)) save({ compliance_goal: n }); else e.target.value = String(ov.compliance_goal ?? 90); }} />
+            </label>
           </fieldset>
           <ScopePicker b={b} readOnly={readOnly} all={locations} isAdmin={user.role === 'admin'} />
         </section>

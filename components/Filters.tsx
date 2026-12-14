@@ -88,7 +88,7 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
   return (
     <div className="filter-bar no-print" role="group" aria-label="Filters">
       {show.includes('goal') && pick('goal', 'Goal', 'All goals', goalList)}
-      {show.includes('department') && pick('department', 'Team', 'All teams', deptList)}
+      {show.includes('department') && pick('department', 'Department', 'All departments', deptList)}
       {show.includes('region') && pick('region', 'Region', 'All regions', regions)}
       {show.includes('location') && pick('location', 'Clinic', 'All clinics', clinics)}
       {active && <button className="link-btn" onClick={onClear}>Clear filters</button>}

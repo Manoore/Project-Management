@@ -104,7 +104,7 @@ export function BoardView({ id }: { id: number }) {
   const newItem = async () => {
     const g = data.groups[0];
     if (!g) return;
-    const item = await b.addItem(g.id, 'New item', undefined, true);
+    const item = await b.addItem(g.id, 'New task', undefined, true);
     if (item) openItem(item.id);
   };
   const activeFilters = people.length + statusFilter.length;
@@ -130,8 +130,8 @@ export function BoardView({ id }: { id: number }) {
           ))}
         </div>
         {view !== 'overview' && <div className="toolbar">
-          <button className="btn primary" onClick={newItem}><Icon name="plus" />New item</button>
-          <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
+          <button className="btn primary" onClick={newItem}><Icon name="plus" />New task</button>
+          <div className="search"><Icon name="search" size={15} /><input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search tasks" /></div>
           <button className={`btn ghost ${people.length ? 'on' : ''}`} onClick={(e) => setPersonEl(e.currentTarget)}><Icon name="person" />Person{people.length ? ` (${people.length})` : ''}</button>
           {statusCol && <button className={`btn ghost ${statusFilter.length ? 'on' : ''}`} onClick={(e) => setFilterEl(e.currentTarget)}><Icon name="filter" />Filter{statusFilter.length ? ` (${statusFilter.length})` : ''}</button>}
           {(focus || mineOnly) && <span className="focus-chip">Showing: {focus ? focusLabel(focus, data.groups.find((g) => g.id === phaseId)?.title) : 'Tasks'}{mineOnly ? ' assigned to me' : ''}
@@ -143,7 +143,7 @@ export function BoardView({ id }: { id: number }) {
       {personEl && (
         <Popover anchor={personEl} onClose={() => setPersonEl(null)} width={240}>
           <div className="person-picker">
-            <p className="muted small">Show items assigned to</p>
+            <p className="muted small">Show tasks assigned to</p>
             {users.map((u) => (
               <button key={u.id} className={people.includes(u.id) ? 'on' : ''} onClick={() => setPeople(people.includes(u.id) ? people.filter((x) => x !== u.id) : [...people, u.id])}>
                 <Avatar user={u} size={24} /><span>{u.name}</span>{people.includes(u.id) && <Icon name="check" size={14} />}

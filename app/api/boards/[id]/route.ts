@@ -9,7 +9,7 @@ export const GET = route(async (_req, _u, p) => {
   const board = await loadBoard(id(p.id));
   const [groups, items, automations, rollout] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
-    q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.created_at, i.updated_at,
+    q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.depends_on, i.created_at, i.updated_at,
                (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count,
                (SELECT COUNT(*) FROM wm_subtasks s WHERE s.item_id = i.id) AS subtask_total,
                (SELECT COUNT(*) FROM wm_subtasks s WHERE s.item_id = i.id AND s.done) AS subtask_done
@@ -25,7 +25,7 @@ export const PATCH = route(async (req, _u, p) => {
   const boardId = id(p.id);
   await loadBoard(boardId);
   const b = await body(req);
-  if (b.name !== undefined) await q('UPDATE wm_boards SET name = $1 WHERE id = $2', [text(b.name, 'Board name', 80), boardId]);
+  if (b.name !== undefined) await q('UPDATE wm_boards SET name = $1 WHERE id = $2', [text(b.name, 'Project name', 80), boardId]);
   if (b.description !== undefined) await q('UPDATE wm_boards SET description = $1 WHERE id = $2', [text(b.description, 'Description', 2000, true), boardId]);
   if (b.overview !== undefined) {
     // Merge only the fields sent into the stored overview, under a row lock, so concurrent edits keep each other.

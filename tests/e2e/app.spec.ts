@@ -18,6 +18,19 @@ test('sign up lands on My work with a sample board', async ({ page }) => {
   await signUp(page, 'Ada Owner', `ada-${stamp}@example.com`);
   await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Ada/ })).toBeVisible();
   await expect(page.locator('.ws-items a', { hasText: 'Product launch' })).toBeVisible();
+  // Dashboards and Ideas start turned off for everyone; an admin turns them back on
+  await expect(page.getByRole('link', { name: 'Dashboards' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Ideas' })).toHaveCount(0);
+  await page.goto('/ideas');
+  await expect(page.getByText('Ideas is turned off for now.')).toBeVisible();
+  await page.getByRole('link', { name: 'Admin' }).click();
+  await page.getByRole('button', { name: 'Roles', exact: true }).click();
+  await page.getByLabel('Show Dashboards').click();
+  await expect(page.getByLabel('Show Dashboards')).toBeChecked();
+  await page.getByLabel('Show Ideas').click();
+  await expect(page.getByLabel('Show Ideas')).toBeChecked();
+  await expect(page.getByRole('link', { name: 'Ideas' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dashboards' })).toBeVisible();
   // Help & questions: topics, answers that open, and search
   await page.getByRole('link', { name: 'Help & questions' }).click();
   await expect(page.getByRole('heading', { name: 'Help & questions' })).toBeVisible();
@@ -38,7 +51,7 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await expect(page.locator('.grid-row.item').first()).toBeVisible();
 
   // Add an item to the first group
-  const add = page.getByLabel('Add item').first();
+  const add = page.getByLabel('Add task').first();
   await add.fill('Record demo video');
   await add.press('Enter');
   const row = page.locator('.grid-row.item', { hasText: 'Record demo video' });
@@ -59,8 +72,25 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(page.locator('.update', { hasText: 'Script approved' })).toBeVisible();
   await page.getByRole('tab', { name: 'Activity log' }).or(page.locator('.item-panel .tab', { hasText: 'Activity log' })).first().click();
-  await expect(page.locator('.activity li', { hasText: 'Automation updated this item' })).toBeVisible();
+  await expect(page.locator('.activity li', { hasText: 'Automation updated this task' })).toBeVisible();
   await page.getByLabel('Close panel').click();
+
+  // Linked steps: a task can wait on another; the table shows it until that one is done
+  await page.getByLabel('Open Set up analytics events').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByLabel('Add a step this waits on').selectOption({ label: 'Finalize launch messaging' });
+  await expect(page.locator('.dep-list li', { hasText: 'Finalize launch messaging' })).toContainText('Not done yet');
+  await page.getByLabel('Close panel').click();
+  const waits = page.getByRole('button', { name: 'Set up analytics events waits on 1 step' });
+  await expect(waits).toBeVisible();
+  await waits.click();
+  await expect(page.locator('.dep-list li', { hasText: 'Finalize launch messaging' })).toBeVisible();
+  await page.getByLabel('Close panel').click();
+  const finalize = page.locator('.grid-row.item', { hasText: 'Finalize launch messaging' });
+  await finalize.locator('.cell-status').first().click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(waits).toHaveCount(0);
 
   // Add a numbers column
   await page.getByLabel('Add column').first().click();
@@ -137,7 +167,7 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await page.getByRole('button', { name: 'Automation rules' }).click();
   await expect(page.locator('.recipes li').first()).toContainText('When Status changes to Done');
   // Admins add rules from here: pick a board, and its automation builder opens
-  await page.getByLabel('Board for the new rule').selectOption({ index: 1 });
+  await page.getByLabel('Project for the new rule').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Add rule' }).click();
   await expect(page.locator('.modal h2', { hasText: 'Automations' })).toBeVisible();
   await page.locator('.modal').getByLabel('Close').click();
@@ -255,7 +285,7 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.getByRole('button', { name: "I'm stuck on Plan webinar" }).click();
   await page.getByLabel('What do you need?').fill('Waiting on budget');
   await page.getByRole('button', { name: 'Mark stuck' }).click();
-  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toContainText('Blocked');
+  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toContainText('Stuck');
 });
 
 test('in-app dialogs, and handoffs between teams', async ({ page }) => {
@@ -366,9 +396,9 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.goto('/admin?tab=lists');
   await expect(page.locator('.chip-list li', { hasText: 'Awareness of services' })).toBeVisible();
   await expect(page.locator('.loc-table tr', { hasText: 'Lakeside' })).toBeVisible();
-  const opt = page.getByLabel('Status options for new boards option 1');
+  const opt = page.getByLabel('Status options for new projects option 1');
   await opt.fill('To do');
-  await page.locator('.admin-card', { hasText: 'Status options for new boards' }).getByRole('button', { name: 'Save' }).click();
+  await page.locator('.admin-card', { hasText: 'Status options for new projects' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast', { hasText: 'Settings saved' })).toBeVisible();
 
   // Company view groups demo projects by workspace, or by goal
@@ -401,7 +431,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
 
   // Teams and workload: Operations people, with hours over the next weeks
-  await page.getByRole('link', { name: 'Teams & workload' }).click();
+  await page.getByRole('link', { name: 'Workload', exact: true }).click();
   await page.getByRole('tab', { name: 'Operations' }).click();
   const maya = page.locator('tr', { hasText: 'Maya Torres' });
   await expect(maya).toBeVisible();
@@ -420,9 +450,9 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
 
   // Send a task to another team from its panel
   await page.locator('.grid-row.item').first().locator('[aria-label^="Open "]').click();
-  await page.getByRole('button', { name: 'Send to another team' }).click();
-  const send = page.getByRole('dialog', { name: 'Send to another team' });
-  const teamPick = send.getByLabel('Team', { exact: true });
+  await page.getByRole('button', { name: 'Send to another department' }).click();
+  const send = page.getByRole('dialog', { name: 'Send to another department' });
+  const teamPick = send.getByLabel('Department', { exact: true });
   await teamPick.selectOption({ index: 1 });
   await send.getByLabel('Person', { exact: true }).selectOption({ index: 1 });
   await send.getByLabel('What do you need from them?').fill('Check water stations');
@@ -436,7 +466,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
 
   // Who has what: tasks by team and person, split by status or phase
   await expect(page.getByRole('link', { name: 'Who has what' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Teams & workload' }).click();
+  await page.getByRole('link', { name: 'Workload', exact: true }).click();
   await page.getByRole('group', { name: 'View' }).getByRole('link', { name: 'Who has what' }).click();
   await expect(page).toHaveURL(/\/teams\?view=tasks/);
   await expect(page.locator('.assign-table tr', { hasText: 'Operations' })).toBeVisible();
@@ -464,6 +494,23 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
   await expect(page.locator('.score-table')).toContainText('Water offered in waiting room');
+  // The outcome sits beside the score, and the cut-offs follow the project's compliance goal
+  await expect(page.locator('.outcome', { hasText: 'Clinics at 90%+ compliance' })).toContainText('Today');
+  await expect(page.locator('.band-goal', { hasText: '90%+ at goal' })).toBeVisible();
+  await page.getByRole('link', { name: 'Compliance goal 90%' }).click();
+  await page.getByLabel('Compliance goal (%)').fill('95');
+  const saved = page.waitForResponse((r) => r.url().includes('/api/boards/') && r.request().method() === 'PATCH');
+  await page.getByLabel('Compliance goal (%)').blur();
+  expect((await saved).ok()).toBe(true);
+  await page.getByRole('link', { name: 'Scorecards' }).click();
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
+  await expect(page.locator('.band-goal', { hasText: '95%+ at goal' })).toBeVisible();
+  await expect(page.locator('.band-coach', { hasText: '75 to 94% coach' })).toBeVisible();
+  // A project without clinics is scored from tasks done on time; nobody types it in
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Product launch' });
+  await expect(page.getByText('the share of its tasks due that month that were done by their due date')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Questions/ })).toHaveCount(0);
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await page.locator('tr', { hasText: 'Hospitality standard' }).getByRole('button', { name: 'Open review' }).click();
   await page.getByRole('dialog').locator('textarea').fill('Most regions improved; South still needs training.');
   await page.getByRole('button', { name: 'Continue as planned' }).click();

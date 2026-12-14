@@ -3,7 +3,7 @@ import { body, id, json, route, HttpError } from '@/lib/api';
 
 export const POST = route(async (req) => {
   const b = await body(req);
-  if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500) throw new HttpError(400, 'Select some items');
+  if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500) throw new HttpError(400, 'Select some tasks');
   const ids = b.ids.map(id);
   if (b.action === 'delete') await q('DELETE FROM wm_items WHERE id = ANY($1)', [ids]);
   else if (b.action === 'move') {

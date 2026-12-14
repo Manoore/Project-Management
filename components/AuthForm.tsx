@@ -28,7 +28,7 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
           ))}
         </div>
         <h2>Plan it, track it, ship it.</h2>
-        <p>Boards, timelines and dashboards that keep the whole team in step.</p>
+        <p>Projects, tasks and timelines that keep every department in step.</p>
       </div>
       <form className="auth-card" onSubmit={submit}>
         <div className="brand"><Logo size={34} /><span>Loomwork</span></div>

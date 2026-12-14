@@ -33,13 +33,13 @@ export function SendToTeamDialog({ b, itemId, onClose, onSent }: { b: BoardApi; 
   };
 
   return (
-    <Modal title="Send to another team" onClose={onClose}>
+    <Modal title="Send to another department" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <p className="muted small">Sending <strong>{item.name}</strong>. The person you pick gets a task on their list and a notification. When they finish it or answer on the Handoffs page, you&apos;re told.</p>
         <fieldset className="idea-form" disabled={busy}>
           <label>Team
-            <select required autoFocus aria-label="Team" value={f.to_team} onChange={(e) => set({ to_team: e.target.value, to_user: 0 })}>
-              <option value="">{teams.length ? 'Pick a team' : 'No teams yet'}</option>
+            <select required autoFocus aria-label="Department" value={f.to_team} onChange={(e) => set({ to_team: e.target.value, to_user: 0 })}>
+              <option value="">{teams.length ? 'Pick a department' : 'No departments yet'}</option>
               {teams.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
@@ -59,7 +59,7 @@ export function SendToTeamDialog({ b, itemId, onClose, onSent }: { b: BoardApi; 
             <textarea rows={4} maxLength={2000} value={f.note} placeholder="Anything they need to know: links, quantities, who to call" onChange={(e) => set({ note: e.target.value })} />
           </label>
         </fieldset>
-        {routed && !routed.length && <p className="muted small">{fromTeam || 'Your team'} has no handoff routes yet. An admin sets them in Admin → Handoffs.</p>}
+        {routed && !routed.length && <p className="muted small">{fromTeam || 'Your department'} has no handoff routes yet. An admin sets them in Admin → Handoffs.</p>}
         <div className="row gap idea-actions">
           <span className="grow" />
           <button type="button" className="btn" onClick={onClose}>Cancel</button>

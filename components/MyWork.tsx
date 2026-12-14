@@ -48,7 +48,7 @@ export function MyWork() {
   const setStatus = async (r: Row, pick: 'done' | 'stuck') => {
     const st = statusOf(r);
     const label = st?.labels?.find((l) => (pick === 'done' ? l.done : isBlockedLabel(l)));
-    if (!st || !label) { toast(`This board has no ${pick === 'done' ? 'done' : 'stuck'} status`); return false; }
+    if (!st || !label) { toast(`This project has no ${pick === 'done' ? 'done' : 'stuck'} status`); return false; }
     const item = await attempt(api<Item>(`/items/${r.id}`, 'PATCH', { values: { [st.id]: label.id } }));
     if (item) setRows((rs) => rs?.map((x) => (x.id === r.id ? { ...x, values: item.values } : x)) ?? null);
     const actual = hoursColumns(r.columns).actual;
@@ -60,15 +60,15 @@ export function MyWork() {
     <div className="page-pad my-work">
       <h1>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {user.name.split(' ')[0]}</h1>
       <p className="muted">
-        Your week across {boards.length} {boards.length === 1 ? 'board' : 'boards'}
+        Your week across {boards.length} {boards.length === 1 ? 'project' : 'projects'}
         {rows && <>: <strong className={overdue ? 'overdue' : ''}>{overdue} overdue</strong>, {dueWeek} due by {shortDate(weekEnd)}{confirm.length ? `, ${confirm.length} to confirm for others` : ''}.</>}
       </p>
       <div className="row gap toolbar">
-        <label className="row gap-s"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done items</label>
+        <label className="row gap-s"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done tasks</label>
       </div>
       {confirm.length > 0 && (
         <section className="mw-section">
-          <h2>To confirm for others <span className="muted small">{confirm.length}</span><span className="muted small"> · Created when another team finished its part</span></h2>
+          <h2>To confirm for others <span className="muted small">{confirm.length}</span><span className="muted small"> · Created when another department finished its part</span></h2>
           <ul>
             {confirm.map((h) => (
               <li key={h.id} className="mw-row mw-confirm">
@@ -80,7 +80,7 @@ export function MyWork() {
                 <span className="mw-actions">
                   <button className="btn ghost" onClick={() => setAnswering(h)} aria-label={`Not right: ${h.ask}`}>Not right</button>
                   <button className="btn" aria-label={`Confirm ${h.ask}`} onClick={async () => {
-                    if (await attempt(api(`/handoffs/${h.id}`, 'POST', { answer: 'confirm' }))) { toast('Confirmed. The sending team has been told.'); load(); }
+                    if (await attempt(api(`/handoffs/${h.id}`, 'POST', { answer: 'confirm' }))) { toast('Confirmed. The sending department has been told.'); load(); }
                   }}><Icon name="check" size={14} />Confirm</button>
                 </span>
               </li>
@@ -163,7 +163,7 @@ function NotRightDialog({ h, onClose, onDone }: { h: Handoff; onClose: () => voi
     <Modal title="What's not right?" onClose={onClose}>
       <form className="form-stack" onSubmit={async (e) => {
         e.preventDefault();
-        if (await attempt(api(`/handoffs/${h.id}`, 'POST', { answer: 'not_right', note }))) { toast('Sent back to the other team'); onDone(); }
+        if (await attempt(api(`/handoffs/${h.id}`, 'POST', { answer: 'not_right', note }))) { toast('Sent back to the other department'); onDone(); }
       }}>
         <p className="muted">“{h.item_name}” goes back to the team that sent it, marked as stuck, with your note.</p>
         <label className="pw-label">Note<textarea autoFocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Only 3 of the 5 signs arrived" /></label>

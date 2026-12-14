@@ -13,7 +13,7 @@ export const POST = route(async (req, user, p) => {
     const idea = (await c.query<Idea>('SELECT * FROM wm_ideas WHERE id = $1 FOR UPDATE', [iid])).rows[0];
     if (!idea) throw new HttpError(404, 'Idea not found');
     if (idea.board_id) throw new HttpError(409, 'This idea is already a project');
-    if (!(await c.query('SELECT 1 FROM wm_workspaces WHERE id = $1', [ws])).rowCount) throw new HttpError(404, 'Workspace not found');
+    if (!(await c.query('SELECT 1 FROM wm_workspaces WHERE id = $1', [ws])).rowCount) throw new HttpError(404, 'Department not found');
     const name = text(b.name ?? idea.title, 'Project name', 80);
     const newBoard = await createBoard(c, ws, name, user.id);
     const extra = Object.entries(idea.details ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');

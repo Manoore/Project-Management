@@ -12,13 +12,13 @@ import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { shortDate } from './util';
 
-const NO_TEAM = 'No team set';
+const NO_TEAM = 'No department set';
 
 /** The page title and the switch between its two views: hours (who has room) and task counts (who has what). */
 export function TeamsHeader({ view }: { view: 'room' | 'tasks' }) {
   return (
     <div className="row gap teams-head">
-      <h1>Teams and workload</h1>
+      <h1>Workload by department</h1>
       <div className="seg push" role="group" aria-label="View">
         <Link href="/teams" className={view === 'room' ? 'on' : ''} aria-current={view === 'room' ? 'page' : undefined}>Who has room</Link>
         <Link href="/teams?view=tasks" className={view === 'tasks' ? 'on' : ''} aria-current={view === 'tasks' ? 'page' : undefined}>Who has what</Link>
@@ -64,24 +64,24 @@ export function TeamsView() {
   return (
     <div className="page-pad teams">
       <TeamsHeader view="room" />
-      <p className="muted">What each team owes, who has room, and who is overloaded, before a new project is handed out.</p>
+      <p className="muted">What each department owes, who has room, and who is overloaded, before a new project is handed out.</p>
       <div className="tabs team-tabs" role="tablist">
         {teams.map((t) => <button key={t} role="tab" aria-selected={t === active} className={t === active ? 'tab active' : 'tab'} onClick={() => setTeam(t)}>{t}</button>)}
       </div>
-      {!departments.length && user.role === 'admin' && <p className="muted small">Add your teams in <Link href="/admin?tab=lists">Admin → Dropdown lists → Departments</Link>, then put each person in one below.</p>}
+      {!departments.length && user.role === 'admin' && <p className="muted small">Add your departments in <Link href="/admin?tab=lists">Admin → Dropdown lists → Departments</Link>, then put each person in one below.</p>}
 
       <div className="co-stats team-stats">
-        <div className="co-stat"><strong>{sum((p) => p.open)}</strong><span className="co-stat-label">Open tasks</span><span className="muted small">Assigned to this team</span></div>
+        <div className="co-stat"><strong>{sum((p) => p.open)}</strong><span className="co-stat-label">Open tasks</span><span className="muted small">Assigned to this department</span></div>
         <div className="co-stat"><strong style={{ color: sum((p) => p.overdue) ? HEALTH.behind.color : undefined }}>{sum((p) => p.overdue)}</strong><span className="co-stat-label">Overdue</span><span className="muted small">Still open past the due date</span></div>
-        <div className="co-stat"><strong>{fmt(plannedNow)} <span className="of">of {fmt(available)} hr</span></strong><span className="co-stat-label">Project hours this week</span><span className="muted small">Planned vs available, whole team</span></div>
-        <Link href={canOpenHandoffs(user, handoffAccess) ? '/handoffs' : '/'} className="co-stat"><strong>{sum((p) => p.confirmations)}</strong><span className="co-stat-label">Confirmations waiting</span><span className="muted small">Other teams are waiting on us</span></Link>
+        <div className="co-stat"><strong>{fmt(plannedNow)} <span className="of">of {fmt(available)} hr</span></strong><span className="co-stat-label">Project hours this week</span><span className="muted small">Planned vs available, whole department</span></div>
+        <Link href={canOpenHandoffs(user, handoffAccess) ? '/handoffs' : '/'} className="co-stat"><strong>{sum((p) => p.confirmations)}</strong><span className="co-stat-label">Confirmations waiting</span><span className="muted small">Other departments are waiting on us</span></Link>
       </div>
 
       <section className="co-goal">
         <header><h2>Who has room</h2><span className="muted small">Planned project hours, next 4 weeks</span>
           <span className="push legend-inline">{Object.values(LEVEL).map((l) => <span key={l.label}><i style={{ background: l.bg, borderColor: l.color }} />{l.label}</span>)}</span>
         </header>
-        {people.length === 0 ? <p className="muted">Nobody is on this team yet.</p> : (
+        {people.length === 0 ? <p className="muted">Nobody is in this department yet.</p> : (
           <table className="admin-table co-table load-table">
             <thead><tr>
               <th>Person</th><th>Hours a week for projects</th><th className="right">Open</th><th className="right">Overdue</th>
@@ -97,10 +97,10 @@ export function TeamsView() {
                     <td>
                       <span className="row gap"><Avatar user={userById.get(p.id)} size={26} /><strong>{p.name}</strong></span>
                       {canEdit(p.id) ? (
-                        <select className="team-pick" aria-label={`Team for ${p.name}`} value={p.department} onChange={(e) => savePerson(p, { department: e.target.value })}>
-                          <option value="">No team</option>{[...new Set([...departments, p.department].filter(Boolean))].map((d) => <option key={d} value={d}>{d}</option>)}
+                        <select className="team-pick" aria-label={`Department for ${p.name}`} value={p.department} onChange={(e) => savePerson(p, { department: e.target.value })}>
+                          <option value="">No department</option>{[...new Set([...departments, p.department].filter(Boolean))].map((d) => <option key={d} value={d}>{d}</option>)}
                         </select>
-                      ) : <span className="muted small">{p.department || 'No team'}</span>}
+                      ) : <span className="muted small">{p.department || 'No department'}</span>}
                     </td>
                     <td>{canEdit(p.id)
                       ? <HoursInput value={p.hours_per_week} label={`Hours a week for ${p.name}`} onSave={(n) => savePerson(p, { hours_per_week: n })} />
@@ -127,9 +127,9 @@ export function TeamsView() {
       </section>
 
       <section className="co-goal">
-        <header><h2>This team&apos;s projects</h2><span className="muted small">Projects whose department is {active === NO_TEAM ? 'not set' : active}</span>
+        <header><h2>This department&apos;s projects</h2><span className="muted small">Projects whose department is {active === NO_TEAM ? 'not set' : active}</span>
           <span className="push"><FilterBar show={['goal', 'region', 'location']} filters={places} onChange={setPlaces} onClear={() => setPlaces({ goal: '', region: '', location: '' })} /></span></header>
-        {projects.length === 0 && narrowed ? <p className="muted">No projects of this team match {narrowed}.</p> : projects.length === 0 ? <p className="muted">No projects yet. Set the department on a project&apos;s Overview tab.</p> : (
+        {projects.length === 0 && narrowed ? <p className="muted">No projects of this department match {narrowed}.</p> : projects.length === 0 ? <p className="muted">No projects yet. Set the department on a project&apos;s Overview tab.</p> : (
           <table className="admin-table co-table">
             <thead><tr><th>Project</th><th>Status</th><th className="right">Open tasks</th><th className="right">Hours estimated</th><th className="right">Hours so far</th><th>Finished tasks: est. vs actual</th></tr></thead>
             <tbody>

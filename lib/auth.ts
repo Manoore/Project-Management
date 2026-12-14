@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { one, q } from './db';
+import { cleanFeatures } from './features';
 import { DEFAULT_SETTINGS, PALETTE, PRIORITY_LABELS, STATUS_LABELS, type Label, type Settings, type User } from './types';
 
 const derive = promisify(scrypt);
@@ -39,11 +40,14 @@ export async function destroySession() {
 export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
-  return one<User>(
+  const user = await one<User & { off: unknown }>(
     `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week,
-            u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features
+            u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
+            (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
      WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);
+  if (!user) return null;
+  return { ...user, off: user.off == null ? DEFAULT_SETTINGS.pagesOff : cleanFeatures(user.off) };
 }
 
 export async function createUser(name: string, email: string, passwordHash: string, forcedRole?: 'admin' | 'member' | 'viewer'): Promise<number> {

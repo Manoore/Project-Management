@@ -107,7 +107,7 @@ export function CompanyView() {
         ))}
         {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && (
           <Link href="/handoffs" className="co-stat">
-            <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One team done, next to confirm</span>
+            <strong>{t.handoffs}</strong><span className="co-stat-label">Handoffs waiting</span><span className="muted small">One department done, next to confirm</span>
           </Link>
         )}
       </div>

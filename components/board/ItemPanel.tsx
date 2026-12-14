@@ -11,13 +11,14 @@ import { relTime } from '../util';
 import type { BoardApi } from './useBoard';
 import { SendToTeamDialog } from './SendToTeam';
 import { SubtaskList } from './Subtasks';
+import { WaitsOn } from './WaitsOn';
 
 export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; itemId: number; onClose: () => void; initialTab?: string | null }) {
   const data = b.data!;
   const item = data.items.find((i) => i.id === itemId)!;
   const { userById, user } = useApp();
   const [sending, setSending] = useState(false);
-  const [tab, setTab] = useState<'subtasks' | 'updates' | 'info' | 'activity'>(initialTab === 'subtasks' || (item.subtask_total ?? 0) > 0 ? 'subtasks' : 'updates');
+  const [tab, setTab] = useState<'subtasks' | 'updates' | 'info' | 'activity'>(initialTab === 'info' ? 'info' : initialTab === 'subtasks' || (item.subtask_total ?? 0) > 0 ? 'subtasks' : 'updates');
   const [subtasks, setSubtasks] = useState<Subtask[] | null>(null);
   const [updates, setUpdates] = useState<Update[] | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -59,7 +60,7 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
             <button className="icon-btn" onClick={onClose} aria-label="Close panel"><Icon name="x" /></button>
           </div>
           <h2><InlineText value={item.name} onSave={(name) => b.updateItem(item.id, { name })} /></h2>
-          {user.role !== 'viewer' && <button className="btn send-team" onClick={() => setSending(true)}><Icon name="handoff" />Send to another team</button>}
+          {user.role !== 'viewer' && <button className="btn send-team" onClick={() => setSending(true)}><Icon name="handoff" />Send to another department</button>}
           <div className="tabs">
             {(['subtasks', 'updates', 'info', 'activity'] as const).map((t) => (
               <button key={t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
@@ -80,7 +81,7 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
           {tab === 'updates' && (
             <>
               <div className="composer">
-                <textarea placeholder="Write an update. Everyone assigned to this item is notified." value={draft} onChange={(e) => setDraft(e.target.value)}
+                <textarea placeholder="Write an update. Everyone assigned to this task is notified." value={draft} onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} rows={3} />
                 <div className="row between"><span className="muted small">Ctrl + Enter to post</span><button className="btn primary" disabled={!draft.trim() || posting} onClick={post}>Update</button></div>
               </div>
@@ -99,7 +100,7 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
           )}
           {tab === 'info' && (
             <div className="info-grid">
-              <span className="info-label">Group</span>
+              <span className="info-label">Phase</span>
               <select value={item.group_id} onChange={(e) => b.updateItem(item.id, { group_id: Number(e.target.value) })}>
                 {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
               </select>
@@ -111,9 +112,10 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
                   </span>
                 </div>
               ))}
+              <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>
-              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete item', message: `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete item</button>
+              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete task', message: `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete task</button>
             </div>
           )}
           {tab === 'activity' && (
@@ -155,7 +157,7 @@ function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
       </div>
       {!edit && (plan
         ? <p className="small">When this is done, <strong>{who ?? 'someone'}</strong>{plan.to_team ? ` (${plan.to_team})` : ''} gets a task to confirm: “{plan.ask}”. The due date comes from the rules on the Handoffs page.</p>
-        : <p className="muted small">When this task is done, another team can be asked to confirm it, for example that signs arrived and are up.</p>)}
+        : <p className="muted small">When this task is done, another department can be asked to confirm it, for example that signs arrived and are up.</p>)}
       {edit && (
         <form className="form-stack" onSubmit={(e) => { e.preventDefault(); save(edit); }}>
           <label>What should they confirm?<input autoFocus required value={edit.ask} placeholder="e.g. Signs received and posted" onChange={(e) => setEdit({ ...edit, ask: e.target.value })} /></label>
@@ -169,13 +171,13 @@ function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
           {targets ? (
             <label>Their team
               <select required value={edit.to_team} onChange={(e) => setEdit({ ...edit, to_team: e.target.value })}>
-                <option value="">{targets.length ? 'Pick a team' : 'No routes for your team yet'}</option>
+                <option value="">{targets.length ? 'Pick a department' : 'No routes for your department yet'}</option>
                 {targets.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
-              {!targets.length && <span className="muted small">An admin sets which teams {fromTeam || 'your team'} can hand work to in Admin → Handoffs.</span>}
+              {!targets.length && <span className="muted small">An admin sets which departments {fromTeam || 'your department'} can hand work to in Admin → Handoffs.</span>}
             </label>
           ) : (
-            <label>Their team<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
+            <label>Their department<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
               <datalist id="ho-teams">{departments.map((d) => <option key={d} value={d} />)}</datalist>
             </label>
           )}

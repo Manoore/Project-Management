@@ -51,7 +51,7 @@ export function IdeasView() {
           </div>
         )}
       </div>
-      <p className="muted">Collect project and feature ideas that haven&apos;t started yet. When one is ready, turn it into a project board in one click.</p>
+      <p className="muted">Collect project and feature ideas that haven&apos;t started yet. When one is ready, turn it into a project in one click.</p>
       <div className="tabs">
         <button className={stage === 'all' ? 'tab active' : 'tab'} onClick={() => setStage('all')}>All <span className="muted small">{ideas?.length ?? 0}</span></button>
         {IDEA_STAGES.map((s) => (
@@ -175,7 +175,7 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
           ) : canEdit ? (
             <>
               <h3>Ready to start?</h3>
-              <p className="muted small">Creates a project board in the chosen workspace, copies the description and fields onto it, and marks this idea as a project.</p>
+              <p className="muted small">Creates a project in the chosen department, copies the description and fields onto it, and marks this idea as a project.</p>
               <div className="row gap">
                 <input className="grow" value={convertName} onChange={(e) => setConvertName(e.target.value)} placeholder="Project name" aria-label="Project name" />
                 <button className="btn primary" disabled={busy || !f.workspace_id} onClick={convert}><Icon name="board" />Make it a project</button>

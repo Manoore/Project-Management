@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
-import { loadBoard } from './board-logic';
+import { loadBoard, notifyUnblocked, syncDoneAt } from './board-logic';
 import { isBlockedLabel, itemState, todayISO } from './health';
 import { routeAllows } from './handoff-access';
 import type { Board, CellValue, Handoff, HandoffPlan, Item } from './types';
@@ -14,7 +14,7 @@ export function cleanHandoffPlan(input: unknown): HandoffPlan | null {
   const h = input as Partial<HandoffPlan>;
   const ask = String(h.ask ?? '').trim().slice(0, 300);
   const to_user = Number.isInteger(h.to_user) && (h.to_user as number) > 0 ? (h.to_user as number) : null;
-  if (!ask) throw new HttpError(400, 'Say what the other team should confirm');
+  if (!ask) throw new HttpError(400, 'Say what the other department should confirm');
   if (!to_user) throw new HttpError(400, 'Pick who confirms it');
   const due = Number(h.due_days);
   return { to_user, to_team: String(h.to_team ?? '').trim().slice(0, 60), ask, due_days: Number.isInteger(due) && due >= 0 && due <= 60 ? due : 3 };
@@ -33,10 +33,14 @@ function statusLabelId(board: Board, pick: 'done' | 'stuck') {
   return col && label ? { col: col.id, label: label.id } : null;
 }
 
-async function setStatus(c: PoolClient, board: Board, itemId: number, pick: 'done' | 'stuck') {
+async function setStatus(c: PoolClient, board: Board, itemId: number, pick: 'done' | 'stuck', actorId: number) {
   const s = statusLabelId(board, pick);
   if (!s) return;
+  const wasDone = !!(await c.query<{ done_at: string | null }>('SELECT done_at FROM wm_items WHERE id = $1', [itemId])).rows[0]?.done_at;
   await c.query(`UPDATE wm_items SET values = jsonb_set(values, ARRAY[$1::text], to_jsonb($2::text)), updated_at = NOW() WHERE id = $3`, [s.col, s.label, itemId]);
+  await syncDoneAt(c, board, [itemId]);
+  // Tasks waiting on this one hear that they can start.
+  if (pick === 'done' && !wasDone) await notifyUnblocked(c, board, itemId, actorId);
 }
 
 /**
@@ -116,12 +120,12 @@ export async function answerHandoff(handoffId: number, answer: 'confirm' | 'not_
     const board = await loadBoard(h.board_id, c);
     await c.query('UPDATE wm_handoffs SET status = $1, response = $2, resolved_at = NOW(), resolved_by = $3 WHERE id = $4',
       [answer === 'confirm' ? 'confirmed' : 'not_right', note.slice(0, 1000), userId, h.id]);
-    if (h.confirm_item_id) await setStatus(c, board, h.confirm_item_id, 'done');
+    if (h.confirm_item_id) await setStatus(c, board, h.confirm_item_id, 'done', userId);
     if (answer === 'confirm') {
       await notify(c, h.from_user, board, h.item_id, `${userName} confirmed: ${h.ask}`);
     } else {
       // Send the original task back so the sending team can fix it and finish it again.
-      await setStatus(c, board, h.item_id, 'stuck');
+      await setStatus(c, board, h.item_id, 'stuck', userId);
       await c.query('INSERT INTO wm_updates (item_id, user_id, body) VALUES ($1, $2, $3)',
         [h.item_id, userId, `Not right yet${note ? `: ${note}` : ''}. Finish this task again once it is fixed and it goes back for confirmation.`]);
       await notify(c, h.from_user, board, h.item_id, `${userName} says "${h.ask}" is not right yet${note ? `: ${note}` : ''}`);

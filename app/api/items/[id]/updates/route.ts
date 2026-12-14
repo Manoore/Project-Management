@@ -8,7 +8,7 @@ export const POST = route(async (req, user, p) => {
   const b = await body(req);
   const msg = text(b.body, 'Update', 5000);
   const [item] = await q<Item>('SELECT * FROM wm_items WHERE id = $1', [itemId]);
-  if (!item) throw new HttpError(404, 'Item not found');
+  if (!item) throw new HttpError(404, 'Task not found');
   const board = await loadBoard(item.board_id);
   const update = await tx(async (c) => {
     const u = (await c.query<Update>('INSERT INTO wm_updates (item_id, user_id, body) VALUES ($1,$2,$3) RETURNING id, item_id, user_id, body, created_at', [itemId, user.id, msg])).rows[0];

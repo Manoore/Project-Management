@@ -18,7 +18,7 @@ export const DELETE = route(async (_req, _u, p) => {
   const [g] = await q<{ board_id: number }>('SELECT board_id FROM wm_groups WHERE id = $1', [gid]);
   if (!g) throw new HttpError(404, 'Group not found');
   const [{ n }] = await q<{ n: number }>('SELECT COUNT(*) AS n FROM wm_groups WHERE board_id = $1', [g.board_id]);
-  if (n <= 1) throw new HttpError(400, 'A board needs at least one group');
+  if (n <= 1) throw new HttpError(400, 'A project needs at least one phase');
   await q('DELETE FROM wm_groups WHERE id = $1', [gid]);
   return json({ ok: true });
 });

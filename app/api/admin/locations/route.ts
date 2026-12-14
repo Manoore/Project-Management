@@ -17,8 +17,8 @@ export const POST = route(async (req, user) => {
   const s = await getSettings();
   let locations: Location[];
   if (b.kind === 'clinic') {
-    if (!s.locations.some((l) => l.name === from)) throw new HttpError(404, 'Location not found');
-    if (from !== to && s.locations.some((l) => l.name === to)) throw new HttpError(409, 'A location with that name already exists');
+    if (!s.locations.some((l) => l.name === from)) throw new HttpError(404, 'Clinic not found');
+    if (from !== to && s.locations.some((l) => l.name === to)) throw new HttpError(409, 'A clinic with that name already exists');
     locations = s.locations.map((l) => (l.name === from ? { ...l, name: to } : l));
   } else {
     if (!s.locations.some((l) => (l.region || 'Other') === from)) throw new HttpError(404, 'Region not found');

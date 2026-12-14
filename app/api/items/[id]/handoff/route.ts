@@ -11,7 +11,7 @@ export const POST = route(async (req, user, p) => {
   const itemId = id(p.id);
   const b = await body(req);
   const plan = cleanHandoffPlan({ to_user: b.to_user, to_team: b.to_team, ask: b.ask, due_days: 0 })!;
-  if (!plan.to_team) throw new HttpError(400, 'Pick the team you are sending it to');
+  if (!plan.to_team) throw new HttpError(400, 'Pick the department you are sending it to');
   const note = typeof b.note === 'string' ? b.note.trim().slice(0, 2000) : '';
   const settings = await getSettings();
   let due: string;
@@ -24,11 +24,11 @@ export const POST = route(async (req, user, p) => {
   const from = user.department || '';
   const result = await tx(async (c) => {
     const item = (await c.query<Item>('SELECT * FROM wm_items WHERE id = $1 FOR UPDATE', [itemId])).rows[0];
-    if (!item) throw new HttpError(404, 'Item not found');
+    if (!item) throw new HttpError(404, 'Task not found');
     const board = await loadBoard(item.board_id, c);
     const fromTeam = from || board.overview?.department || '';
     if (!routeAllows(settings.handoffAccess, fromTeam, plan.to_team)) {
-      throw new HttpError(400, `${fromTeam || 'Your team'} can't hand work to ${plan.to_team}. An admin sets the routes in Admin → Handoffs.`);
+      throw new HttpError(400, `${fromTeam || 'Your department'} can't hand work to ${plan.to_team}. An admin sets the routes in Admin → Handoffs.`);
     }
     const to = (await c.query<{ name: string }>('SELECT name FROM wm_users WHERE id = $1', [plan.to_user])).rows[0]?.name;
     if (!to) throw new HttpError(400, 'Pick who it goes to');
