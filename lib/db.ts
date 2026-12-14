@@ -184,16 +184,28 @@ WHERE i.done_at IS NULL AND b.id = i.board_id AND col->>'type' = 'status' AND CO
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS parent_id INTEGER REFERENCES wm_items(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS wm_items_parent ON wm_items(parent_id);
 -- Move checklist-style subtasks (the first version) into real tasks under their parent, then clear them.
+-- A board whose subtasks used a person, due date or done tick it has no column for gets that column first, so nothing is lost.
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_substatus","title":"Status","type":"status","labels":[{"id":"s_todo","label":"Not started","color":"#9aa5b1"},{"id":"s_doing","label":"In progress","color":"#f2a93b"},{"id":"s_stuck","label":"Stuck","color":"#e0505b"},{"id":"s_done","label":"Done","color":"#1f9d6b","done":true}]}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c, jsonb_array_elements(COALESCE(c->'labels', '[]')) l
+    WHERE c->>'type' = 'status' AND COALESCE((l->>'done')::boolean, FALSE));
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_subowner","title":"Owner","type":"person"}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id AND s.assignee IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'person');
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_subdue","title":"Due date","type":"date"}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id AND s.due IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'date');
 WITH moved AS (
   SELECT s.id AS sid, i.id AS parent, i.board_id, i.group_id, s.name, s.position, s.done, s.assignee, s.due,
     (SELECT c->>'id' FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'person' LIMIT 1) AS pcol,
     (SELECT c->>'id' FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'date' LIMIT 1) AS dcol,
-    (SELECT c->>'id' FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'status' LIMIT 1) AS scol,
-    (SELECT l->>'id' FROM jsonb_array_elements(b.columns) c, jsonb_array_elements(COALESCE(c->'labels', '[]')) l
-       WHERE c->>'type' = 'status' AND COALESCE((l->>'done')::boolean, FALSE) LIMIT 1) AS done_label,
-    (SELECT l->>'id' FROM jsonb_array_elements(b.columns) c, jsonb_array_elements(COALESCE(c->'labels', '[]')) l
-       WHERE c->>'type' = 'status' LIMIT 1) AS first_label
+    sc->>'id' AS scol,
+    (SELECT l->>'id' FROM jsonb_array_elements(COALESCE(sc->'labels', '[]')) l WHERE COALESCE((l->>'done')::boolean, FALSE) LIMIT 1) AS done_label,
+    (SELECT l->>'id' FROM jsonb_array_elements(COALESCE(sc->'labels', '[]')) l LIMIT 1) AS first_label
   FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id JOIN wm_boards b ON b.id = i.board_id
+  -- The first status column that has a done label.
+  LEFT JOIN LATERAL (SELECT c FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'status'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(c->'labels', '[]')) l WHERE COALESCE((l->>'done')::boolean, FALSE)) LIMIT 1) st(sc) ON TRUE
 ), ins AS (
   INSERT INTO wm_items (board_id, group_id, name, values, position, parent_id, done_at)
   SELECT board_id, group_id, name,
