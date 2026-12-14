@@ -183,7 +183,7 @@ export function BoardView({ id }: { id: number }) {
         {view === 'timeline' && <TimelineView {...vp} />}
         {view === 'rollout' && <RolloutView {...vp} />}
       </div>
-      {openId && data.items.some((i) => i.id === openId) && <ItemPanel key={openId} b={b} itemId={openId} initialTab={params.get('tab')} onClose={() => {
+      {openId && data.items.some((i) => i.id === openId) && <ItemPanel key={openId} b={b} itemId={openId} initialTab={params.get('tab')} openItem={openItem} onClose={() => {
         const p = new URLSearchParams(params.toString());
         p.delete('item'); p.delete('tab');
         router.replace(`?${p.toString()}`, { scroll: false });

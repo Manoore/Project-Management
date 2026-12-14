@@ -1,7 +1,7 @@
 'use client';
 import { useApp } from '../Shell';
 import { askConfirm, askText } from '../dialogs';
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
 import { COLUMN_TYPES, PALETTE } from '@/lib/types';
 import { Icon } from '../Icon';
@@ -10,9 +10,7 @@ import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
 import { openSteps } from './WaitsOn';
-import { SubtaskList } from './Subtasks';
-import { api, attempt } from '../api';
-import type { Subtask } from '@/lib/types';
+import { itemState } from '@/lib/health';
 import type { ViewProps } from './BoardView';
 
 const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
@@ -21,6 +19,7 @@ export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
 type Sort = { col: string; dir: 1 | -1 } | null;
 
 export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps) {
+  const { user } = useApp();
   const data = b.data!;
   const cols = data.board.columns;
   const waiting = (i: Item) => openSteps(i, data.items, cols);
@@ -51,7 +50,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
 
   const dropOn = async (groupId: number, beforeItem: Item | null) => {
     if (drag === null) return;
-    const inGroup = data.items.filter((i) => i.group_id === groupId && i.id !== drag).sort((a, z) => a.position - z.position);
+    const inGroup = data.items.filter((i) => i.group_id === groupId && i.id !== drag && !i.parent_id).sort((a, z) => a.position - z.position);
     let position: number;
     if (!beforeItem) position = (inGroup.at(-1)?.position ?? 0) + 1;
     else {
@@ -63,13 +62,76 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
     await b.updateItem(drag, { group_id: groupId, position });
   };
 
+  const shown = useMemo(() => new Set(items.map((i) => i.id)), [items]);
+  const kidsOf = useMemo(() => {
+    const m = new Map<number, Item[]>();
+    for (const i of sorted) if (i.parent_id && shown.has(i.parent_id)) m.set(i.parent_id, [...(m.get(i.parent_id) ?? []), i]);
+    if (!sort) for (const list of m.values()) list.sort((a, z) => a.position - z.position);
+    return m;
+  }, [sorted, shown, sort]);
+  const allKids = (id: number) => data.items.filter((x) => x.parent_id === id);
+
+  const renderTask = (i: Item, g: Group, depth: number) => {
+    const kids = depth === 0 ? kidsOf.get(i.id) ?? [] : [];
+    const total = depth === 0 ? allKids(i.id) : [];
+    const doneCount = total.filter((x) => itemState(cols, x).done).length;
+    const open = depth === 0 && (expanded[i.id] ?? kids.length > 0);
+    const top = depth === 0;
+    return (
+      <Fragment key={i.id}>
+        <div role="row"
+          className={`grid-row item ${top ? '' : 'child'} ${selected.includes(i.id) ? 'selected' : ''} ${dropTarget === `i${i.id}` ? 'drop-before' : ''} ${drag === i.id ? 'dragging' : ''}`}
+          draggable={!sort && top} onDragStart={(e) => { setDrag(i.id); e.dataTransfer.effectAllowed = 'move'; }}
+          onDragEnd={() => { setDrag(null); setDropTarget(null); }}
+          onDragOver={(e) => { if (top && drag !== null && drag !== i.id) { e.preventDefault(); e.stopPropagation(); setDropTarget(`i${i.id}`); } }}
+          onDrop={(e) => { if (!top) return; e.preventDefault(); e.stopPropagation(); dropOn(g.id, i); }}>
+          <span className="gbar" />
+          <span className="cell chk"><input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.name}`} /></span>
+          <span className="cell name">
+            {top ? (
+              <button className={`sub-toggle ${open ? 'open' : ''} ${total.length > 0 ? 'has' : ''}`} aria-expanded={open}
+                aria-label={`${open ? 'Hide' : 'Show'} subtasks of ${i.name}`} title={open ? 'Hide subtasks' : 'Show and add subtasks'}
+                onClick={() => setExpanded((x) => ({ ...x, [i.id]: !open }))}><Icon name="chevron" size={13} /></button>
+            ) : <span className="sub-elbow" aria-hidden="true" />}
+            <button className="task-name" onClick={() => openItem(i.id)} title={top ? 'Open task' : 'Open subtask'}>{i.name}</button>
+            <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
+              <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
+            </button>
+            {waiting(i) > 0 && (
+              <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
+                <Icon name="link" size={13} />Waits on {waiting(i)}
+              </button>
+            )}
+            {total.length > 0 && (
+              <button className={`sub-chip ${doneCount === total.length ? 'all' : ''}`} onClick={() => setExpanded((x) => ({ ...x, [i.id]: !open }))}
+                aria-label={`${doneCount} of ${total.length} subtasks done in ${i.name}`} title="Subtasks">
+                <Icon name="check" size={13} />{doneCount}/{total.length}
+              </button>
+            )}
+          </span>
+          {cols.map((c) => (
+            <span key={c.id} className={`cell t-${c.type}`}>
+              <Cell col={c} value={i.values[c.id] ?? null} onChange={(v) => b.updateItem(i.id, { values: { [c.id]: v } })}
+                onEditColumn={(nc) => b.setColumns(cols.map((x) => (x.id === nc.id ? nc : x)))} />
+            </span>
+          ))}
+          <span className="cell" />
+        </div>
+        {open && kids.map((k) => renderTask(k, g, 1))}
+        {open && user.role !== 'viewer' && <AddSubtaskRow parent={i} onAdd={(name) => b.addItem(g.id, name, undefined, false, i.id)} />}
+      </Fragment>
+    );
+  };
+
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
     <div className="table-view" style={style}>
       {focused && items.length === 0 && !onlyGroups && <p className="muted page-pad">No tasks match. Clear &quot;Showing&quot; above to see every task.</p>}
       {data.groups.map((g) => {
-        const rows = sorted.filter((i) => i.group_id === g.id);
+        const all = sorted.filter((i) => i.group_id === g.id);
+        // Subtasks sit under their parent; one whose parent is filtered out shows on its own.
+        const rows = all.filter((i) => !i.parent_id || !shown.has(i.parent_id));
         // Narrowed from the Overview: show only the phase asked for, or the phases with matching tasks.
         if (onlyGroups ? !onlyGroups.includes(g.id) : focused && rows.length === 0) return null;
         const ordered = sort ? rows : [...rows].sort((a, z) => a.position - z.position);
@@ -79,8 +141,8 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
           <section key={g.id} id={`group-${g.id}`} className="group" style={{ '--gc': g.color } as CSSProperties}
             onDragOver={(e) => { if (drag !== null) { e.preventDefault(); } }}
             onDrop={(e) => { e.preventDefault(); if (dropTarget === `g${g.id}`) dropOn(g.id, null); }}>
-            <GroupHeader g={g} b={b} count={rows.length} collapsed={!!isCollapsed} onToggle={() => setCollapsed({ ...collapsed, [g.id]: !isCollapsed })} />
-            {isCollapsed ? <CollapsedSummary cols={cols} rows={rows} /> : (
+            <GroupHeader g={g} b={b} count={all.length} collapsed={!!isCollapsed} onToggle={() => setCollapsed({ ...collapsed, [g.id]: !isCollapsed })} />
+            {isCollapsed ? <CollapsedSummary cols={cols} rows={all} /> : (
               <div className="grid-table" role="table" aria-label={g.title}>
                 <div className="grid-row head" role="row">
                   <span className="gbar" />
@@ -93,49 +155,9 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                   {cols.map((c) => <ColumnHeader key={c.id} col={c} b={b} sort={sort} setSort={setSort} />)}
                   <span className="cell add-col"><AddColumn b={b} /></span>
                 </div>
-                {ordered.map((i) => (
-                  <Fragment key={i.id}>
-                  <div role="row"
-                    className={`grid-row item ${selected.includes(i.id) ? 'selected' : ''} ${dropTarget === `i${i.id}` ? 'drop-before' : ''} ${drag === i.id ? 'dragging' : ''}`}
-                    draggable={!sort} onDragStart={(e) => { setDrag(i.id); e.dataTransfer.effectAllowed = 'move'; }}
-                    onDragEnd={() => { setDrag(null); setDropTarget(null); }}
-                    onDragOver={(e) => { if (drag !== null && drag !== i.id) { e.preventDefault(); e.stopPropagation(); setDropTarget(`i${i.id}`); } }}
-                    onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(g.id, i); }}>
-                    <span className="gbar" />
-                    <span className="cell chk"><input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.name}`} /></span>
-                    <span className="cell name">
-                      <button className={`sub-toggle ${expanded[i.id] ? 'open' : ''} ${(i.subtask_total ?? 0) > 0 ? 'has' : ''}`} aria-expanded={!!expanded[i.id]}
-                        aria-label={`${expanded[i.id] ? 'Hide' : 'Show'} subtasks of ${i.name}`} title={expanded[i.id] ? 'Hide subtasks' : 'Show and add subtasks'}
-                        onClick={() => setExpanded((x) => ({ ...x, [i.id]: !x[i.id] }))}><Icon name="chevron" size={13} /></button>
-                      <button className="task-name" onClick={() => openItem(i.id)} title="Open task">{i.name}</button>
-                      <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
-                        <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
-                      </button>
-                      {waiting(i) > 0 && (
-                        <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
-                          <Icon name="link" size={13} />Waits on {waiting(i)}
-                        </button>
-                      )}
-                      {(i.subtask_total ?? 0) > 0 && (
-                        <button className={`sub-chip ${i.subtask_done === i.subtask_total ? 'all' : ''}`} onClick={() => openItem(i.id, 'subtasks')}
-                          aria-label={`${i.subtask_done ?? 0} of ${i.subtask_total} subtasks done in ${i.name}`} title="Subtasks">
-                          <Icon name="check" size={13} />{i.subtask_done ?? 0}/{i.subtask_total}
-                        </button>
-                      )}
-                    </span>
-                    {cols.map((c) => (
-                      <span key={c.id} className={`cell t-${c.type}`}>
-                        <Cell col={c} value={i.values[c.id] ?? null} onChange={(v) => b.updateItem(i.id, { values: { [c.id]: v } })}
-                          onEditColumn={(nc) => b.setColumns(cols.map((x) => (x.id === nc.id ? nc : x)))} />
-                      </span>
-                    ))}
-                    <span className="cell" />
-                  </div>
-                  {expanded[i.id] && <NestedSubtasks b={b} item={i} />}
-                  </Fragment>
-                ))}
+                {ordered.map((i) => renderTask(i, g, 0))}
                 <AddItemRow onAdd={(name) => b.addItem(g.id, name)} onDragOver={() => drag !== null && setDropTarget(`g${g.id}`)} highlight={dropTarget === `g${g.id}`} />
-                <SummaryRow cols={cols} rows={rows} />
+                <SummaryRow cols={cols} rows={all} />
               </div>
             )}
           </section>
@@ -319,24 +341,18 @@ function CollapsedSummary({ cols, rows }: { cols: Column[]; rows: Item[] }) {
   );
 }
 
-/** A task's subtasks, shown as rows nested under it in the table. */
-function NestedSubtasks({ b, item }: { b: ViewProps['b']; item: Item }) {
-  const { user } = useApp();
-  const [subs, setSubs] = useState<Subtask[] | null>(null);
-  const total = item.subtask_total ?? 0, doneCount = item.subtask_done ?? 0;
-  const mine = subs && subs.length === total && subs.filter((s) => s.done).length === doneCount;
-  // Load once, and again whenever the task's counts move away from this list, as after edits in the task panel.
-  useEffect(() => {
-    if (mine) return;
-    attempt(api<Subtask[]>(`/items/${item.id}/subtasks`)).then((r) => setSubs(r ?? []));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.id, total, doneCount]);
+/** The input under a task's subtasks that adds one more. */
+function AddSubtaskRow({ parent, onAdd }: { parent: Item; onAdd: (name: string) => void }) {
+  const [v, setV] = useState('');
+  const add = () => { if (v.trim()) { onAdd(v.trim()); setV(''); } };
   return (
-    <div className="nested-subtasks" role="group" aria-label={`Subtasks of ${item.name}`}>
-      {subs === null ? <div className="spinner small" /> : (
-        <SubtaskList itemId={item.id} subtasks={subs} readOnly={user.role === 'viewer'}
-          onChange={(next) => { setSubs(next); b.replaceItem({ id: item.id, subtask_total: next.length, subtask_done: next.filter((s) => s.done).length } as Item); }} />
-      )}
+    <div className="grid-row add-row child" role="row">
+      <span className="gbar faded" /><span className="cell chk" />
+      <span className="cell name">
+        <span className="sub-elbow" aria-hidden="true" />
+        <input placeholder="+ Add subtask" value={v} onChange={(e) => setV(e.target.value)} aria-label={`Add subtask to ${parent.name}`}
+          onKeyDown={(e) => { if (e.key === 'Enter') add(); }} onBlur={add} />
+      </span>
     </div>
   );
 }

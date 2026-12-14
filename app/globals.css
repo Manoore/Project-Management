@@ -788,11 +788,6 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .count-btn.strong { color: var(--ink); }
 .count-btn.overdue { color: var(--danger); }
 /* Subtasks */
-.subtasks { display: flex; flex-direction: column; gap: 10px; }
-.subtasks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.subtasks li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line-2); }
-.subtasks li.done .inline-text, .subtasks li.done > .grow { color: var(--muted); text-decoration: line-through; }
-.subtasks .sub-person { width: auto; max-width: 130px; font-size: 12px; padding: 3px 6px; }
 .sub-due { position: relative; font-size: 12px; color: var(--muted); min-width: 52px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .sub-due.overdue { color: var(--danger); font-weight: 600; }
 .sub-due input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -821,5 +816,13 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .sub-toggle.has, .grid-row.item:hover .sub-toggle { opacity: 1; }
 .sub-toggle.open { transform: rotate(90deg); opacity: 1; color: var(--accent-2); }
 .sub-toggle:hover { background: #eef1f4; }
-.nested-subtasks { position: sticky; left: 0; width: min(760px, 100%); margin: 0 0 6px 46px; padding: 8px 12px 4px; border-left: 3px solid var(--accent); background: #fafbfc; border-radius: 0 0 8px 0; }
-.nested-subtasks .subtasks { margin: 0; }
+/* Subtasks are full tasks, shown indented under their parent. */
+.grid-row.item.child { background: #fafbfc; }
+.grid-row.child .cell.name { padding-left: 30px; position: relative; }
+.grid-row.child .cell.name::before { content: ''; position: absolute; left: 18px; top: 0; bottom: 0; border-left: 2px solid var(--accent-soft); }
+.sub-elbow { width: 10px; height: 10px; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); border-bottom-left-radius: 4px; margin: -6px 4px 0 -12px; flex: none; }
+.grid-row.add-row.child input { font-size: 13px; }
+.subtask-rows { display: flex; flex-direction: column; gap: 6px; }
+.subtask-row { display: grid; grid-template-columns: 120px 1fr 110px 120px; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-2); min-height: 36px; }
+.subtask-row .task-name { text-align: left; }
+.subtask-add { margin-top: 4px; }

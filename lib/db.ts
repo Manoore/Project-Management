@@ -180,6 +180,44 @@ ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
 UPDATE wm_items i SET done_at = i.updated_at FROM wm_boards b, jsonb_array_elements(b.columns) col, jsonb_array_elements(COALESCE(col->'labels', '[]')) l
 WHERE i.done_at IS NULL AND b.id = i.board_id AND col->>'type' = 'status' AND COALESCE((l->>'done')::boolean, FALSE) AND i.values->>(col->>'id') = l->>'id';
 
+-- Subtasks are tasks with a parent task: same columns, same reports. One level deep, always in the parent's phase.
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS parent_id INTEGER REFERENCES wm_items(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS wm_items_parent ON wm_items(parent_id);
+-- Move checklist-style subtasks (the first version) into real tasks under their parent, then clear them.
+-- A board whose subtasks used a person, due date or done tick it has no column for gets that column first, so nothing is lost.
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_substatus","title":"Status","type":"status","labels":[{"id":"s_todo","label":"Not started","color":"#9aa5b1"},{"id":"s_doing","label":"In progress","color":"#f2a93b"},{"id":"s_stuck","label":"Stuck","color":"#e0505b"},{"id":"s_done","label":"Done","color":"#1f9d6b","done":true}]}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c, jsonb_array_elements(COALESCE(c->'labels', '[]')) l
+    WHERE c->>'type' = 'status' AND COALESCE((l->>'done')::boolean, FALSE));
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_subowner","title":"Owner","type":"person"}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id AND s.assignee IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'person');
+UPDATE wm_boards b SET columns = b.columns || '[{"id":"c_subdue","title":"Due date","type":"date"}]'::jsonb
+WHERE EXISTS (SELECT 1 FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id WHERE i.board_id = b.id AND s.due IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'date');
+WITH moved AS (
+  SELECT s.id AS sid, i.id AS parent, i.board_id, i.group_id, s.name, s.position, s.done, s.assignee, s.due,
+    (SELECT c->>'id' FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'person' LIMIT 1) AS pcol,
+    (SELECT c->>'id' FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'date' LIMIT 1) AS dcol,
+    sc->>'id' AS scol,
+    (SELECT l->>'id' FROM jsonb_array_elements(COALESCE(sc->'labels', '[]')) l WHERE COALESCE((l->>'done')::boolean, FALSE) LIMIT 1) AS done_label,
+    (SELECT l->>'id' FROM jsonb_array_elements(COALESCE(sc->'labels', '[]')) l LIMIT 1) AS first_label
+  FROM wm_subtasks s JOIN wm_items i ON i.id = s.item_id JOIN wm_boards b ON b.id = i.board_id
+  -- The first status column that has a done label.
+  LEFT JOIN LATERAL (SELECT c FROM jsonb_array_elements(b.columns) c WHERE c->>'type' = 'status'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(c->'labels', '[]')) l WHERE COALESCE((l->>'done')::boolean, FALSE)) LIMIT 1) st(sc) ON TRUE
+), ins AS (
+  INSERT INTO wm_items (board_id, group_id, name, values, position, parent_id, done_at)
+  SELECT board_id, group_id, name,
+    jsonb_strip_nulls(jsonb_build_object(
+      COALESCE(pcol, '_p'), CASE WHEN assignee IS NULL THEN NULL ELSE jsonb_build_array(assignee) END,
+      COALESCE(dcol, '_d'), to_char(due, 'YYYY-MM-DD'),
+      COALESCE(scol, '_s'), CASE WHEN done THEN done_label ELSE first_label END)) - '_p' - '_d' - '_s',
+    position, parent, CASE WHEN done THEN NOW() END
+  FROM moved RETURNING 1
+)
+DELETE FROM wm_subtasks WHERE id IN (SELECT sid FROM moved);
+
 -- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (
   SELECT 1 FROM wm_boards b JOIN wm_handoffs h ON h.board_id = b.id JOIN wm_users u ON u.id IN (h.from_user, h.to_user)

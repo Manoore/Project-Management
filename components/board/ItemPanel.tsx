@@ -1,7 +1,7 @@
 'use client';
 import { askConfirm, askText } from '../dialogs';
 import { useCallback, useEffect, useState } from 'react';
-import type { Activity, HandoffPlan, Subtask, Update } from '@/lib/types';
+import type { Activity, HandoffPlan, Item, Update } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
@@ -10,24 +10,26 @@ import { useApp } from '../Shell';
 import { relTime } from '../util';
 import type { BoardApi } from './useBoard';
 import { SendToTeamDialog } from './SendToTeam';
-import { SubtaskList } from './Subtasks';
+import { itemState } from '@/lib/health';
 import { WaitsOn } from './WaitsOn';
 
-export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; itemId: number; onClose: () => void; initialTab?: string | null }) {
+export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: BoardApi; itemId: number; onClose: () => void; initialTab?: string | null; openItem: (id: number, tab?: string) => void }) {
   const data = b.data!;
   const item = data.items.find((i) => i.id === itemId)!;
+  const parent = item.parent_id ? data.items.find((i) => i.id === item.parent_id) : undefined;
+  const kids = data.items.filter((i) => i.parent_id === item.id).sort((a, z) => a.position - z.position);
+  const kidsDone = kids.filter((k) => itemState(data.board.columns, k).done).length;
   const { userById, user } = useApp();
   const [sending, setSending] = useState(false);
-  const [tab, setTab] = useState<'subtasks' | 'updates' | 'info' | 'activity'>(initialTab === 'info' ? 'info' : initialTab === 'subtasks' || (item.subtask_total ?? 0) > 0 ? 'subtasks' : 'updates');
-  const [subtasks, setSubtasks] = useState<Subtask[] | null>(null);
+  const [tab, setTab] = useState<'subtasks' | 'updates' | 'info' | 'activity'>(initialTab === 'info' ? 'info' : !item.parent_id && (initialTab === 'subtasks' || kids.length > 0) ? 'subtasks' : 'updates');
   const [updates, setUpdates] = useState<Update[] | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await attempt(api<{ updates: Update[]; activity: Activity[]; subtasks: Subtask[] }>(`/items/${itemId}`));
-    if (r) { setUpdates(r.updates); setActivity(r.activity); setSubtasks(r.subtasks); }
+    const r = await attempt(api<{ updates: Update[]; activity: Activity[] }>(`/items/${itemId}`));
+    if (r) { setUpdates(r.updates); setActivity(r.activity); }
   }, [itemId]);
   useEffect(() => { setUpdates(null); load(); }, [load]);
   // Refresh the activity log when the item changes.
@@ -56,28 +58,24 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
       <aside className="item-panel" aria-label="Item details">
         <header>
           <div className="row between">
-            <span className="crumb" style={{ color: group?.color }}>{data.board.name} / {group?.title}</span>
+            <span className="crumb" style={{ color: group?.color }}>{data.board.name} / {group?.title}
+              {parent && <> / <button className="link-btn" onClick={() => openItem(parent.id, 'subtasks')} title="Open the parent task">Subtask of {parent.name}</button></>}
+            </span>
             <button className="icon-btn" onClick={onClose} aria-label="Close panel"><Icon name="x" /></button>
           </div>
           <h2><InlineText value={item.name} onSave={(name) => b.updateItem(item.id, { name })} /></h2>
           {user.role !== 'viewer' && <button className="btn send-team" onClick={() => setSending(true)}><Icon name="handoff" />Send to another department</button>}
           <div className="tabs">
-            {(['subtasks', 'updates', 'info', 'activity'] as const).map((t) => (
+            {(['subtasks', 'updates', 'info', 'activity'] as const).filter((t) => t !== 'subtasks' || !parent).map((t) => (
               <button key={t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
-                {t === 'subtasks' ? `Subtasks${subtasks?.length ? ` (${subtasks.filter((x) => x.done).length}/${subtasks.length})` : ''}`
+                {t === 'subtasks' ? `Subtasks${kids.length ? ` (${kidsDone}/${kids.length})` : ''}`
                   : t === 'updates' ? `Updates${updates?.length ? ` (${updates.length})` : ''}` : t === 'info' ? 'Details' : 'Activity log'}
               </button>
             ))}
           </div>
         </header>
         <div className="panel-body">
-          {tab === 'subtasks' && (subtasks === null ? <div className="spinner" /> : (
-            <SubtaskList itemId={item.id} subtasks={subtasks} readOnly={user.role === 'viewer'} onChange={(next) => {
-              setSubtasks(next);
-              // Keep the Table's "2/5" counter in step with the list.
-              b.replaceItem({ ...item, subtask_total: next.length, subtask_done: next.filter((x) => x.done).length });
-            }} />
-          ))}
+          {tab === 'subtasks' && !parent && <SubtaskRows b={b} parent={item} kids={kids} openItem={openItem} readOnly={user.role === 'viewer'} />}
           {tab === 'updates' && (
             <>
               <div className="composer">
@@ -101,9 +99,11 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
           {tab === 'info' && (
             <div className="info-grid">
               <span className="info-label">Phase</span>
-              <select value={item.group_id} onChange={(e) => b.updateItem(item.id, { group_id: Number(e.target.value) })}>
-                {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
-              </select>
+              {parent ? <span className="muted">{group?.title} (same as its parent task)</span> : (
+                <select value={item.group_id} onChange={(e) => b.updateItem(item.id, { group_id: Number(e.target.value) })}>
+                  {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+                </select>
+              )}
               {data.board.columns.map((c) => (
                 <div key={c.id} className="info-pair">
                   <span className="info-label">{c.title}</span>
@@ -115,7 +115,7 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
               <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>
-              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete task', message: `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete task</button>
+              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete task', message: kids.length ? `Delete "${item.name}" and its ${kids.length} ${kids.length === 1 ? 'subtask' : 'subtasks'}?` : `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete task</button>
             </div>
           )}
           {tab === 'activity' && (
@@ -131,6 +131,33 @@ export function ItemPanel({ b, itemId, onClose, initialTab }: { b: BoardApi; ite
       </aside>
       {sending && <SendToTeamDialog b={b} itemId={item.id} onClose={() => setSending(false)} onSent={() => { setSending(false); setTab('updates'); load(); }} />}
     </>
+  );
+}
+
+/** A task's subtasks: each is a full task with its own status, owner and dates. */
+function SubtaskRows({ b, parent, kids, openItem, readOnly }: { b: BoardApi; parent: Item; kids: Item[]; openItem: (id: number, tab?: string) => void; readOnly: boolean }) {
+  const cols = b.data!.board.columns;
+  const status = cols.find((c) => c.type === 'status');
+  const person = cols.find((c) => c.type === 'person');
+  const due = cols.find((c) => c.type === 'date') ?? cols.find((c) => c.type === 'timeline');
+  const [v, setV] = useState('');
+  const add = () => { if (v.trim()) { b.addItem(parent.group_id, v.trim(), undefined, false, parent.id); setV(''); } };
+  return (
+    <div className="subtask-rows">
+      {!kids.length && <p className="muted">Break this task into smaller steps. Each subtask gets its own status, owner and due date, and counts in My week, Workload and the reports.</p>}
+      {kids.map((k) => (
+        <div key={k.id} className="subtask-row">
+          {status && <span className={`info-cell t-status`}><Cell col={status} value={k.values[status.id] ?? null} onChange={(val) => b.updateItem(k.id, { values: { [status.id]: val } })} /></span>}
+          <button className="task-name" onClick={() => openItem(k.id)} title="Open subtask">{k.name}</button>
+          {person && <span className="info-cell t-person"><Cell col={person} value={k.values[person.id] ?? null} onChange={(val) => b.updateItem(k.id, { values: { [person.id]: val } })} /></span>}
+          {due && <span className={`info-cell t-${due.type}`}><Cell col={due} value={k.values[due.id] ?? null} onChange={(val) => b.updateItem(k.id, { values: { [due.id]: val } })} /></span>}
+        </div>
+      ))}
+      {!readOnly && (
+        <input className="subtask-add" placeholder="+ Add subtask" value={v} onChange={(e) => setV(e.target.value)} aria-label={`Add subtask to ${parent.name}`}
+          onKeyDown={(e) => { if (e.key === 'Enter') add(); }} onBlur={add} />
+      )}
+    </div>
   );
 }
 

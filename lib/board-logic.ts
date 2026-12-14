@@ -205,6 +205,8 @@ export async function runAutomations(
       changed = true;
     } else if (act.type === 'set_date_today' && col && (col.type === 'date')) {
       values[col.id] = today(); changed = true;
+    } else if (act.type === 'move_to_group' && act.groupId && item.parent_id) {
+      ran = false; // A subtask stays in its parent's phase.
     } else if (act.type === 'move_to_group' && act.groupId) {
       const g = await c.query('SELECT id FROM wm_groups WHERE id = $1 AND board_id = $2', [act.groupId, board.id]);
       if (g.rowCount) { groupId = act.groupId; changed = true; } else ran = false;
@@ -221,6 +223,7 @@ export async function runAutomations(
   }
   if (changed) {
     await c.query('UPDATE wm_items SET values = $1, group_id = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(values), groupId, item.id]);
+    if (groupId !== item.group_id) await c.query('UPDATE wm_items SET group_id = $1 WHERE parent_id = $2', [groupId, item.id]);
     await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)', [board.id, item.id, actorId, 'Automation updated this task']);
   }
 }

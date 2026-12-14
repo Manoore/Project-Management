@@ -303,36 +303,43 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
 
-  // Break a task into subtasks: add, tick, and see the counter on the Table
+  // Break a task into subtasks: each is a full task, shown as an indented row under its parent
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
   await page.getByLabel('Open Write help center articles').click();
   await page.locator('.item-panel .tab', { hasText: 'Subtasks' }).click();
   for (const s of ['Outline articles', 'Draft FAQ']) {
-    await page.getByLabel('Add subtask').fill(s);
-    await page.getByLabel('Add subtask').press('Enter');
-    await expect(page.locator('.subtasks li', { hasText: s })).toBeVisible();
+    await page.locator('.item-panel').getByLabel('Add subtask to Write help center articles').fill(s);
+    await page.locator('.item-panel').getByLabel('Add subtask to Write help center articles').press('Enter');
+    await expect(page.locator('.subtask-row', { hasText: s })).toBeVisible();
   }
-  await page.getByLabel('Done: Outline articles').check();
-  await expect(page.locator('.subtasks')).toContainText('1 of 2 done');
-  await page.getByLabel('Person for Draft FAQ').selectOption({ label: 'Ada Owner' });
-  await page.getByLabel('Close panel').click();
-  const chip = page.getByRole('button', { name: '1 of 2 subtasks done in Write help center articles' });
-  await expect(chip).toBeVisible();
-  await chip.click();
+  // A subtask has the same columns as a task: status, owner, dates
+  await page.locator('.subtask-row', { hasText: 'Outline articles' }).locator('.cell-status').click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
   await expect(page.locator('.item-panel .tab.active')).toContainText('Subtasks (1/2)');
-  await page.reload();
-  await expect(page.locator('.subtasks li', { hasText: 'Draft FAQ' }).getByLabel('Person for Draft FAQ')).toHaveValue(/\d+/);
+  await page.locator('.subtask-row', { hasText: 'Draft FAQ' }).getByLabel('People').click();
+  await page.locator('.popover button', { hasText: 'Ada Owner' }).click();
+  await page.locator('.item-panel .crumb').click();
+  await expect(page.locator('.subtask-row', { hasText: 'Draft FAQ' }).locator('.avatar:not(.empty)')).toHaveCount(1);
+  // Opening a subtask shows its parent
+  await page.locator('.subtask-row .task-name', { hasText: 'Draft FAQ' }).click();
+  await expect(page.locator('.item-panel .crumb')).toContainText('Subtask of Write help center articles');
   await page.getByLabel('Close panel').click();
-  // Subtasks also open as rows nested under their task, right in the table
-  await page.getByRole('button', { name: 'Show subtasks of Write help center articles' }).click();
-  const nested = page.getByRole('group', { name: 'Subtasks of Write help center articles' });
-  await expect(nested.locator('.subtasks li', { hasText: 'Outline articles' })).toBeVisible();
-  await nested.getByLabel('Add subtask').fill('Publish to help center');
-  await nested.getByLabel('Add subtask').press('Enter');
-  await expect(nested.locator('.subtasks li', { hasText: 'Publish to help center' })).toBeVisible();
+  // In the table the subtasks show nested under their task, with the counter
+  await expect(page.getByRole('button', { name: '1 of 2 subtasks done in Write help center articles' })).toBeVisible();
+  const child = page.locator('.grid-row.item.child', { hasText: 'Draft FAQ' });
+  await expect(child).toBeVisible();
+  await expect(child.locator('.cell-person .avatar:not(.empty)')).toHaveCount(1);
+  await page.locator('.table-view').getByLabel('Add subtask to Write help center articles').fill('Publish to help center');
+  await page.locator('.table-view').getByLabel('Add subtask to Write help center articles').press('Enter');
+  await expect(page.locator('.grid-row.item.child', { hasText: 'Publish to help center' })).toBeVisible();
   await expect(page.getByRole('button', { name: '1 of 3 subtasks done in Write help center articles' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.grid-row.item.child', { hasText: 'Publish to help center' })).toBeVisible();
   await page.getByRole('button', { name: 'Hide subtasks of Write help center articles' }).click();
-  await expect(nested).toHaveCount(0);
+  await expect(page.locator('.grid-row.item.child')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show subtasks of Write help center articles' }).click();
+  await expect(page.locator('.grid-row.item.child')).toHaveCount(3);
   // Clicking a task's name opens it
   await page.locator('.task-name', { hasText: 'Write help center articles' }).click();
   await expect(page.locator('.item-panel')).toBeVisible();

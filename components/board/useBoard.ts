@@ -35,12 +35,15 @@ export function useBoard(boardId: number) {
   useEffect(() => { setData(null); load(); }, [load]);
 
   const patchLocal = (fn: (d: BoardData) => BoardData) => setData((d) => (d ? fn(d) : d));
-  const replaceItem = (item: Item) => patchLocal((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...item } : i)) }));
+  // Subtasks always follow their parent's phase.
+  const replaceItem = (item: Item) => patchLocal((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...item }
+    : item.group_id !== undefined && i.parent_id === item.id ? { ...i, group_id: item.group_id } : i)) }));
 
   const updateItem = useCallback(async (id: number, patch: ItemPatch) => {
     const before = dataRef.current?.items.find((i) => i.id === id);
     patchLocal((d) => ({
-      ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch, values: { ...i.values, ...(patch.values ?? {}) } } : i)),
+      ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch, values: { ...i.values, ...(patch.values ?? {}) } }
+        : patch.group_id !== undefined && i.parent_id === id ? { ...i, group_id: patch.group_id } : i)),
     }));
     try {
       const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
@@ -60,20 +63,21 @@ export function useBoard(boardId: number) {
     }
   }, [load]);
 
-  const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false) => {
-    const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top }));
+  const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false, parentId?: number) => {
+    const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top, parent_id: parentId }));
     if (item) patchLocal((d) => ({ ...d, items: [...d.items, item] }));
     return item;
   }, [boardId]);
 
   const deleteItems = useCallback(async (ids: number[]) => {
-    patchLocal((d) => ({ ...d, items: d.items.filter((i) => !ids.includes(i.id)) }));
+    // Deleting a task deletes its subtasks too.
+    patchLocal((d) => ({ ...d, items: d.items.filter((i) => !ids.includes(i.id) && !(i.parent_id && ids.includes(i.parent_id))) }));
     const ok = await attempt(ids.length === 1 ? api(`/items/${ids[0]}`, 'DELETE') : api('/items/bulk', 'POST', { ids, action: 'delete' }));
     if (!ok) load();
   }, [load]);
 
   const moveItems = useCallback(async (ids: number[], groupId: number) => {
-    patchLocal((d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, group_id: groupId } : i)) }));
+    patchLocal((d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) || (i.parent_id && ids.includes(i.parent_id)) ? { ...i, group_id: groupId } : i)) }));
     if (!(await attempt(api('/items/bulk', 'POST', { ids, action: 'move', group_id: groupId })))) load();
   }, [load]);
 
