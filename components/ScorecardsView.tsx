@@ -184,8 +184,12 @@ export function ScorecardsView() {
 
       {entering && card && projectId && (
         <ScoreDialog loc={entering} card={card} canAdd={user.role === 'admin'} onAddQuestion={async (qq) => {
-          if (await attempt(api(`/boards/${projectId}`, 'PATCH', { overview: { score_items: [...card.questions, qq] } }))) { setCard({ ...card, questions: [...card.questions, qq] }); loadList(); return true; }
-          return false;
+          // Use the list the server kept: it trims long questions and keeps at most 20.
+          const saved = await attempt(api<Board>(`/boards/${projectId}`, 'PATCH', { overview: { score_items: [...card.questions, qq] } }));
+          if (!saved) return false;
+          setCard({ ...card, questions: saved.overview.score_items }); loadList();
+          if (!saved.overview.score_items.includes(qq)) toast('That question was not added: a project can have up to 20 questions of 160 characters each');
+          return true;
         }} onClose={() => setEntering(null)} onSave={async (answers) => {
           const r = await attempt(api<{ score: number | null }>(`/scorecards/${projectId}`, 'POST', { month, location: entering.name, answers }));
           if (r) { setEntering(null); toast(`${entering.name}: ${r.score ?? '—'}%`); loadCard(); }
@@ -273,7 +277,7 @@ function ScoreDialog({ loc, card, canAdd, onAddQuestion, onClose, onSave }: {
         </ol>
         {canAdd && (
           <div className="row gap add-question">
-            <input value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question for every clinic in this project" aria-label="New question"
+            <input value={newQ} maxLength={160} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question for every clinic in this project" aria-label="New question"
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQ(); } }} />
             <button type="button" className="btn" onClick={addQ} disabled={!newQ.trim()}><Icon name="plus" />Add question</button>
           </div>
@@ -308,7 +312,7 @@ function QuestionsDialog({ questions, onClose, onSave }: { questions: string[]; 
           </ol>
         )}
         <div className="row gap add-question">
-          <input autoFocus value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Example: Water offered in the waiting room" aria-label="New question"
+          <input autoFocus value={newQ} maxLength={160} disabled={list.length >= 20} onChange={(e) => setNewQ(e.target.value)} placeholder="Example: Water offered in the waiting room" aria-label="New question"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
           <button type="button" className="btn" onClick={add} disabled={!newQ.trim()}><Icon name="plus" />Add</button>
         </div>
