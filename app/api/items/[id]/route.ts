@@ -4,20 +4,19 @@ import { cleanValue, describeValue, loadBoard, notifyNewAssignees, notifyUnblock
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
-import type { Activity, Item, Subtask, Update } from '@/lib/types';
+import type { Activity, Item, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
   const [item] = await q<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId]);
   if (!item) throw new HttpError(404, 'Task not found');
-  const [updates, activity, subtasks] = await Promise.all([
+  const [updates, activity] = await Promise.all([
     q<Update>('SELECT id, item_id, user_id, body, created_at FROM wm_updates WHERE item_id = $1 ORDER BY created_at DESC, id DESC', [itemId]),
     q<Activity>('SELECT id, item_id, user_id, text, created_at FROM wm_activity WHERE item_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100', [itemId]),
-    q<Subtask>('SELECT id, item_id, name, done, assignee, due, position FROM wm_subtasks WHERE item_id = $1 ORDER BY position, id', [itemId]),
   ]);
-  return json({ item, updates, activity, subtasks });
+  return json({ item, updates, activity });
 });
 
 export const PATCH = route(async (req, user, p) => {
@@ -34,9 +33,11 @@ export const PATCH = route(async (req, user, p) => {
       cur.name = name;
     }
     if (b.group_id !== undefined && Number(b.group_id) !== cur.group_id) {
+      if (cur.parent_id) throw new HttpError(400, 'A subtask stays in its parent task\'s phase. Move the parent task instead.');
       const g = (await c.query<{ title: string }>('SELECT title FROM wm_groups WHERE id = $1 AND board_id = $2', [id(b.group_id), board.id])).rows[0];
       if (!g) throw new HttpError(404, 'Group not found');
-      await c.query('UPDATE wm_items SET group_id = $1, updated_at = NOW() WHERE id = $2', [Number(b.group_id), itemId]);
+      // Subtasks always sit in their parent's phase.
+      await c.query('UPDATE wm_items SET group_id = $1, updated_at = NOW() WHERE id = $2 OR parent_id = $2', [Number(b.group_id), itemId]);
       await log(`${user.name} moved this task to ${g.title}`);
       cur.group_id = Number(b.group_id);
     }
