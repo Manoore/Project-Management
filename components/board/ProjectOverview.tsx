@@ -1,5 +1,9 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import type { Scorecard } from '@/lib/scorecards';
+import { api } from '../api';
+import { hasFeature } from '@/lib/features';
 import type { Measure, MeasureFrequency, Overview } from '@/lib/types';
 import { HEALTH, itemState, projectHealth } from '@/lib/health';
 import { Avatar, InlineText } from '../cells';
@@ -63,6 +67,8 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
         <Stat label="Hours used" value={fmtNumber(h.actual, 'h')} warn={h.estimate > 0 && h.actual > h.estimate} onClick={() => onFocus('hours')} />
         <Stat label={h.nextLabel} value={h.nextDate ? shortDate(h.nextDate) : '—'} onClick={() => onFocus('upcoming')} />
       </section>
+
+      {ov.locations.length > 0 && hasFeature(user, 'scorecards', 'report') && <ComplianceStrip boardId={data.board.id} clinics={ov.locations.length} questions={ov.score_items.length} updatedAt={data.board.overview} />}
 
       <div className="ov-grid">
         <section className="ov-card">
@@ -249,5 +255,22 @@ function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** This month's compliance score for a project run in clinics: the average of each clinic's yes answers. */
+function ComplianceStrip({ boardId, clinics, questions, updatedAt }: { boardId: number; clinics: number; questions: number; updatedAt: unknown }) {
+  const [card, setCard] = useState<Scorecard | null>(null);
+  useEffect(() => { api<Scorecard>(`/scorecards/${boardId}`).then(setCard).catch(() => setCard(null)); }, [boardId, updatedAt]);
+  if (!card) return null;
+  const scored = card.regions.flatMap((r) => r.locations).filter((l) => l.score !== null).length;
+  const band = card.overall === null ? '' : card.overall >= card.goal ? 'band-goal' : card.overall >= card.coach ? 'band-coach' : 'band-low';
+  return (
+    <section className="ov-card ov-compliance" aria-label="Compliance this month">
+      <strong>Compliance this month</strong>
+      {card.overall === null ? <span className="muted">Not scored yet</span> : <span className={`pill ${band}`}>{card.overall}%</span>}
+      <span className="muted small">Goal {card.goal}% · {scored} of {clinics} clinics scored · {questions} {questions === 1 ? 'question' : 'questions'}</span>
+      <Link className="btn push" href={`/scorecards?project=${boardId}`}>Enter scores</Link>
+    </section>
   );
 }

@@ -4,10 +4,12 @@ import { dueDate, hoursColumns, itemState, projectHealth, todayISO, type Health 
 
 export const WEEKS = 4;
 
-export interface WorkTask { id: number; name: string; board_id: number; board_name: string; hours: number; due: string | null }
+export interface WorkTask { id: number; name: string; board_id: number; board_name: string; hours: number; due: string | null; overdue?: boolean }
 export interface PersonLoad {
   id: number; name: string; department: string; hours_per_week: number;
   open: number; overdue: number; planned: number[]; tasks: WorkTask[][]; confirmations: number;
+  /** Every open task of theirs, for the Open and Overdue counts to open. */
+  openTasks: WorkTask[];
 }
 export interface TeamProject {
   id: number; name: string; department: string; goal: string; locations: string[]; status: Health; open: number;
@@ -39,7 +41,7 @@ export function workload(
   const end = plusDays(first, WEEKS * 7);
   const people = new Map<number, PersonLoad>(users.map((u) => [u.id, {
     id: u.id, name: u.name, department: u.department, hours_per_week: Number(u.hours_per_week) || 0,
-    open: 0, overdue: 0, planned: Array(WEEKS).fill(0), tasks: Array.from({ length: WEEKS }, () => []),
+    open: 0, overdue: 0, planned: Array(WEEKS).fill(0), tasks: Array.from({ length: WEEKS }, () => []), openTasks: [],
     confirmations: confirmations.get(u.id) ?? 0,
   }]));
   const byBoard = new Map<number, Item[]>();
@@ -72,6 +74,7 @@ export function workload(
         if (!p) continue;
         p.open++;
         if (due && due < today) p.overdue++;
+        p.openTasks.push({ id: i.id, name: i.name, board_id: b.id, board_name: b.name, hours: share, due, overdue: !!(due && due < today) });
         if (wk >= 0) {
           p.planned[wk] += share;
           p.tasks[wk].push({ id: i.id, name: i.name, board_id: b.id, board_name: b.name, hours: share, due });

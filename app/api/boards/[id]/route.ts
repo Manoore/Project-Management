@@ -19,7 +19,7 @@ export const GET = route(async (_req, _u, p) => {
   return json({ board, groups, items, automations, rollout });
 });
 
-export const PATCH = route(async (req, _u, p) => {
+export const PATCH = route(async (req, user, p) => {
   const boardId = id(p.id);
   await loadBoard(boardId);
   const b = await body(req);
@@ -32,6 +32,8 @@ export const PATCH = route(async (req, _u, p) => {
       await c.query('SELECT 1 FROM wm_boards WHERE id = $1 FOR UPDATE', [boardId]);
       const cur = await loadBoard(boardId, c);
       const next = cleanOverview({ ...cur.overview, ...(b.overview as object) });
+      // Scorecard questions are the same for every clinic and feed the compliance score, so only admins change them.
+      if (user.role !== 'admin' && JSON.stringify(next.score_items) !== JSON.stringify(cur.overview.score_items)) throw new HttpError(403, 'Only admins can change the scorecard questions');
       next.locations = scopedLocations(next, (await getSettings()).locations);
       await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(next), boardId]);
     });

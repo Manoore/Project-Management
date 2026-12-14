@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { Board, Review, ReviewDecision } from '@/lib/types';
 import type { LocationScore, Scorecard } from '@/lib/scorecards';
@@ -22,8 +23,9 @@ const DECISIONS: { id: ReviewDecision; label: string }[] = [
 /** The routines that replace the status meeting: a monthly location score and a quarterly project review. */
 export function ScorecardsView() {
   const { user, userById } = useApp();
+  const asked = Number(useSearchParams().get('project')) || null;
   const [data, setData] = useState<{ projects: Project[]; reviews: Review[] } | null>(null);
-  const [projectId, setProjectId] = useState<number | null>(null);
+  const [projectId, setProjectId] = useState<number | null>(asked);
   const [month, setMonth] = useState(lastMonths()[0]);
   const [card, setCard] = useState<Scorecard | null>(null);
   const [entering, setEntering] = useState<LocationScore | null>(null);
@@ -91,7 +93,7 @@ export function ScorecardsView() {
             <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
               {lastMonths().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
             </select>
-            {!readOnly && project && project.locations > 0 && <button className="btn" onClick={() => setEditQs(true)}>Questions ({card?.questions.length ?? project.questions})</button>}
+            {user.role === 'admin' && project && project.locations > 0 && <button className="btn" onClick={() => setEditQs(true)}>Questions ({card?.questions.length ?? project.questions})</button>}
           </span>
         </header>
         <p className="muted small"><span className="band-goal pill tiny">{goal}%+ at goal</span> <span className="band-coach pill tiny">{coach} to {goal - 1}% coach</span> <span className="band-low pill tiny">Under {coach}% {project?.locations ? 'training task' : 'needs attention'}</span>
@@ -132,7 +134,7 @@ export function ScorecardsView() {
                         <td className="center"><span className={`pill tiny ${band(l.score)}`}>{l.score === null ? '—' : `${l.score}%`}</span></td>
                         <td className="small">{change(l.score, l.prev)}</td>
                         <td className="small">{l.training ? <span className="overdue">Training task created</span> : ''}</td>
-                        <td className="right">{!readOnly && <button className="btn ghost" onClick={() => setEntering(l)}>Enter score</button>}</td>
+                        <td className="right">{!readOnly && <button className="btn ghost" onClick={() => setEntering(l)} aria-label={`${l.score === null ? 'Enter score' : 'Edit score'} for ${l.name}`}>{l.score === null ? 'Enter score' : 'Edit score'}</button>}</td>
                       </tr>
                     ))}
                   </Fragment>
@@ -181,7 +183,14 @@ export function ScorecardsView() {
       </section>
 
       {entering && card && projectId && (
-        <ScoreDialog loc={entering} card={card} onClose={() => setEntering(null)} onSave={async (answers) => {
+        <ScoreDialog loc={entering} card={card} canAdd={user.role === 'admin'} onAddQuestion={async (qq) => {
+          // Use the list the server kept: it trims long questions and keeps at most 20.
+          const saved = await attempt(api<Board>(`/boards/${projectId}`, 'PATCH', { overview: { score_items: [...card.questions, qq] } }));
+          if (!saved) return false;
+          setCard({ ...card, questions: saved.overview.score_items }); loadList();
+          if (!saved.overview.score_items.includes(qq)) toast('That question was not added: a project can have up to 20 questions of 160 characters each');
+          return true;
+        }} onClose={() => setEntering(null)} onSave={async (answers) => {
           const r = await attempt(api<{ score: number | null }>(`/scorecards/${projectId}`, 'POST', { month, location: entering.name, answers }));
           if (r) { setEntering(null); toast(`${entering.name}: ${r.score ?? '—'}%`); loadCard(); }
         }} />
@@ -238,26 +247,43 @@ function OnTimeScore({ card, band }: { card: Scorecard; band: (s: number | null)
   );
 }
 
-function ScoreDialog({ loc, card, onClose, onSave }: { loc: LocationScore; card: Scorecard; onClose: () => void; onSave: (a: Record<string, boolean | null>) => void }) {
+function ScoreDialog({ loc, card, canAdd, onAddQuestion, onClose, onSave }: {
+  loc: LocationScore; card: Scorecard; canAdd: boolean; onAddQuestion: (q: string) => Promise<boolean>; onClose: () => void; onSave: (a: Record<string, boolean | null>) => void;
+}) {
   const [a, setA] = useState<Record<string, boolean | undefined>>(loc.answers);
+  const [newQ, setNewQ] = useState('');
+  const addQ = async () => {
+    const qq = newQ.trim();
+    if (!qq) return;
+    if (card.questions.includes(qq)) { toast('That question is already on the list'); return; }
+    if (await onAddQuestion(qq)) setNewQ('');
+  };
   const answered = card.questions.filter((qq) => a[qq] !== undefined);
   const yes = answered.filter((qq) => a[qq]).length;
   return (
     <Modal title={`${loc.name} · ${monthName(card.month)}`} onClose={onClose}>
       <form className="form-stack" onSubmit={(e) => { e.preventDefault(); onSave(Object.fromEntries(card.questions.map((qq) => [qq, a[qq] ?? null]))); }}>
-        <p className="muted">{card.board_name}. Answer yes or no for each question.</p>
-        <ul className="yn-list">
+        <p className="muted">{card.board_name}. Answer yes or no for each question from this month's visit. Click a chosen answer again to clear it.</p>
+        <ol className="yn-list">
           {card.questions.map((qq) => (
             <li key={qq}>
               <span className="grow">{qq}</span>
               <span className="seg" role="group" aria-label={qq}>
-                <button type="button" className={a[qq] === true ? 'on yes' : ''} onClick={() => setA({ ...a, [qq]: true })}>Yes</button>
-                <button type="button" className={a[qq] === false ? 'on no' : ''} onClick={() => setA({ ...a, [qq]: false })}>No</button>
+                <button type="button" aria-pressed={a[qq] === true} className={a[qq] === true ? 'on yes' : ''} onClick={() => setA({ ...a, [qq]: a[qq] === true ? undefined : true })}>Yes</button>
+                <button type="button" aria-pressed={a[qq] === false} className={a[qq] === false ? 'on no' : ''} onClick={() => setA({ ...a, [qq]: a[qq] === false ? undefined : false })}>No</button>
               </span>
             </li>
           ))}
-        </ul>
+        </ol>
+        {canAdd && (
+          <div className="row gap add-question">
+            <input value={newQ} maxLength={160} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question for every clinic in this project" aria-label="New question"
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQ(); } }} />
+            <button type="button" className="btn" onClick={addQ} disabled={!newQ.trim()}><Icon name="plus" />Add question</button>
+          </div>
+        )}
         <div className="row gap"><span className="muted small grow">{answered.length ? `${Math.round((yes / answered.length) * 100)}% from ${answered.length} of ${card.questions.length} answers` : 'No answers yet'}</span>
+          {answered.length > 0 && <button type="button" className="btn ghost danger" onClick={() => setA({})}>Clear all answers</button>}
           <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save score</button></div>
       </form>
     </Modal>
@@ -265,14 +291,34 @@ function ScoreDialog({ loc, card, onClose, onSave }: { loc: LocationScore; card:
 }
 
 function QuestionsDialog({ questions, onClose, onSave }: { questions: string[]; onClose: () => void; onSave: (q: string[]) => void }) {
-  const [text, setText] = useState(questions.join('\n'));
+  const [list, setList] = useState(questions);
+  const [newQ, setNewQ] = useState('');
+  const add = () => { const qq = newQ.trim(); if (qq && !list.includes(qq)) setList([...list, qq]); setNewQ(''); };
+  const move = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= list.length) return; const next = [...list]; [next[i], next[j]] = [next[j], next[i]]; setList(next); };
   return (
     <Modal title="Scorecard questions" onClose={onClose}>
-      <form className="form-stack" onSubmit={(e) => { e.preventDefault(); onSave(text.split('\n').map((s) => s.trim()).filter(Boolean)); }}>
-        <label className="pw-label">One yes or no question per line<textarea autoFocus rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Popsicles offered to children?\nWater offered in the waiting room?'} /></label>
-        <p className="muted small">Short is best. These become the columns of the monthly score.</p>
-        <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save questions</button></div>
-      </form>
+      <div className="form-stack">
+        <p className="muted small">The regional manager answers each question yes or no for every clinic, once a month. The clinic's score is the share of yes answers.</p>
+        {list.length === 0 ? <p className="muted">No questions yet. Add the first one below.</p> : (
+          <ol className="q-list">
+            {list.map((qq, i) => (
+              <li key={qq}>
+                <span className="grow">{qq}</span>
+                <button type="button" className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move up: ${qq}`}><Icon name="down" size={14} className="flip" /></button>
+                <button type="button" className="icon-btn" onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={`Move down: ${qq}`}><Icon name="down" size={14} /></button>
+                <button type="button" className="icon-btn" onClick={() => setList(list.filter((x) => x !== qq))} aria-label={`Remove: ${qq}`}><Icon name="trash" size={14} /></button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="row gap add-question">
+          <input autoFocus value={newQ} maxLength={160} disabled={list.length >= 20} onChange={(e) => setNewQ(e.target.value)} placeholder="Example: Water offered in the waiting room" aria-label="New question"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+          <button type="button" className="btn" onClick={add} disabled={!newQ.trim()}><Icon name="plus" />Add</button>
+        </div>
+        <p className="muted small">Removing a question keeps past answers but leaves it out of new scores.</p>
+        <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn primary" onClick={() => onSave(list)}>Save questions</button></div>
+      </div>
     </Modal>
   );
 }

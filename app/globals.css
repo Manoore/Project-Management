@@ -660,6 +660,13 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .no { color: #b3262f; font-weight: 600; }
 .up { color: #157a52; }
 .yn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.yn-list { counter-reset: q; }
+.yn-list li::before, .q-list li::before { counter-increment: q; content: counter(q) "."; color: var(--muted); font-size: 13px; min-width: 18px; }
+.q-list { list-style: none; margin: 0; padding: 0; counter-reset: q; display: flex; flex-direction: column; }
+.q-list li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; }
+.add-question input { flex: 1; }
+.ov-compliance { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 16px; }
+.ov-compliance .pill { font-size: 15px; padding: 4px 10px; }
 .yn-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-2); color: var(--ink); font-size: 14px; }
 .yn-list .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .yn-list .seg button { padding: 4px 12px; font-weight: 600; }
@@ -826,3 +833,6 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .subtask-row { display: grid; grid-template-columns: 120px 1fr 110px 120px; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-2); min-height: 36px; }
 .subtask-row .task-name { text-align: left; }
 .subtask-add { margin-top: 4px; }
+button.co-stat { font: inherit; cursor: pointer; }
+button.co-stat:hover, a.co-stat:hover { border-color: var(--accent); }
+a.count-btn { display: inline-block; text-decoration: none; }

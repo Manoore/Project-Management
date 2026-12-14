@@ -459,6 +459,13 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await maya.locator('.load-cell').first().click();
   await expect(page.locator('.modal')).toContainText('Maya Torres');
   await page.getByLabel('Close').click();
+  // Open and overdue counts, and the department totals, open their tasks too
+  await page.getByRole('button', { name: /^Maya Torres, open: \d+/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Maya Torres: open tasks' }).locator('.drill-list li').first()).toBeVisible();
+  await page.getByLabel('Close').click();
+  await page.locator('button.co-stat', { hasText: 'Overdue' }).click();
+  await expect(page.getByRole('dialog', { name: 'Operations: overdue tasks' }).locator('.drill-list li').first()).toBeVisible();
+  await page.getByLabel('Close').click();
 
   // Every number on a project's Overview opens the tasks behind it
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
@@ -515,6 +522,40 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await expect(page.locator('.score-region', { hasText: 'North' })).toBeVisible();
   await expect(page.locator('.score-table')).toContainText('Water offered in waiting room');
+  // Admins manage the questions one by one, and can add one while scoring a clinic
+  await page.getByRole('button', { name: /^Questions/ }).click();
+  const qs = page.getByRole('dialog', { name: 'Scorecard questions' });
+  await expect(qs.locator('.q-list li')).toHaveCount(4);
+  await qs.getByLabel('New question').fill('Front desk greets within 30 seconds');
+  await qs.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(qs.locator('.q-list li')).toHaveCount(5);
+  await qs.getByRole('button', { name: 'Save questions' }).click();
+  await expect(page.locator('.score-table')).toContainText('Front desk greets within 30 seconds');
+  await page.getByRole('button', { name: 'Edit score for Lakeside' }).click();
+  const sc = page.getByRole('dialog');
+  await sc.getByLabel('New question').fill('Exam rooms stocked');
+  await sc.getByRole('button', { name: 'Add question' }).click();
+  await expect(sc.locator('.yn-list li')).toHaveCount(6);
+  await sc.getByRole('group', { name: 'Exam rooms stocked' }).getByRole('button', { name: 'Yes' }).click();
+  await sc.getByRole('group', { name: 'Front desk greets within 30 seconds' }).getByRole('button', { name: 'No' }).click();
+  await sc.getByRole('button', { name: 'Save score' }).click();
+  await expect(page.locator('.score-table')).toContainText('Exam rooms stocked');
+  // Answers can be changed or cleared later
+  await page.getByRole('button', { name: 'Edit score for Lakeside' }).click();
+  const again = page.getByRole('dialog');
+  await expect(again.getByRole('group', { name: 'Exam rooms stocked' }).getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true');
+  await again.getByRole('group', { name: 'Exam rooms stocked' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(again.getByRole('group', { name: 'Exam rooms stocked' }).getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'false');
+  await again.getByRole('button', { name: 'Clear all answers' }).click();
+  await again.getByRole('button', { name: 'Save score' }).click();
+  await expect(page.getByRole('button', { name: 'Enter score for Lakeside' })).toBeVisible();
+  // The project's Overview shows this month's compliance and links back here
+  await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.getByRole('region', { name: 'Compliance this month' })).toContainText('clinics scored');
+  await page.getByRole('link', { name: 'Enter scores' }).click();
+  await expect(page.getByLabel('Project', { exact: true })).toHaveValue(/\d+/);
+  await expect(page.locator('.score-table')).toContainText('Exam rooms stocked');
   // The outcome sits beside the score, and the cut-offs follow the project's compliance goal
   await expect(page.locator('.outcome', { hasText: 'Clinics at 90%+ compliance' })).toContainText('Today');
   await expect(page.locator('.band-goal', { hasText: '90%+ at goal' })).toBeVisible();
