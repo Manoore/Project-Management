@@ -323,6 +323,20 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.subtasks li', { hasText: 'Draft FAQ' }).getByLabel('Person for Draft FAQ')).toHaveValue(/\d+/);
   await page.getByLabel('Close panel').click();
+  // Subtasks also open as rows nested under their task, right in the table
+  await page.getByRole('button', { name: 'Show subtasks of Write help center articles' }).click();
+  const nested = page.getByRole('group', { name: 'Subtasks of Write help center articles' });
+  await expect(nested.locator('.subtasks li', { hasText: 'Outline articles' })).toBeVisible();
+  await nested.getByLabel('Add subtask').fill('Publish to help center');
+  await nested.getByLabel('Add subtask').press('Enter');
+  await expect(nested.locator('.subtasks li', { hasText: 'Publish to help center' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 of 3 subtasks done in Write help center articles' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide subtasks of Write help center articles' }).click();
+  await expect(nested).toHaveCount(0);
+  // Clicking a task's name opens it
+  await page.locator('.task-name', { hasText: 'Write help center articles' }).click();
+  await expect(page.locator('.item-panel')).toBeVisible();
+  await page.getByLabel('Close panel').click();
 
   // My projects lists the projects Ada has tasks in
   await page.getByRole('link', { name: 'My projects' }).click();

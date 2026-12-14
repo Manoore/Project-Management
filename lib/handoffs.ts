@@ -167,14 +167,17 @@ export async function runTimedRules(force = false) {
   if (rules.overdueAlerts) {
     const today = todayISO();
     const cutoff = (() => { const d = new Date(); d.setUTCDate(d.getUTCDate() - rules.overdueDays); return d.toISOString().slice(0, 10); })();
-    const boards = await q<Board>('SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards');
+    // Two queries for the whole company, not one per project: every project, then every task not yet flagged.
+    const [boards, candidates] = await Promise.all([
+      q<Board>('SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards'),
+      q<Item>(`SELECT i.id, i.board_id, i.name, i.values FROM wm_items i
+               WHERE NOT EXISTS (SELECT 1 FROM wm_rule_log r WHERE r.rule = 'overdue' AND r.item_id = i.id)`),
+    ]);
     for (const board of boards) {
       const date = board.columns.find((x) => x.type === 'date');
       const person = board.columns.find((x) => x.type === 'person');
       if (!date) continue;
-      const late = await q<Item>(
-        `SELECT i.id, i.name, i.values FROM wm_items i WHERE i.board_id = $1 AND i.values->>$2 < $3
-         AND NOT EXISTS (SELECT 1 FROM wm_rule_log r WHERE r.rule = 'overdue' AND r.item_id = i.id)`, [board.id, date.id, cutoff]);
+      const late = candidates.filter((i) => i.board_id === board.id && typeof i.values[date.id] === 'string' && (i.values[date.id] as string) < cutoff);
       for (const item of late) {
         if (itemState(board.columns, item).done) continue;
         await tx(async (c) => {

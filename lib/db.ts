@@ -1,4 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, types, type PoolClient } from 'pg';
+
+/** Per-request database timing, reported to the browser in a Server-Timing header. */
+export const dbTiming = new AsyncLocalStorage<{ n: number; ms: number }>();
+async function timed<T>(p: Promise<T>): Promise<T> {
+  const s = dbTiming.getStore();
+  if (!s) return p;
+  const t = performance.now();
+  try { return await p; } finally { s.n += 1; s.ms += performance.now() - t; }
+}
 
 // Keep DATE values as plain YYYY-MM-DD strings.
 types.setTypeParser(1082, (v: string) => v);
@@ -23,7 +33,7 @@ function pool(): Pool {
 
 export async function q<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
   await ready();
-  const res = await pool().query(text, params);
+  const res = await timed(pool().query(text, params));
   return res.rows as T[];
 }
 
@@ -35,6 +45,9 @@ export async function one<T = Record<string, unknown>>(text: string, params: unk
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
   await ready();
   const c = await pool().connect();
+  // Count transaction queries in the request's timing too; the pooled client gets its own query back afterwards.
+  const own = c.query;
+  if (dbTiming.getStore()) c.query = ((...args: Parameters<PoolClient['query']>) => timed((own as (...a: unknown[]) => Promise<unknown>).apply(c, args))) as PoolClient['query'];
   try {
     await c.query('BEGIN');
     const out = await fn(c);
@@ -44,6 +57,7 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
     await c.query('ROLLBACK');
     throw e;
   } finally {
+    c.query = own;
     c.release();
   }
 }
