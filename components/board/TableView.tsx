@@ -323,7 +323,14 @@ function CollapsedSummary({ cols, rows }: { cols: Column[]; rows: Item[] }) {
 function NestedSubtasks({ b, item }: { b: ViewProps['b']; item: Item }) {
   const { user } = useApp();
   const [subs, setSubs] = useState<Subtask[] | null>(null);
-  useEffect(() => { attempt(api<Subtask[]>(`/items/${item.id}/subtasks`)).then((r) => setSubs(r ?? [])); }, [item.id]);
+  const total = item.subtask_total ?? 0, doneCount = item.subtask_done ?? 0;
+  const mine = subs && subs.length === total && subs.filter((s) => s.done).length === doneCount;
+  // Load once, and again whenever the task's counts move away from this list, as after edits in the task panel.
+  useEffect(() => {
+    if (mine) return;
+    attempt(api<Subtask[]>(`/items/${item.id}/subtasks`)).then((r) => setSubs(r ?? []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, total, doneCount]);
   return (
     <div className="nested-subtasks" role="group" aria-label={`Subtasks of ${item.name}`}>
       {subs === null ? <div className="spinner small" /> : (

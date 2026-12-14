@@ -45,6 +45,9 @@ export async function one<T = Record<string, unknown>>(text: string, params: unk
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
   await ready();
   const c = await pool().connect();
+  // Count transaction queries in the request's timing too; the pooled client gets its own query back afterwards.
+  const own = c.query;
+  if (dbTiming.getStore()) c.query = ((...args: Parameters<PoolClient['query']>) => timed((own as (...a: unknown[]) => Promise<unknown>).apply(c, args))) as PoolClient['query'];
   try {
     await c.query('BEGIN');
     const out = await fn(c);
@@ -54,6 +57,7 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
     await c.query('ROLLBACK');
     throw e;
   } finally {
+    c.query = own;
     c.release();
   }
 }
