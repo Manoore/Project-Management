@@ -56,6 +56,8 @@ export const PATCH = route(async (req, user, p) => {
     if (b.depends_on !== undefined) {
       if (!Array.isArray(b.depends_on) || b.depends_on.length > 20) throw new HttpError(400, 'Up to 20 linked steps');
       const want = [...new Set((b.depends_on as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n !== itemId))];
+      // One change to a project's linked steps at a time, so two edits can't together make a loop.
+      await c.query('SELECT 1 FROM wm_boards WHERE id = $1 FOR UPDATE', [board.id]);
       const all = (await c.query<{ id: number; name: string; depends_on: number[] }>('SELECT id, name, depends_on FROM wm_items WHERE board_id = $1', [board.id])).rows;
       const byId = new Map(all.map((r) => [r.id, r]));
       if (want.some((w) => !byId.has(w))) throw new HttpError(400, 'A task can only wait on tasks in the same project');

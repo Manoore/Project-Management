@@ -27,7 +27,7 @@ async function onTimeFor(board: Board, month: string): Promise<Omit<OnTime, 'pre
   if (!date) return { score: null, counted: 0, late: [] };
   const today = todayISO();
   const rows = await q<{ id: number; name: string; due: string; done_on: string | null; done: boolean }>(
-    `SELECT id, name, values->>$2::text AS due, to_char(COALESCE(done_at, updated_at), 'YYYY-MM-DD') AS done_on, done_at IS NOT NULL OR values->>$3::text = ANY($4::text[]) AS done
+    `SELECT id, name, values->>$2::text AS due, to_char(COALESCE(done_at, updated_at), 'YYYY-MM-DD') AS done_on, COALESCE(values->>$3::text = ANY($4::text[]), FALSE) AS done
      FROM wm_items WHERE board_id = $1 AND values->>$2::text BETWEEN $5 AND $6 ORDER BY values->>$2::text, id`,
     [board.id, date.id, board.columns.find((x) => x.type === 'status')?.id ?? '', board.columns.find((x) => x.type === 'status')?.labels?.filter((l) => l.done).map((l) => l.id) ?? [], `${month}-01`, monthEnd(month)]);
   const counted = rows.filter((r) => r.done || r.due < today);

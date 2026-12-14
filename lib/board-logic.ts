@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { q, one, tx } from './db';
 import { HttpError } from './api';
+import { itemState } from './health';
 import {
   PALETTE, PRIORITY_LABELS, STATUS_LABELS,
   EMPTY_OVERVIEW,
@@ -135,14 +136,16 @@ export async function syncDoneAt(c: PoolClient, board: Pick<Board, 'id' | 'colum
 
 /** Call when a task has just become done. Tells the people on each task that waited on it and now has nothing left to wait for. */
 export async function notifyUnblocked(c: PoolClient, board: Pick<Board, 'id' | 'columns'>, doneId: number, actorId: number) {
-  const done = (await c.query<{ name: string; done_at: string | null }>('SELECT name, done_at FROM wm_items WHERE id = $1', [doneId])).rows[0];
-  if (!done?.done_at) return;
-  const waiting = (await c.query<Item & { open_deps: number }>(
-    `SELECT w.*, (SELECT COUNT(*)::int FROM wm_items d WHERE d.id = ANY(w.depends_on) AND d.done_at IS NULL) AS open_deps
-     FROM wm_items w WHERE w.board_id = $1 AND $2 = ANY(w.depends_on) AND w.done_at IS NULL`, [board.id, doneId])).rows;
+  const done = (await c.query<Item>('SELECT id, name, values FROM wm_items WHERE id = $1', [doneId])).rows[0];
+  if (!done || !itemState(board.columns, done).done) return;
+  const waiting = (await c.query<Item>('SELECT * FROM wm_items w WHERE w.board_id = $1 AND $2 = ANY(w.depends_on)', [board.id, doneId])).rows
+    .filter((w) => !itemState(board.columns, w).done);
+  const depIds = [...new Set(waiting.flatMap((w) => w.depends_on ?? []))];
+  const deps = (await c.query<Item>('SELECT id, values FROM wm_items WHERE id = ANY($1::int[])', [depIds])).rows;
+  const isDone = new Map(deps.map((d) => [d.id, itemState(board.columns, d).done]));
   const people = board.columns.filter((x) => x.type === 'person');
   for (const w of waiting) {
-    if (w.open_deps > 0) continue;
+    if ((w.depends_on ?? []).some((d) => !isDone.get(d))) continue;
     const to = new Set(people.flatMap((p) => (w.values[p.id] as number[] | null) ?? []));
     to.delete(actorId);
     for (const u of to) await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)',
