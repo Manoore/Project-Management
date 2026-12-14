@@ -55,6 +55,8 @@ export function TeamsView() {
   const sum = (f: (p: PersonLoad) => number) => people.reduce((s, p) => s + f(p), 0);
   const plannedNow = sum((p) => p.planned[0]);
   const available = sum((p) => p.hours_per_week);
+  // A task shared by two people in the department shows once.
+  const teamTasks = (f: (p: PersonLoad) => WorkTask[]) => [...new Map(people.flatMap(f).map((t) => [t.id, t])).values()];
   const canEdit = (id: number) => user.role === 'admin' || id === user.id;
 
   const savePerson = async (p: PersonLoad, patch: { department?: string; hours_per_week?: number }) => {
@@ -71,9 +73,9 @@ export function TeamsView() {
       {!departments.length && user.role === 'admin' && <p className="muted small">Add your departments in <Link href="/admin?tab=lists">Admin → Dropdown lists → Departments</Link>, then put each person in one below.</p>}
 
       <div className="co-stats team-stats">
-        <div className="co-stat"><strong>{sum((p) => p.open)}</strong><span className="co-stat-label">Open tasks</span><span className="muted small">Assigned to this department</span></div>
-        <div className="co-stat"><strong style={{ color: sum((p) => p.overdue) ? HEALTH.behind.color : undefined }}>{sum((p) => p.overdue)}</strong><span className="co-stat-label">Overdue</span><span className="muted small">Still open past the due date</span></div>
-        <div className="co-stat"><strong>{fmt(plannedNow)} <span className="of">of {fmt(available)} hr</span></strong><span className="co-stat-label">Project hours this week</span><span className="muted small">Planned vs available, whole department</span></div>
+        <button className="co-stat" onClick={() => setDrill({ title: `${active}: open tasks`, tasks: teamTasks((p) => p.openTasks) })}><strong>{sum((p) => p.open)}</strong><span className="co-stat-label">Open tasks</span><span className="muted small">Assigned to this department</span></button>
+        <button className="co-stat" onClick={() => setDrill({ title: `${active}: overdue tasks`, tasks: teamTasks((p) => p.openTasks.filter((t) => t.overdue)) })}><strong style={{ color: sum((p) => p.overdue) ? HEALTH.behind.color : undefined }}>{sum((p) => p.overdue)}</strong><span className="co-stat-label">Overdue</span><span className="muted small">Still open past the due date</span></button>
+        <button className="co-stat" onClick={() => setDrill({ title: `${active}: project hours this week`, tasks: teamTasks((p) => p.tasks[0]) })}><strong>{fmt(plannedNow)} <span className="of">of {fmt(available)} hr</span></strong><span className="co-stat-label">Project hours this week</span><span className="muted small">Planned vs available, whole department</span></button>
         <Link href={canOpenHandoffs(user, handoffAccess) ? '/handoffs' : '/'} className="co-stat"><strong>{sum((p) => p.confirmations)}</strong><span className="co-stat-label">Confirmations waiting</span><span className="muted small">Other departments are waiting on us</span></Link>
       </div>
 
@@ -105,8 +107,8 @@ export function TeamsView() {
                     <td>{canEdit(p.id)
                       ? <HoursInput value={p.hours_per_week} label={`Hours a week for ${p.name}`} onSave={(n) => savePerson(p, { hours_per_week: n })} />
                       : `${fmt(p.hours_per_week)} hr`}</td>
-                    <td className="right">{p.open}</td>
-                    <td className={`right ${p.overdue ? 'overdue' : ''}`}>{p.overdue}</td>
+                    <td className="right">{p.open ? <button className="count-btn" onClick={() => setDrill({ title: `${p.name}: open tasks`, tasks: p.openTasks })} aria-label={`${p.name}, open: ${p.open}`}>{p.open}</button> : <span className="muted">0</span>}</td>
+                    <td className="right">{p.overdue ? <button className="count-btn overdue" onClick={() => setDrill({ title: `${p.name}: overdue tasks`, tasks: p.openTasks.filter((t) => t.overdue) })} aria-label={`${p.name}, overdue: ${p.overdue}`}>{p.overdue}</button> : <span className="muted">0</span>}</td>
                     {p.planned.map((h, i) => (
                       <td key={i} className="center">
                         <button className="load-cell" style={{ background: LEVEL[levels[i]].bg, color: LEVEL[levels[i]].color }}
@@ -137,7 +139,9 @@ export function TeamsView() {
                 <tr key={p.id}>
                   <td><Link className="co-name" href={`/boards/${p.id}?view=overview`}>{p.name}</Link></td>
                   <td><HealthPill status={p.status} /></td>
-                  <td className="right">{p.open}</td><td className="right">{fmt(p.estimate)}</td><td className="right">{fmt(p.actual)}</td>
+                  <td className="right"><Link className="count-btn" href={`/boards/${p.id}?only=open`} aria-label={`${p.name}, open tasks: ${p.open}`}>{p.open}</Link></td>
+                  <td className="right"><Link className="count-btn" href={`/boards/${p.id}?only=hours`} aria-label={`${p.name}, hours estimated`}>{fmt(p.estimate)}</Link></td>
+                  <td className="right"><Link className="count-btn" href={`/boards/${p.id}?only=hours`} aria-label={`${p.name}, hours so far`}>{fmt(p.actual)}</Link></td>
                   <td>{estimateText(p.doneEstimate, p.doneActual)}</td>
                 </tr>
               ))}
@@ -148,13 +152,13 @@ export function TeamsView() {
 
       {drill && (
         <Modal title={drill.title} onClose={() => setDrill(null)}>
-          {drill.tasks.length === 0 ? <p className="muted">No dated tasks with hours this week.</p> : (
+          {drill.tasks.length === 0 ? <p className="muted">No tasks here.</p> : (
             <ul className="drill-list">
               {drill.tasks.map((t) => (
                 <li key={`${t.id}`}>
                   <Link href={`/boards/${t.board_id}?item=${t.id}`} onClick={() => setDrill(null)}>{t.name}</Link>
                   <span className="muted small">{t.board_name}</span>
-                  <span className="small">{t.due ? shortDate(t.due) : ''}</span>
+                  <span className={`small ${t.overdue ? 'overdue' : ''}`}>{t.due ? shortDate(t.due) : ''}</span>
                   <strong className="small">{fmt(t.hours)} hr</strong>
                 </li>
               ))}

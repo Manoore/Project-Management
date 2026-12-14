@@ -833,3 +833,6 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .subtask-row { display: grid; grid-template-columns: 120px 1fr 110px 120px; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-2); min-height: 36px; }
 .subtask-row .task-name { text-align: left; }
 .subtask-add { margin-top: 4px; }
+button.co-stat { font: inherit; cursor: pointer; }
+button.co-stat:hover, a.co-stat:hover { border-color: var(--accent); }
+a.count-btn { display: inline-block; text-decoration: none; }

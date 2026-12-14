@@ -459,6 +459,13 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await maya.locator('.load-cell').first().click();
   await expect(page.locator('.modal')).toContainText('Maya Torres');
   await page.getByLabel('Close').click();
+  // Open and overdue counts, and the department totals, open their tasks too
+  await page.getByRole('button', { name: /^Maya Torres, open: \d+/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Maya Torres: open tasks' }).locator('.drill-list li').first()).toBeVisible();
+  await page.getByLabel('Close').click();
+  await page.locator('button.co-stat', { hasText: 'Overdue' }).click();
+  await expect(page.getByRole('dialog', { name: 'Operations: overdue tasks' }).locator('.drill-list li').first()).toBeVisible();
+  await page.getByLabel('Close').click();
 
   // Every number on a project's Overview opens the tasks behind it
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
