@@ -3,14 +3,38 @@ import { q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
 import { loadBoard } from './board-logic';
-import type { Review, ReviewDecision } from './types';
+import { todayISO } from './health';
+import type { Board, Measure, Review, ReviewDecision } from './types';
 
-export const GOAL = 90;   // at or above: at goal
-export const COACH = 70;  // 70 to 89: the regional manager coaches; below: a training task is created
+/** At or above the goal: at goal. Up to 20 points under it: coach. Further under: a training task is created. */
+export const COACH_GAP = 20;
+export const coachLine = (goal: number) => Math.max(0, goal - COACH_GAP);
 
 export interface LocationScore { name: string; region: string; score: number | null; prev: number | null; answers: Record<string, boolean>; training: string | null }
 export interface RegionScore { name: string; locations: LocationScore[]; score: number | null; prev: number | null; byQuestion: Record<string, number | null> }
-export interface Scorecard { board_id: number; board_name: string; month: string; questions: string[]; regions: RegionScore[]; overall: number | null }
+/** For projects without clinics: the share of tasks due in the month that were done by their due date. */
+export interface OnTime { score: number | null; prev: number | null; counted: number; late: { id: number; name: string; due: string; done: boolean }[] }
+export interface Scorecard {
+  board_id: number; board_name: string; month: string; questions: string[]; regions: RegionScore[]; overall: number | null;
+  goal: number; coach: number; onTime: OnTime; outcomes: Pick<Measure, 'id' | 'name' | 'target' | 'baseline' | 'current' | 'updated_at'>[];
+}
+
+const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+
+/** Tasks due in a month that were finished by their due date, out of those that are done or already past due. */
+async function onTimeFor(board: Board, month: string): Promise<Omit<OnTime, 'prev'>> {
+  const date = board.columns.find((x) => x.type === 'date');
+  if (!date) return { score: null, counted: 0, late: [] };
+  const today = todayISO();
+  const rows = await q<{ id: number; name: string; due: string; done_on: string | null; done: boolean }>(
+    `SELECT id, name, values->>$2::text AS due, to_char(COALESCE(done_at, updated_at), 'YYYY-MM-DD') AS done_on, done_at IS NOT NULL OR values->>$3::text = ANY($4::text[]) AS done
+     FROM wm_items WHERE board_id = $1 AND values->>$2::text BETWEEN $5 AND $6 ORDER BY values->>$2::text, id`,
+    [board.id, date.id, board.columns.find((x) => x.type === 'status')?.id ?? '', board.columns.find((x) => x.type === 'status')?.labels?.filter((l) => l.done).map((l) => l.id) ?? [], `${month}-01`, monthEnd(month)]);
+  const counted = rows.filter((r) => r.done || r.due < today);
+  const late = counted.filter((r) => !r.done || (r.done_on ?? '') > r.due);
+  return { score: pct(counted.length - late.length, counted.length), counted: counted.length, late: late.map(({ id, name, due, done }) => ({ id, name, due, done })) };
+}
+
 
 export const monthOf = (d = new Date()) => d.toISOString().slice(0, 7);
 export function prevMonth(m: string) {
@@ -49,15 +73,21 @@ export async function scorecard(boardId: number, month: string): Promise<Scoreca
       })),
     };
   });
-  return { board_id: board.id, board_name: board.name, month, questions, regions, overall: avg(locs.map((l) => l.score)) };
+  const [now, before] = await Promise.all([onTimeFor(board, month), onTimeFor(board, prevMonth(month))]);
+  const goal = board.overview.compliance_goal ?? 90;
+  return {
+    board_id: board.id, board_name: board.name, month, questions, regions, overall: avg(locs.map((l) => l.score)),
+    goal, coach: coachLine(goal), onTime: { ...now, prev: before.score },
+    outcomes: board.overview.measures.map(({ id, name, target, baseline, current, updated_at }) => ({ id, name, target, baseline, current, updated_at })),
+  };
 }
 
-/** Saves one location's yes/no answers for a month. A score under 70% creates a training task, once. */
+/** Saves one clinic's yes/no answers for a month. A score under the project's coach line creates a training task, once. */
 export async function saveScores(boardId: number, month: string, location: string, answers: Record<string, unknown>, userId: number) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Invalid month');
   return tx(async (c) => {
     const board = await loadBoard(boardId, c);
-    if (!board.overview.locations.includes(location)) throw new HttpError(400, 'That location is not part of this project');
+    if (!board.overview.locations.includes(location)) throw new HttpError(400, 'That clinic is not part of this project');
     for (const [question, v] of Object.entries(answers)) {
       if (!board.overview.score_items.includes(question)) continue;
       if (v === null) { await c.query('DELETE FROM wm_scores WHERE board_id = $1 AND month = $2 AND location = $3 AND question = $4', [boardId, month, location, question]); continue; }
@@ -70,7 +100,8 @@ export async function saveScores(boardId: number, month: string, location: strin
        WHERE board_id = $1 AND month = $2 AND location = $3 AND question = ANY($4)`, [boardId, month, location, board.overview.score_items])).rows[0];
     const score = pct(r.yes, r.n);
     // Only a complete scorecard can trigger training, so a half-entered visit doesn't.
-    if (score !== null && r.n === board.overview.score_items.length && score < COACH) {
+    const coach = coachLine(board.overview.compliance_goal ?? 90);
+    if (score !== null && r.n === board.overview.score_items.length && score < coach) {
       const name = `Training: ${location} scored ${score}% (${month})`;
       const exists = await c.query("SELECT 1 FROM wm_items WHERE board_id = $1 AND name LIKE $2", [boardId, `Training: ${location} %(${month})`]);
       if (!exists.rowCount) {
@@ -87,7 +118,7 @@ export async function saveScores(boardId: number, month: string, location: strin
           const it = await c.query<{ id: number }>('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by) VALUES ($1, $2, $3, $4, (SELECT COALESCE(MIN(position), 1) - 1 FROM wm_items WHERE group_id = $2), $5) RETURNING id',
             [boardId, group.id, name, JSON.stringify(values), userId]);
           await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)',
-            [boardId, it.rows[0].id, userId, `Created automatically: ${location} scored under ${COACH}%`]);
+            [boardId, it.rows[0].id, userId, `Created automatically: ${location} scored under ${coach}%`]);
           if (board.overview.owner_id) await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)',
             [board.overview.owner_id, it.rows[0].id, boardId, `${location} scored ${score}% on ${board.name}. A training task was created.`]);
         }

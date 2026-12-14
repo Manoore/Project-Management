@@ -41,13 +41,13 @@ export function HandoffsView() {
   return (
     <div className="page-pad handoffs">
       <h1>Handoffs and rules</h1>
-      <p className="muted">When one team finishes its part, the next team gets a task to confirm it. Nothing depends on someone remembering to ask in a meeting.</p>
+      <p className="muted">When one department finishes its part, the next department gets a task to confirm it. Nothing depends on someone remembering to ask in a meeting.</p>
       <p className="muted small">{handoffAccess.visibility === 'everyone' ? 'Everyone can see these handoffs.' : handoffAccess.visibility === 'admins' ? 'Only admins can see this page.' : user.role === 'admin' ? 'You see every handoff. Others see only the ones their team sends or receives.' : 'You see the handoffs you or your team send or receive.'}
-        {user.role === 'admin' && <> <Link href="/admin?tab=handoffs">Change who sees them and which teams hand work to which</Link></>}</p>
+        {user.role === 'admin' && <> <Link href="/admin?tab=handoffs">Change who sees them and which departments hand work to which</Link></>}</p>
 
       <ol className="ho-flow">
-        <li><strong>Team finishes a task</strong><span>marked “Needs confirmation” on the task’s Details tab</span></li>
-        <li><strong>Next team gets a task</strong><span>created automatically, due in {data.rules.confirmDays} days</span></li>
+        <li><strong>A department finishes a task</strong><span>marked “Needs confirmation” on the task’s Details tab</span></li>
+        <li><strong>The next department gets a task</strong><span>created automatically, due in {data.rules.confirmDays} days</span></li>
         <li><strong>They confirm, or say it’s not right</strong><span>not right sends it back as stuck, with their note</span></li>
         <li><strong>Waiting too long?</strong><span>after {data.rules.stuckDays} days it shows as stuck and both sides are told</span></li>
       </ol>
@@ -56,7 +56,7 @@ export function HandoffsView() {
         <header><h2>Open handoffs</h2><span className="muted small">{openList.length} open{team ? ` for ${team}` : ''}{stuck.length ? ` · ${stuck.length} stuck longer than ${data.rules.stuckDays} days` : ''}</span></header>
         <FilterBar show={['department']} filters={places} onChange={setPlaces} onClear={() => setPlaces({ department: '' })}
           extraDepartments={[...data.open, ...data.recent].flatMap((h) => [h.from_team, h.to_team]).filter(Boolean)} />
-        {openList.length === 0 ? <p className="muted">{team ? `Nothing is waiting between ${team} and another team.` : 'Nothing is waiting on another team.'}</p> : (
+        {openList.length === 0 ? <p className="muted">{team ? `Nothing is waiting between ${team} and another department.` : 'Nothing is waiting on another department.'}</p> : (
           <table className="admin-table co-table">
             <thead><tr><th>From</th><th>To</th><th>What is waiting</th><th>Project</th><th>Waiting</th><th>Status</th><th /></tr></thead>
             <tbody>
@@ -105,7 +105,7 @@ export function HandoffsView() {
             overdue, tell the people on it and the <b>project owner</b>.
           </Rule>
         </div>
-        <p className="muted small">Board-level rules, such as “when status changes to Done, move to Completed”, live under Automate on each board and are listed in Admin.</p>
+        <p className="muted small">Project-level rules, such as “when status changes to Done, move to Completed”, live under Automate on each project and are listed in Admin.</p>
       </section>
 
       {recent.length > 0 && (

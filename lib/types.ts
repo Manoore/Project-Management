@@ -23,6 +23,8 @@ export interface User {
   id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number;
   /** A named role an admin made, which limits the features this person can open. */
   custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
+  /** Pages an admin turned off for everyone. */
+  off?: Feature[];
 }
 /** A role an admin names, such as Clinic manager: whether its people can edit, and which features they can open. */
 export interface CustomRole { id: number; name: string; base: 'member' | 'viewer'; features: Feature[]; people?: number }
@@ -30,12 +32,14 @@ export interface Settings {
   orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
   goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];
   statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
+  /** Pages turned off for everyone, admins included, such as during a pilot. */
+  pagesOff: Feature[];
 }
 /** A clinic, store or site that rollout projects reach. */
 export interface Location { name: string; region: string }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -48,14 +52,18 @@ export interface Overview {
   start: string; go_live: string; measures: Measure[]; locations: string[]; score_items: string[];
   /** Who the project reaches: everyone, whole regions (their clinics follow the Admin list), or picked clinics. */
   scope: ProjectScope; regions: string[];
+  /** The compliance score, in percent, the project aims for. Scores sit at goal, coach (within 20 points) or training (below that). */
+  compliance_goal: number;
 }
 export type ProjectScope = '' | 'company' | 'region' | 'clinic';
-export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [], scope: '', regions: [] };
+export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [], scope: '', regions: [], compliance_goal: 90 };
 export interface Group { id: number; board_id: number; title: string; color: string; position: number }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number; subtask_total?: number; subtask_done?: number;
   handoff?: HandoffPlan | null;
+  /** Tasks in the same project that must be done before this one can start. */
+  depends_on?: number[];
 }
 /** Set on a task that needs another team to confirm it once it is done. */
 export interface HandoffPlan { to_user: number | null; to_team: string; ask: string; due_days: number }
@@ -121,7 +129,7 @@ export const PALETTE = [
 export const STATUS_LABELS: Label[] = [
   { id: 's_todo', label: 'Not started', color: '#9aa5b1' },
   { id: 's_doing', label: 'In progress', color: '#f2a93b' },
-  { id: 's_stuck', label: 'Blocked', color: '#e0505b' },
+  { id: 's_stuck', label: 'Stuck', color: '#e0505b' },
   { id: 's_done', label: 'Done', color: '#1f9d6b', done: true },
 ];
 

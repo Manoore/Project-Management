@@ -1,17 +1,17 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
-import { cleanValue, describeValue, loadBoard, notifyNewAssignees, runAutomations, userNames } from '@/lib/board-logic';
+import { cleanValue, describeValue, loadBoard, notifyNewAssignees, notifyUnblocked, runAutomations, syncDoneAt, userNames } from '@/lib/board-logic';
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
 import type { Activity, Item, Subtask, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
   const [item] = await q<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId]);
-  if (!item) throw new HttpError(404, 'Item not found');
+  if (!item) throw new HttpError(404, 'Task not found');
   const [updates, activity, subtasks] = await Promise.all([
     q<Update>('SELECT id, item_id, user_id, body, created_at FROM wm_updates WHERE item_id = $1 ORDER BY created_at DESC, id DESC', [itemId]),
     q<Activity>('SELECT id, item_id, user_id, text, created_at FROM wm_activity WHERE item_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100', [itemId]),
@@ -25,19 +25,19 @@ export const PATCH = route(async (req, user, p) => {
   const b = await body(req);
   const item = await tx(async (c) => {
     const cur = (await c.query<Item>('SELECT * FROM wm_items WHERE id = $1 FOR UPDATE', [itemId])).rows[0];
-    if (!cur) throw new HttpError(404, 'Item not found');
+    if (!cur) throw new HttpError(404, 'Task not found');
     const board = await loadBoard(cur.board_id, c);
     const log = (t: string) => c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1,$2,$3,$4)', [board.id, itemId, user.id, t]);
     if (b.name !== undefined) {
-      const name = text(b.name, 'Item name', 255);
-      if (name !== cur.name) { await c.query('UPDATE wm_items SET name = $1, updated_at = NOW() WHERE id = $2', [name, itemId]); await log(`${user.name} renamed this item to "${name}"`); }
+      const name = text(b.name, 'Task name', 255);
+      if (name !== cur.name) { await c.query('UPDATE wm_items SET name = $1, updated_at = NOW() WHERE id = $2', [name, itemId]); await log(`${user.name} renamed this task to "${name}"`); }
       cur.name = name;
     }
     if (b.group_id !== undefined && Number(b.group_id) !== cur.group_id) {
       const g = (await c.query<{ title: string }>('SELECT title FROM wm_groups WHERE id = $1 AND board_id = $2', [id(b.group_id), board.id])).rows[0];
       if (!g) throw new HttpError(404, 'Group not found');
       await c.query('UPDATE wm_items SET group_id = $1, updated_at = NOW() WHERE id = $2', [Number(b.group_id), itemId]);
-      await log(`${user.name} moved this item to ${g.title}`);
+      await log(`${user.name} moved this task to ${g.title}`);
       cur.group_id = Number(b.group_id);
     }
     if (b.handoff !== undefined) {
@@ -47,11 +47,31 @@ export const PATCH = route(async (req, user, p) => {
         const { handoffAccess } = await getSettings();
         const from = user.department || board.overview?.department || '';
         if (!routeAllows(handoffAccess, from, plan.to_team)) {
-          throw new HttpError(400, plan.to_team ? `${from || 'Your team'} can't hand work to ${plan.to_team}. An admin sets the routes in Admin → Handoffs.` : 'Pick the team that confirms it');
+          throw new HttpError(400, plan.to_team ? `${from || 'Your department'} can't hand work to ${plan.to_team}. An admin sets the routes in Admin → Handoffs.` : 'Pick the department that confirms it');
         }
       }
       await c.query('UPDATE wm_items SET handoff = $1 WHERE id = $2', [plan ? JSON.stringify(plan) : null, itemId]);
       await log(plan ? `${user.name} set this task to need confirmation: ${plan.ask}` : `${user.name} removed the confirmation step`);
+    }
+    if (b.depends_on !== undefined) {
+      if (!Array.isArray(b.depends_on) || b.depends_on.length > 20) throw new HttpError(400, 'Up to 20 linked steps');
+      const want = [...new Set((b.depends_on as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n !== itemId))];
+      const all = (await c.query<{ id: number; name: string; depends_on: number[] }>('SELECT id, name, depends_on FROM wm_items WHERE board_id = $1', [board.id])).rows;
+      const byId = new Map(all.map((r) => [r.id, r]));
+      if (want.some((w) => !byId.has(w))) throw new HttpError(400, 'A task can only wait on tasks in the same project');
+      // No loops: none of the tasks this one waits on may (through others) wait on this one.
+      const seen = new Set<number>(); const stack = [...want];
+      while (stack.length) {
+        const n = stack.pop()!;
+        if (n === itemId) throw new HttpError(400, 'That would make the tasks wait on each other');
+        if (seen.has(n)) continue; seen.add(n); stack.push(...(byId.get(n)?.depends_on ?? []));
+      }
+      const before = new Set(cur.depends_on ?? []);
+      if (want.length !== before.size || want.some((w) => !before.has(w))) {
+        await c.query('UPDATE wm_items SET depends_on = $1, updated_at = NOW() WHERE id = $2', [want, itemId]);
+        const added = want.filter((w) => !before.has(w)).map((w) => `"${byId.get(w)!.name}"`);
+        await log(added.length ? `${user.name} set this task to wait on ${added.join(', ')}` : `${user.name} changed the steps this task waits on`);
+      }
     }
     if (typeof b.position === 'number' && Number.isFinite(b.position)) {
       await c.query('UPDATE wm_items SET position = $1 WHERE id = $2', [b.position, itemId]);
@@ -73,6 +93,8 @@ export const PATCH = route(async (req, user, p) => {
         await runAutomations(c, board, updated, { type: 'changed', columnId: colId, before, after }, user.id);
         await afterStatusChange(c, board, updated, colId, before, user.id, user.name);
       }
+      await syncDoneAt(c, board, [itemId]);
+      if (!(cur as Item & { done_at?: string | null }).done_at) await notifyUnblocked(c, board, itemId, user.id);
     }
     return (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];
   });

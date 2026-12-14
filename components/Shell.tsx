@@ -70,8 +70,8 @@ function Sidebar() {
   const currentWs = workspaces.find((w) => w.boards.some((b) => path === `/boards/${b.id}`))?.id;
 
   const create = async (kind: 'board' | 'dashboard' | 'workspace', ws?: number) => {
-    const label = kind === 'workspace' ? 'Department name' : kind === 'board' ? 'Board name' : 'Dashboard name';
-    const title = kind === 'board' ? 'New board' : kind === 'dashboard' ? 'New dashboard' : 'New department';
+    const label = kind === 'workspace' ? 'Department name' : kind === 'board' ? 'Project name' : 'Dashboard name';
+    const title = kind === 'board' ? 'New project' : kind === 'dashboard' ? 'New dashboard' : 'New department';
     const name = await askText({ title, label, value: title });
     if (!name) return;
     if (kind === 'workspace') { await attempt(api('/workspaces', 'POST', { name })); await reload(); return; }
@@ -81,7 +81,7 @@ function Sidebar() {
   };
 
   const removeWorkspace = async (w: Workspace) => {
-    if (!await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with all of its boards and dashboards? This cannot be undone.` })) return;
+    if (!await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with all of its projects and dashboards? This cannot be undone.` })) return;
     await attempt(api(`/workspaces/${w.id}`, 'DELETE'));
     await reload();
     router.push('/');
@@ -96,7 +96,7 @@ function Sidebar() {
         <Link href="/projects" className={path === '/projects' ? 'active' : ''}><Icon name="board" />My projects</Link>
         <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
         {hasFeature(user, 'company') && <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>}
-        {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Teams &amp; workload</Link>}
+        {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Workload</Link>}
         {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}
         {hasFeature(user, 'scorecards') && <Link href="/scorecards" className={path === '/scorecards' ? 'active' : ''}><Icon name="check" />Scorecards</Link>}
         {/* The CEO / COO report is hidden until it is redesigned; /report still works by its address. */}
@@ -145,9 +145,9 @@ function Sidebar() {
         <Popover anchor={addEl.el} onClose={() => setAddEl(null)} width={200}>
           <div className="menu">
             <button onClick={() => { setAddEl(null); setNewIn(addEl.ws); }}><Icon name="board" />New project</button>
-            <button onClick={() => { setAddEl(null); create('dashboard', addEl.ws); }}><Icon name="dashboard" />New dashboard</button>
+            {hasFeature(user, 'dashboards') && <button onClick={() => { setAddEl(null); create('dashboard', addEl.ws); }}><Icon name="dashboard" />New dashboard</button>}
             <hr />
-            <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete workspace</button>
+            <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete department</button>
           </div>
         </Popover>
       )}

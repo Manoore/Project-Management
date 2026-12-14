@@ -11,10 +11,10 @@ import { shortDate } from './util';
 
 type RowBy = 'team' | 'person' | 'project' | 'phase';
 type ColBy = 'status' | 'phase';
-const ROWS: { id: RowBy; label: string }[] = [{ id: 'team', label: 'Team' }, { id: 'person', label: 'Person' }, { id: 'project', label: 'Project' }, { id: 'phase', label: 'Phase' }];
+const ROWS: { id: RowBy; label: string }[] = [{ id: 'team', label: 'Department' }, { id: 'person', label: 'Person' }, { id: 'project', label: 'Project' }, { id: 'phase', label: 'Phase' }];
 const COLS: { id: ColBy; label: string }[] = [{ id: 'status', label: 'Status' }, { id: 'phase', label: 'Phase' }];
 
-/** How many tasks each team and person has, split by status or phase. Every number opens its tasks. */
+/** How many tasks each department and person has, split by status or phase. Every number opens its tasks. */
 export function AssignmentsView() {
   const { userById, statusLabels } = useApp();
   const [tasks, setTasks] = useState<AssignedTask[] | null>(null);
@@ -73,7 +73,7 @@ export function AssignmentsView() {
   return (
     <div className="page-pad teams assign">
       <TeamsHeader view="tasks" />
-      <p className="muted">How many tasks each team and person has, by status or phase. Click any number to see the tasks behind it.</p>
+      <p className="muted">How many tasks each department and person has, by status or phase. Click any number to see the tasks behind it.</p>
 
       <div className="co-stats assign-stats">
         <button className="co-stat" onClick={() => open('All tasks', shown)}><strong>{shown.length}</strong><span className="co-stat-label">Tasks</span><span className="muted small">{projects.length} projects</span></button>
@@ -90,8 +90,8 @@ export function AssignmentsView() {
         <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
           <option value="">All projects</option>{projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        <select aria-label="Team" value={team} onChange={(e) => setTeam(e.target.value)}>
-          <option value="">All teams</option>{teams.map((t) => <option key={t} value={t}>{t}</option>)}<option value={UNASSIGNED}>{UNASSIGNED}</option>
+        <select aria-label="Department" value={team} onChange={(e) => setTeam(e.target.value)}>
+          <option value="">All departments</option>{teams.map((t) => <option key={t} value={t}>{t}</option>)}<option value={UNASSIGNED}>{UNASSIGNED}</option>
         </select>
         <label className="row gap-s small"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} />Hide done</label>
       </div>
@@ -127,7 +127,7 @@ export function AssignmentsView() {
             </table>
           </div>
         )}
-        {(rowBy === 'team' || rowBy === 'person') && <p className="muted small">A task with more than one person counts once for each of them. A person&apos;s team is set under Who has room.</p>}
+        {(rowBy === 'team' || rowBy === 'person') && <p className="muted small">A task with more than one person counts once for each of them. A person&apos;s department is set under Who has room.</p>}
       </section>
 
       {drill && (

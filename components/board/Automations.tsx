@@ -10,11 +10,11 @@ export function describe(a: { trigger: AutomationTrigger; action: AutomationActi
   const col = (id?: string) => board.columns.find((c) => c.id === id);
   const label = (cid?: string, lid?: string) => col(cid)?.labels?.find((l) => l.id === lid)?.label;
   const t = a.trigger, x = a.action;
-  const when = t.type === 'item_created' ? 'When an item is created'
+  const when = t.type === 'item_created' ? 'When a task is created'
     : t.type === 'status_change' ? `When ${col(t.columnId)?.title ?? 'a column'} changes${t.labelId ? ` to ${label(t.columnId, t.labelId) ?? '?'}` : ''}`
     : `When someone is assigned in ${col(t.columnId)?.title ?? 'a column'}`;
   const then = x.type === 'set_status' ? `set ${col(x.columnId)?.title ?? '?'} to ${label(x.columnId, x.labelId) ?? '?'}`
-    : x.type === 'move_to_group' ? `move the item to ${groups.find((g) => g.id === x.groupId)?.title ?? 'a deleted group'}`
+    : x.type === 'move_to_group' ? `move the task to ${groups.find((g) => g.id === x.groupId)?.title ?? 'a deleted group'}`
     : x.type === 'notify' ? `notify ${x.userId ? users.get(x.userId)?.name ?? 'someone' : `the people in ${col(x.columnId)?.title ?? '?'}`}`
     : x.type === 'assign_person' ? `assign ${users.get(x.userId ?? 0)?.name ?? 'someone'} in ${col(x.columnId)?.title ?? '?'}`
     : `set ${col(x.columnId)?.title ?? '?'} to today`;
@@ -30,7 +30,7 @@ export function AutomationsDialog({ b, onClose }: { b: BoardApi; onClose: () => 
   useEffect(() => { b.load(); }, []);
   return (
     <Modal title="Automations" onClose={onClose} wide>
-      <p className="muted">Automations run on this board whenever an item matches the trigger. Each recipe runs once per change.</p>
+      <p className="muted">Automations run on this project whenever a task matches the trigger. Each recipe runs once per change.</p>
       {data.automations.length > 0 && (
         <ul className="recipes">
           {data.automations.map((a: Automation) => (
@@ -91,7 +91,7 @@ function Builder({ b, users, onDone }: { b: BoardApi; users: User[]; onDone: () 
       <div className="sentence">
         <span>When</span>
         <select value={trigger.type} onChange={(e) => setTType(e.target.value as AutomationTrigger['type'])} aria-label="Trigger">
-          <option value="item_created">an item is created</option>
+          <option value="item_created">a task is created</option>
           {statusCols.length > 0 && <option value="status_change">a status changes</option>}
           {personCols.length > 0 && <option value="person_assigned">a person is assigned</option>}
         </select>
@@ -116,7 +116,7 @@ function Builder({ b, users, onDone }: { b: BoardApi; users: User[]; onDone: () 
       <div className="sentence">
         <span>then</span>
         <select value={action.type} onChange={(e) => setAType(e.target.value as AutomationAction['type'])} aria-label="Action">
-          <option value="move_to_group">move item to group</option>
+          <option value="move_to_group">move task to phase</option>
           {statusCols.length > 0 && <option value="set_status">set a status</option>}
           <option value="notify">notify someone</option>
           {personCols.length > 0 && <option value="assign_person">assign a person</option>}

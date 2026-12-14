@@ -3,7 +3,7 @@ import type { User } from './types';
 
 export const FEATURES = [
   { id: 'company', name: 'Company view', href: '/company' },
-  { id: 'teams', name: 'Teams & workload', href: '/teams' },
+  { id: 'teams', name: 'Workload', href: '/teams' },
   { id: 'handoffs', name: 'Handoffs', href: '/handoffs' },
   { id: 'scorecards', name: 'Scorecards & reviews', href: '/scorecards' },
   { id: 'report', name: 'CEO / COO report', href: '/report' },
@@ -14,9 +14,11 @@ export type Feature = (typeof FEATURES)[number]['id'];
 export const FEATURE_IDS = FEATURES.map((f) => f.id) as Feature[];
 
 /** Admins and people without a custom role have every feature. */
-export function hasFeature(user: Pick<User, 'role' | 'features'>, ...any: Feature[]) {
+export function hasFeature(user: Pick<User, 'role' | 'features' | 'off'>, ...any: Feature[]) {
+  const on = any.filter((f) => !user.off?.includes(f));
+  if (!on.length) return false;
   if (user.role === 'admin' || !user.features) return true;
-  return any.some((f) => user.features!.includes(f));
+  return on.some((f) => user.features!.includes(f));
 }
 
 export function cleanFeatures(input: unknown): Feature[] {

@@ -31,7 +31,7 @@ type Tab = (typeof TABS)[number]['id'];
 
 const ROLE_HELP: Record<Role, string> = {
   admin: 'Everything, plus this Admin page',
-  member: 'Create and edit boards, items and dashboards',
+  member: 'Create and edit projects, tasks and dashboards',
   viewer: 'View only; can post nothing and change nothing',
 };
 
@@ -59,7 +59,7 @@ export function AdminView() {
   };
   const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
     const r = await attempt(api<{ locations: Location[] }>('/admin/locations', 'POST', { kind, from, to }));
-    if (r) { setData({ ...data, settings: { ...data.settings, locations: r.locations } }); toast(`${kind === 'clinic' ? 'Location' : 'Region'} renamed everywhere`); reload(); }
+    if (r) { setData({ ...data, settings: { ...data.settings, locations: r.locations } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
   };
 
   return (
@@ -71,7 +71,7 @@ export function AdminView() {
       </div>
       <div className="admin-body">
         {tab === 'members' && <Members data={data} reload={load} />}
-        {tab === 'roles' && <Roles data={data} reload={async () => { await load(); await reload(); }} />}
+        {tab === 'roles' && <><PagesOff data={data} save={saveSettings} /><Roles data={data} reload={async () => { await load(); await reload(); }} /></>}
         {tab === 'access' && <Access data={data} save={saveSettings} />}
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
         {tab === 'automations' && <Rules data={data} reload={load} />}
@@ -97,7 +97,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
     }
   };
   const remove = async (u: AdminUser) => {
-    if (!await askConfirm({ title: 'Remove member', message: `Remove ${u.name}? They'll lose access and be unassigned from every item. This can't be undone.`, action: 'Remove' })) return;
+    if (!await askConfirm({ title: 'Remove member', message: `Remove ${u.name}? They'll lose access and be unassigned from every task. This can't be undone.`, action: 'Remove' })) return;
     if (await attempt(api(`/admin/users/${u.id}`, 'DELETE'))) { await reload(); reloadApp(); }
   };
   const link = async (u: AdminUser) => {
@@ -202,7 +202,7 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
     <section>
       <div className="row between admin-head"><h2>{data.workspaces.length} workspaces</h2><button className="btn primary" onClick={add}><Icon name="plus" />New workspace</button></div>
       <table className="admin-table">
-        <thead><tr><th>Department</th><th>Boards</th><th>Items</th><th /></tr></thead>
+        <thead><tr><th>Department</th><th>Projects</th><th>Tasks</th><th /></tr></thead>
         <tbody>
           {data.workspaces.map((w) => (
             <tr key={w.id}>
@@ -233,10 +233,10 @@ function Rules({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   return (
     <section>
       <div className="row between admin-head"><h2>{data.automations.length} automation rules</h2></div>
-      <p className="muted small">Every automation on every board. Only admins can see, add or change them. Pick a board to add a rule to it.</p>
+      <p className="muted small">Every automation on every project. Only admins can see, add or change them. Pick a project to add a rule to it.</p>
       <form className="row gap role-add" onSubmit={(e) => { e.preventDefault(); if (pick) setOpen(Number(pick)); }}>
-        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Board for the new rule">
-          <option value="">Choose a board…</option>
+        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Project for the new rule">
+          <option value="">Choose a project…</option>
           {boards.map((b) => <option key={b.id} value={b.id}>{b.workspace} · {b.name}</option>)}
         </select>
         <button className="btn primary" disabled={!pick}><Icon name="plus" />Add rule</button>
@@ -284,7 +284,7 @@ function DemoCard() {
   const [busy, setBusy] = useState(false);
   const has = workspaces.some((w) => w.name === 'Demo company');
   const run = async (method: 'POST' | 'DELETE') => {
-    if (method === 'DELETE' && !await askConfirm({ title: 'Remove demo data', message: 'Remove the Demo company department and its 10 demo people? Your own boards are not touched.', action: 'Remove' })) return;
+    if (method === 'DELETE' && !await askConfirm({ title: 'Remove demo data', message: 'Remove the Demo company department and its 10 demo people? Your own projects are not touched.', action: 'Remove' })) return;
     setBusy(true);
     const ok = await attempt(api('/admin/demo', method));
     setBusy(false);
@@ -293,12 +293,31 @@ function DemoCard() {
   return (
     <div className="admin-card">
       <h3>Demo company</h3>
-      <p className="muted small">Fills Loomwork with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 teams with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
+      <p className="muted small">Fills Loomwork with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
       <div className="row gap">
         <button className="btn primary" disabled={busy} onClick={() => run('POST')}>{has ? 'Reload demo data' : 'Load demo data'}</button>
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
       </div>
     </div>
+  );
+}
+
+/** Pages turned off for everyone, admins included, for example while a pilot runs. */
+function PagesOff({ data, save }: { data: Data; save: (p: Partial<Settings>) => void }) {
+  const off = data.settings.pagesOff ?? [];
+  return (
+    <section className="pages-off">
+      <h2>Pages for everyone</h2>
+      <p className="muted small">Untick a page to turn it off for everyone, admins included, for example during a pilot. It leaves the sidebar, and its link says it is turned off.</p>
+      <div className="row gap wrap">
+        {FEATURES.map((f) => (
+          <label key={f.id} className="row gap-s">
+            <input type="checkbox" aria-label={`Show ${f.name}`} checked={!off.includes(f.id)}
+              onChange={(e) => save({ pagesOff: e.target.checked ? off.filter((x) => x !== f.id) : [...off, f.id] })} />{f.name}
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -337,7 +356,7 @@ function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   return (
     <section>
       <h2>Roles &amp; features</h2>
-      <p className="muted small">Make a role, tick the pages it can open, then give it to people under Members. Everyone can always use My week and the boards they work on. Admins see everything. Admin, Member and Viewer without a role of yours see every page.</p>
+      <p className="muted small">Make a role, tick the pages it can open, then give it to people under Members. Everyone can always use My week and the projects they work on. Admins see everything. Admin, Member and Viewer without a role of yours see every page.</p>
       <div className="table-scroll">
         <table className="admin-table roles-table">
           <thead><tr><th>Role</th><th>Can edit?</th>{FEATURES.map((f) => <th key={f.id} className="center">{f.name}</th>)}<th className="right">People</th><th /></tr></thead>
@@ -373,7 +392,7 @@ function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
 }
 
 const VISIBILITY: { id: HandoffAccess['visibility']; label: string; help: string }[] = [
-  { id: 'involved', label: 'Only the teams involved', help: 'People see handoffs they or their team send or receive. Admins see all of them.' },
+  { id: 'involved', label: 'Only the departments involved', help: 'People see handoffs they or their department send or receive. Admins see all of them.' },
   { id: 'admins', label: 'Admins only', help: 'The Handoffs page is hidden from everyone else. People still get their own confirmation tasks on My week.' },
   { id: 'everyone', label: 'Everyone', help: 'Every member and viewer sees every handoff.' },
 ];
@@ -403,7 +422,7 @@ function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Setting
       </div>
 
       <div className="admin-card">
-        <h3>Which teams hand work to which</h3>
+        <h3>Which departments hand work to which</h3>
         <label className="row gap-s"><input type="checkbox" checked={a.restrict} onChange={(e) => save({ handoffAccess: { ...a, restrict: e.target.checked } })} />
           Only allow handoffs along these routes</label>
         <p className="muted small">{a.restrict
@@ -459,10 +478,10 @@ function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>
       <p className="muted small">Every choice list people pick from across Loomwork. Changes apply right away.</p>
       <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
-      <ListCard title="Departments" hint="The teams that run projects and take handoffs."
+      <ListCard title="Departments" hint="The departments that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
       <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename} />
-      <LabelsCard title="Status options for new boards" hint="New boards start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing boards keep their own, which you can edit from a column's menu."
+      <LabelsCard title="Status options for new projects" hint="New projects start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing projects keep their own, which you can edit from a column's menu."
         items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
       <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
         items={data.settings.priorityLabels} onSave={(priorityLabels) => save({ priorityLabels })} />
@@ -520,13 +539,13 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
     onSave(items.map((x) => (x.name === l.name ? { ...x, region: target } : x)));
   };
   const remove = async (l: Location) => {
-    if (await askConfirm({ title: 'Remove location', message: `Remove ${l.name}? Projects stop showing it, and its rollout checks and scores are no longer shown.`, action: 'Remove' })) {
+    if (await askConfirm({ title: 'Remove clinic', message: `Remove ${l.name}? Projects stop showing it, and its rollout checks and scores are no longer shown.`, action: 'Remove' })) {
       onSave(items.filter((x) => x.name !== l.name));
     }
   };
   return (
     <div className="admin-card span-all">
-      <h3>Locations</h3>
+      <h3>Clinics</h3>
       <p className="muted small">Your clinics and the regions they belong to. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
       <p className="small muted">{items.length} {items.length === 1 ? 'location' : 'locations'} in {regions.length} {regions.length === 1 ? 'region' : 'regions'}</p>
       {regions.map((r) => (
@@ -553,7 +572,7 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
       ))}
       <form className="row gap" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Berea clinic" aria-label="New location name" />
-        <input list="loc-regions" value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Region, e.g. Cleveland" aria-label="New location region" />
+        <input list="loc-regions" value={region} onChange={(e) => setRegion(e.target.value)} placeholder="Region, e.g. Cleveland" aria-label="New clinic region" />
         <datalist id="loc-regions">{regionNames.map((r) => <option key={r} value={r} />)}</datalist>
         <button className="btn">Add</button>
       </form>

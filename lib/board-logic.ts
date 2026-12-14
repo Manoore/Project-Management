@@ -57,6 +57,7 @@ export function cleanOverview(input: unknown): Overview {
     locations: Array.isArray(o.locations) ? [...new Set(o.locations.map((l) => str(l, 80)).filter(Boolean))].slice(0, 200) : [],
     scope: (['company', 'region', 'clinic'] as const).find((x) => x === o.scope) ?? '',
     regions: Array.isArray(o.regions) ? [...new Set(o.regions.map((r) => str(r, 60)).filter(Boolean))].slice(0, 50) : [],
+    compliance_goal: Number.isInteger(o.compliance_goal) && (o.compliance_goal as number) >= 1 && (o.compliance_goal as number) <= 100 ? (o.compliance_goal as number) : 90,
     measures: measures.map((raw): Measure => {
       const m = raw as Partial<Measure>;
       const name = str(m.name, 80);
@@ -124,10 +125,35 @@ export function describeValue(col: Column, v: CellValue, users: Map<number, stri
 }
 
 /** Pass the transaction client when inside tx(), so the lookup doesn't wait on a second pooled connection. */
+/** Stamps when tasks became done, and clears it when they are reopened, so scores can tell on-time work from late work. */
+export async function syncDoneAt(c: PoolClient, board: Pick<Board, 'id' | 'columns'>, itemIds: number[]) {
+  const st = board.columns.find((x) => x.type === 'status');
+  const done = st?.labels?.filter((l) => l.done).map((l) => l.id) ?? [];
+  await c.query(`UPDATE wm_items SET done_at = CASE WHEN values->>$2::text = ANY($3::text[]) THEN COALESCE(done_at, NOW()) ELSE NULL END
+                 WHERE board_id = $1 AND id = ANY($4::int[])`, [board.id, st?.id ?? '', done, itemIds]);
+}
+
+/** Call when a task has just become done. Tells the people on each task that waited on it and now has nothing left to wait for. */
+export async function notifyUnblocked(c: PoolClient, board: Pick<Board, 'id' | 'columns'>, doneId: number, actorId: number) {
+  const done = (await c.query<{ name: string; done_at: string | null }>('SELECT name, done_at FROM wm_items WHERE id = $1', [doneId])).rows[0];
+  if (!done?.done_at) return;
+  const waiting = (await c.query<Item & { open_deps: number }>(
+    `SELECT w.*, (SELECT COUNT(*)::int FROM wm_items d WHERE d.id = ANY(w.depends_on) AND d.done_at IS NULL) AS open_deps
+     FROM wm_items w WHERE w.board_id = $1 AND $2 = ANY(w.depends_on) AND w.done_at IS NULL`, [board.id, doneId])).rows;
+  const people = board.columns.filter((x) => x.type === 'person');
+  for (const w of waiting) {
+    if (w.open_deps > 0) continue;
+    const to = new Set(people.flatMap((p) => (w.values[p.id] as number[] | null) ?? []));
+    to.delete(actorId);
+    for (const u of to) await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)',
+      [u, w.id, board.id, `"${done.name}" is done, so "${w.name}" can start`]);
+  }
+}
+
 export async function loadBoard(boardId: number, c?: PoolClient): Promise<Board> {
   const sql = 'SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards WHERE id = $1';
   const b = c ? (await c.query<Board>(sql, [boardId])).rows[0] : await one<Board>(sql, [boardId]);
-  if (!b) throw new HttpError(404, 'Board not found');
+  if (!b) throw new HttpError(404, 'Project not found');
   b.overview = { ...EMPTY_OVERVIEW, ...(b.overview ?? {}) };
   return b;
 }
@@ -192,7 +218,7 @@ export async function runAutomations(
   }
   if (changed) {
     await c.query('UPDATE wm_items SET values = $1, group_id = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(values), groupId, item.id]);
-    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)', [board.id, item.id, actorId, 'Automation updated this item']);
+    await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)', [board.id, item.id, actorId, 'Automation updated this task']);
   }
 }
 
@@ -273,7 +299,7 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
     JSON.stringify({ type: 'move_to_group', groupId: groups[2] })]);
   await c.query('INSERT INTO wm_automations (board_id, trigger, action) VALUES ($1, $2, $3)', [boardId,
     JSON.stringify({ type: 'status_change', columnId: status.id, labelId: 's_stuck' }),
-    JSON.stringify({ type: 'notify', columnId: person.id, message: 'An item you own is blocked' })]);
+    JSON.stringify({ type: 'notify', columnId: person.id, message: 'A task you own is stuck' })]);
   const overview: Overview = {
     ...EMPTY_OVERVIEW, goal: 'Grow new customers', department: 'Marketing', owner_id: userId, sponsor_id: userId,
     start: addDays(-14), go_live: addDays(21),
@@ -297,8 +323,8 @@ export async function seedIfEmpty(userId: number) {
       w.rows[0].id, 'Launch overview', [boardId], JSON.stringify([
         { id: newId('w'), type: 'battery', title: 'Overall progress', columnId: col('status') },
         { id: newId('w'), type: 'numbers', title: 'Total budget', columnId: col('numbers'), aggregate: 'sum' },
-        { id: newId('w'), type: 'numbers', title: 'Items', aggregate: 'count' },
-        { id: newId('w'), type: 'chart', title: 'Items by status', columnId: col('status'), chart: 'pie' },
+        { id: newId('w'), type: 'numbers', title: 'Tasks', aggregate: 'count' },
+        { id: newId('w'), type: 'chart', title: 'Tasks by status', columnId: col('status'), chart: 'pie' },
         { id: newId('w'), type: 'chart', title: 'Items by priority', columnId: col('priority'), chart: 'bar' },
         { id: newId('w'), type: 'workload', title: 'Workload', columnId: col('person') },
         { id: newId('w'), type: 'list', title: 'Due this week', filter: 'due_week' },

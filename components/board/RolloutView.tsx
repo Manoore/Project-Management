@@ -57,7 +57,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
         <table className="rollout-grid">
           <thead>
             <tr>
-              <th className="sticky">Action item</th><th>Owner</th><th>Due</th><th>Done</th>
+              <th className="sticky">Action step</th><th>Owner</th><th>Due</th><th>Done</th>
               {cols.map((l) => <th key={l} className="loc" title={`${l}${regionOf.get(l) ? ` · ${regionOf.get(l)}` : ''}`}><span>{l}</span></th>)}
             </tr>
           </thead>
@@ -115,8 +115,8 @@ export function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: bo
   const toggle = (names: string[], on: boolean) => setSel(on ? [...new Set([...sel, ...names])] : sel.filter((x) => !names.includes(x)));
   const body = (
     <div className={compact ? 'loc-picker' : 'loc-picker empty-view'}>
-      {!compact && <><Icon name="target" size={28} /><h3>Which locations does this project reach?</h3>
-        <p className="muted">Pick them once. The grid then shows each action item across every location, so sites can check off their own column.</p></>}
+      {!compact && <><Icon name="target" size={28} /><h3>Which clinics does this project reach?</h3>
+        <p className="muted">Pick them once. The grid then shows each action step across every clinic, so sites can check off their own column.</p></>}
       {all.length === 0 ? (
         <p className="muted">{user.role === 'admin' ? <>No locations yet. Add them in <a href="/admin?tab=lists">Admin → Dropdown lists → Locations</a>.</> : 'No locations yet. Ask an admin to add them.'}</p>
       ) : (
@@ -143,5 +143,5 @@ export function LocationPicker({ b, compact }: { b: ViewProps['b']; compact?: bo
     </div>
   );
   if (!compact) return body;
-  return <>{button}<Modal title="Locations in this project" onClose={() => setOpen(false)} wide>{body}</Modal></>;
+  return <>{button}<Modal title="Clinics in this project" onClose={() => setOpen(false)} wide>{body}</Modal></>;
 }

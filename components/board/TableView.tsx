@@ -9,6 +9,7 @@ import { Popover } from '../Popover';
 import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
+import { openSteps } from './WaitsOn';
 import type { ViewProps } from './BoardView';
 
 const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
@@ -19,6 +20,7 @@ type Sort = { col: string; dir: 1 | -1 } | null;
 export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps) {
   const data = b.data!;
   const cols = data.board.columns;
+  const waiting = (i: Item) => openSteps(i, data.items, cols);
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<number[]>([]);
   const [sort, setSort] = useState<Sort>(null);
@@ -98,9 +100,14 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                     <span className="cell chk"><input type="checkbox" checked={selected.includes(i.id)} onChange={() => toggle(i.id)} aria-label={`Select ${i.name}`} /></span>
                     <span className="cell name">
                       <InlineText value={i.name} onSave={(name) => b.updateItem(i.id, { name })} />
-                      <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open item">
+                      <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
                         <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
                       </button>
+                      {waiting(i) > 0 && (
+                        <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
+                          <Icon name="link" size={13} />Waits on {waiting(i)}
+                        </button>
+                      )}
                       {(i.subtask_total ?? 0) > 0 && (
                         <button className={`sub-chip ${i.subtask_done === i.subtask_total ? 'all' : ''}`} onClick={() => openItem(i.id, 'subtasks')}
                           aria-label={`${i.subtask_done ?? 0} of ${i.subtask_total} subtasks done in ${i.name}`} title="Subtasks">
@@ -124,15 +131,15 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
           </section>
         );
       })}
-      <button className="btn ghost add-group" onClick={() => b.addGroup()}><Icon name="plus" />Add new group</button>
+      <button className="btn ghost add-group" onClick={() => b.addGroup()}><Icon name="plus" />Add new phase</button>
       {selected.length > 0 && (
         <div className="bulk-bar" role="toolbar">
           <span className="bulk-count">{selected.length}</span><span>{selected.length === 1 ? 'item' : 'items'} selected</span>
-          <select value="" onChange={(e) => { if (e.target.value) { b.moveItems(selected, Number(e.target.value)); setSelected([]); } }} aria-label="Move to group">
-            <option value="">Move to group…</option>
+          <select value="" onChange={(e) => { if (e.target.value) { b.moveItems(selected, Number(e.target.value)); setSelected([]); } }} aria-label="Move to phase">
+            <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
-          <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete items', message: `Delete ${selected.length} item(s)?` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
+          <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete tasks', message: `Delete ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}?` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
@@ -144,7 +151,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
   const [el, setEl] = useState<HTMLElement | null>(null);
   return (
     <div className="group-head">
-      <button className="icon-btn" onClick={onToggle} aria-label={collapsed ? 'Expand group' : 'Collapse group'} style={{ color: g.color }}>
+      <button className="icon-btn" onClick={onToggle} aria-label={collapsed ? 'Expand phase' : 'Collapse phase'} style={{ color: g.color }}>
         <Icon name={collapsed ? 'chevron' : 'down'} />
       </button>
       <h3 style={{ color: g.color }}><InlineText value={g.title} onSave={(title) => b.updateGroup(g.id, { title })} /></h3>
@@ -157,7 +164,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
               {PALETTE.map((c) => <button key={c} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => { b.updateGroup(g.id, { color: c }); setEl(null); }} />)}
             </div>
             <hr />
-            <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete group', message: `Delete group "${g.title}" and its ${count} item(s)?` })) b.deleteGroup(g.id); }}><Icon name="trash" />Delete group</button>
+            <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete phase', message: `Delete phase "${g.title}" and its ${count} item(s)?` })) b.deleteGroup(g.id); }}><Icon name="trash" />Delete phase</button>
           </div>
         </Popover>
       )}
@@ -237,7 +244,7 @@ function AddItemRow({ onAdd, onDragOver, highlight }: { onAdd: (name: string) =>
     <div className={`grid-row add-row ${highlight ? 'drop-before' : ''}`} onDragOver={onDragOver}>
       <span className="gbar faded" /><span className="cell chk" />
       <span className="cell name">
-        <input placeholder="+ Add item" value={v} onChange={(e) => setV(e.target.value)} aria-label="Add item"
+        <input placeholder="+ Add task" value={v} onChange={(e) => setV(e.target.value)} aria-label="Add task"
           onKeyDown={(e) => { if (e.key === 'Enter' && v.trim()) { onAdd(v.trim()); setV(''); } }}
           onBlur={() => { if (v.trim()) { onAdd(v.trim()); setV(''); } }} />
       </span>

@@ -48,7 +48,7 @@ export function CalendarView({ b, items, openItem }: ViewProps) {
   const addOn = async (d: string) => {
     const g = data.groups[0];
     if (!g) return;
-    const item = await b.addItem(g.id, 'New item', { [col.id]: col.type === 'date' ? d : { start: d, end: d } });
+    const item = await b.addItem(g.id, 'New task', { [col.id]: col.type === 'date' ? d : { start: d, end: d } });
     if (item) openItem(item.id);
   };
   const shift = (n: number) => setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
@@ -80,7 +80,7 @@ export function CalendarView({ b, items, openItem }: ViewProps) {
           return (
             <div key={d} className={`cal-day ${inMonth ? '' : 'out'} ${d === today ? 'today' : ''}`}
               onDragOver={(e) => { if (drag !== null) e.preventDefault(); }} onDrop={() => dropOn(d)} onDoubleClick={() => addOn(d)}>
-              <div className="cal-num"><span>{Number(d.slice(8))}</span><button className="icon-btn cal-add" onClick={() => addOn(d)} aria-label={`Add item on ${d}`}><Icon name="plus" size={13} /></button></div>
+              <div className="cal-num"><span>{Number(d.slice(8))}</span><button className="icon-btn cal-add" onClick={() => addOn(d)} aria-label={`Add task on ${d}`}><Icon name="plus" size={13} /></button></div>
               {list.slice(0, 4).map(chip)}
               {list.length > 4 && <span className="muted small">+{list.length - 4} more</span>}
             </div>

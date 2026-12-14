@@ -3,7 +3,7 @@ import { body, id, json, route, text } from '@/lib/api';
 
 export const PATCH = route(async (req, _u, p) => {
   const b = await body(req);
-  await q('UPDATE wm_workspaces SET name = $1 WHERE id = $2', [text(b.name, 'Workspace name', 80), id(p.id)]);
+  await q('UPDATE wm_workspaces SET name = $1 WHERE id = $2', [text(b.name, 'Department name', 80), id(p.id)]);
   return json({ ok: true });
 });
 

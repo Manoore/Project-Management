@@ -11,9 +11,9 @@ export const POST = route(async (req, user, p) => {
   if (b.state !== null && !state) throw new HttpError(400, 'Invalid state');
   return tx(async (c) => {
     const item = (await c.query<{ board_id: number; name: string }>('SELECT board_id, name FROM wm_items WHERE id = $1', [itemId])).rows[0];
-    if (!item) throw new HttpError(404, 'Item not found');
+    if (!item) throw new HttpError(404, 'Task not found');
     const board = await loadBoard(item.board_id, c);
-    if (!board.overview.locations.includes(location)) throw new HttpError(400, 'That location is not part of this project');
+    if (!board.overview.locations.includes(location)) throw new HttpError(400, 'That clinic is not part of this project');
     if (state) {
       await c.query(`INSERT INTO wm_rollout (item_id, location, state, updated_by) VALUES ($1, $2, $3, $4)
                      ON CONFLICT (item_id, location) DO UPDATE SET state = EXCLUDED.state, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,

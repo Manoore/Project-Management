@@ -9,7 +9,7 @@ export const POST = route(async (req, user, p) => {
   const b = await body(req);
   const sub = await tx(async (c) => {
     const item = (await c.query<{ board_id: number }>('SELECT board_id FROM wm_items WHERE id = $1 FOR UPDATE', [itemId])).rows[0];
-    if (!item) throw new HttpError(404, 'Item not found');
+    if (!item) throw new HttpError(404, 'Task not found');
     const f = await cleanSubtaskPatch(c, { name: b.name, assignee: b.assignee ?? null, due: b.due ?? null });
     if (!f.name) throw new HttpError(400, 'Subtask is required');
     const r = await c.query<Subtask>(

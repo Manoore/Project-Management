@@ -3,6 +3,7 @@ import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
 import { cleanLabels, getSettings } from '@/lib/auth';
 import { cleanHandoffAccess } from '@/lib/handoff-access';
 import { resyncScopes } from '@/lib/scope';
+import { cleanFeatures } from '@/lib/features';
 import type { Location } from '@/lib/types';
 
 export const PATCH = route(async (req, user) => {
@@ -38,6 +39,7 @@ export const PATCH = route(async (req, user) => {
       name: String(l?.name ?? '').trim().slice(0, 80), region: String(l?.region ?? '').trim().slice(0, 60),
     })).filter((l) => l.name && !seen.has(l.name) && seen.add(l.name)).slice(0, 200);
   }
+  if (b.pagesOff !== undefined) patch.pagesOff = cleanFeatures(b.pagesOff);
   if (b.handoffAccess !== undefined) patch.handoffAccess = cleanHandoffAccess(b.handoffAccess, (await getSettings()).handoffAccess);
   if (b.rules !== undefined) {
     const r = (b.rules ?? {}) as Record<string, unknown>;

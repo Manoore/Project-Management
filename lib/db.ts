@@ -157,6 +157,15 @@ CREATE INDEX IF NOT EXISTS wm_subtasks_item ON wm_subtasks(item_id);
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);
+-- Tasks this task waits on (linked steps), all in the same project.
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS depends_on INTEGER[] NOT NULL DEFAULT '{}';
+
+-- When a task was marked done, for on-time scores.
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
+-- Tasks already done before this was tracked count as done when they were last changed.
+UPDATE wm_items i SET done_at = i.updated_at FROM wm_boards b, jsonb_array_elements(b.columns) col, jsonb_array_elements(COALESCE(col->'labels', '[]')) l
+WHERE i.done_at IS NULL AND b.id = i.board_id AND col->>'type' = 'status' AND COALESCE((l->>'done')::boolean, FALSE) AND i.values->>(col->>'id') = l->>'id';
+
 -- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (
   SELECT 1 FROM wm_boards b JOIN wm_handoffs h ON h.board_id = b.id JOIN wm_users u ON u.id IN (h.from_user, h.to_user)

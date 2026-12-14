@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
-import { loadBoard } from './board-logic';
+import { loadBoard, syncDoneAt } from './board-logic';
 import { isBlockedLabel, itemState, todayISO } from './health';
 import { routeAllows } from './handoff-access';
 import type { Board, CellValue, Handoff, HandoffPlan, Item } from './types';
@@ -14,7 +14,7 @@ export function cleanHandoffPlan(input: unknown): HandoffPlan | null {
   const h = input as Partial<HandoffPlan>;
   const ask = String(h.ask ?? '').trim().slice(0, 300);
   const to_user = Number.isInteger(h.to_user) && (h.to_user as number) > 0 ? (h.to_user as number) : null;
-  if (!ask) throw new HttpError(400, 'Say what the other team should confirm');
+  if (!ask) throw new HttpError(400, 'Say what the other department should confirm');
   if (!to_user) throw new HttpError(400, 'Pick who confirms it');
   const due = Number(h.due_days);
   return { to_user, to_team: String(h.to_team ?? '').trim().slice(0, 60), ask, due_days: Number.isInteger(due) && due >= 0 && due <= 60 ? due : 3 };
@@ -37,6 +37,7 @@ async function setStatus(c: PoolClient, board: Board, itemId: number, pick: 'don
   const s = statusLabelId(board, pick);
   if (!s) return;
   await c.query(`UPDATE wm_items SET values = jsonb_set(values, ARRAY[$1::text], to_jsonb($2::text)), updated_at = NOW() WHERE id = $3`, [s.col, s.label, itemId]);
+  await syncDoneAt(c, board, [itemId]);
 }
 
 /**

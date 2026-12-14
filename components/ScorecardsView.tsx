@@ -14,7 +14,7 @@ type Project = { id: number; name: string; questions: number; locations: number;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 const lastMonths = () => Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
-const band = (s: number | null) => (s === null ? '' : s >= 90 ? 'band-goal' : s >= 70 ? 'band-coach' : 'band-low');
+const bandFor = (goal: number, coach: number) => (s: number | null) => (s === null ? '' : s >= goal ? 'band-goal' : s >= coach ? 'band-coach' : 'band-low');
 const DECISIONS: { id: ReviewDecision; label: string }[] = [
   { id: 'continue', label: 'Continue as planned' }, { id: 'adjust', label: 'Adjust the plan' }, { id: 'pause', label: 'Pause or stop' },
 ];
@@ -71,6 +71,8 @@ export function ScorecardsView() {
     .filter((r) => r.locations.length);
   const narrowed = filterSummary(places, ['goal', 'department', 'region', 'location']);
   const readOnly = user.role === 'viewer';
+  const goal = card?.goal ?? 90, coach = card?.coach ?? 70;
+  const band = bandFor(goal, coach);
 
   return (
     <div className="page-pad scorecards">
@@ -81,7 +83,7 @@ export function ScorecardsView() {
 
       <section className="co-goal">
         <header>
-          <h2>Monthly location score</h2>
+          <h2>Monthly clinic score</h2>
           <span className="push row gap">
             <select aria-label="Project" value={projectId ?? ''} onChange={(e) => setProjectId(Number(e.target.value))}>
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -89,27 +91,38 @@ export function ScorecardsView() {
             <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
               {lastMonths().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
             </select>
-            {!readOnly && project && <button className="btn" onClick={() => setEditQs(true)}>Questions ({card?.questions.length ?? project.questions})</button>}
+            {!readOnly && project && project.locations > 0 && <button className="btn" onClick={() => setEditQs(true)}>Questions ({card?.questions.length ?? project.questions})</button>}
           </span>
         </header>
-        <p className="muted small"><span className="band-goal pill tiny">90%+ at goal</span> <span className="band-coach pill tiny">70 to 89% coach</span> <span className="band-low pill tiny">Under 70% training task</span></p>
+        <p className="muted small"><span className="band-goal pill tiny">{goal}%+ at goal</span> <span className="band-coach pill tiny">{coach} to {goal - 1}% coach</span> <span className="band-low pill tiny">Under {coach}% {project?.locations ? 'training task' : 'needs attention'}</span>
+          {project && <> <Link href={`/boards/${project.id}?view=overview`}>Compliance goal {goal}%</Link>, set on the project&apos;s Overview</>}</p>
+        {card && card.outcomes.length > 0 && (
+          <div className="outcomes" aria-label="Outcome">
+            {card.outcomes.map((m) => (
+              <div key={m.id} className="outcome">
+                <span className="muted small">Outcome</span><strong>{m.name}</strong>
+                <span>Today <strong>{m.current || '—'}</strong></span><span className="muted">Goal {m.target || '—'}{m.baseline ? ` · started at ${m.baseline}` : ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
         {!project ? <p className="muted">No projects yet.</p>
-          : project.locations === 0 ? <p className="muted">This project has no locations yet. Pick them on its <Link href={`/boards/${project.id}?view=rollout`}>Rollout tab</Link>.</p>
           : !card ? <div className="spinner" />
+          : project.locations === 0 ? <OnTimeScore card={card} band={band} />
           : card.questions.length === 0 ? <p className="muted">Add the yes or no questions the regional manager answers on each monthly visit. Use the Questions button above.</p>
           : regions.length === 0 ? <p className="muted">None of this project&apos;s locations match {narrowed}.</p>
           : (
             <table className="admin-table co-table score-table">
-              <thead><tr><th>Region / location</th>{card.questions.map((qq) => <th key={qq} className="center q-head" title={qq}>{qq}</th>)}<th className="center">Overall</th><th>Change from last month</th><th>What happened next</th><th /></tr></thead>
+              <thead><tr><th>Region / clinic</th>{card.questions.map((qq) => <th key={qq} className="center q-head" title={qq}>{qq}</th>)}<th className="center">Overall</th><th>Change from last month</th><th>What happened next</th><th /></tr></thead>
               <tbody>
                 {regions.map((r) => (
                   <Fragment key={r.name}>
                     <tr className="score-region">
-                      <td><strong>{r.name}</strong><span className="muted small">{r.locations.length} {r.locations.length === 1 ? 'location' : 'locations'}</span></td>
+                      <td><strong>{r.name}</strong><span className="muted small">{r.locations.length} {r.locations.length === 1 ? 'clinic' : 'clinics'}</span></td>
                       {card.questions.map((qq) => <td key={qq} className="center">{r.byQuestion[qq] === null ? '—' : `${r.byQuestion[qq]}%`}</td>)}
                       <td className="center"><span className={`pill tiny ${band(r.score)}`}>{r.score === null ? '—' : `${r.score}%`}</span></td>
                       <td>{change(r.score, r.prev)}</td>
-                      <td className="small">{nextStep(r.score, r.locations)}</td>
+                      <td className="small">{nextStep(r.score, r.locations, goal, coach)}</td>
                       <td />
                     </tr>
                     {r.locations.map((l) => (
@@ -127,7 +140,9 @@ export function ScorecardsView() {
               </tbody>
             </table>
           )}
-        <p className="muted small">How a score is made: on the monthly visit someone answers yes or no for each question at each location. The score is the share of yes answers. A complete score under 70% creates a training task on the project for its owner.</p>
+        <p className="muted small">{project && project.locations === 0
+          ? 'How a score is made for a project without clinics: the share of its tasks due that month that were done by their due date. Nobody types it in.'
+          : `How a score is made: on the monthly visit someone answers yes or no for each question at each clinic. The score is the share of yes answers. A complete score under ${coach}% creates a training task on the project for its owner.`}</p>
       </section>
 
       <section className="co-goal">
@@ -188,13 +203,39 @@ function change(now: number | null, prev: number | null) {
   return <span className={d < 0 ? 'overdue' : 'up'}>{d > 0 ? `Up ${d}` : `Down ${-d}`}</span>;
 }
 
-function nextStep(score: number | null, locs: LocationScore[]) {
+function nextStep(score: number | null, locs: LocationScore[], goal: number, coachAt: number) {
   if (score === null) return <span className="muted">Not scored yet</span>;
-  const low = locs.filter((l) => l.score !== null && l.score < 70);
-  const coach = locs.filter((l) => l.score !== null && l.score >= 70 && l.score < 90);
-  if (low.length) return <span className="overdue">Training for {low.length} {low.length === 1 ? 'location' : 'locations'}</span>;
-  if (coach.length) return `Regional manager coaching ${coach.length} ${coach.length === 1 ? 'location' : 'locations'}`;
+  const low = locs.filter((l) => l.score !== null && l.score < coachAt);
+  const coach = locs.filter((l) => l.score !== null && l.score >= coachAt && l.score < goal);
+  if (low.length) return <span className="overdue">Training for {low.length} {low.length === 1 ? 'clinic' : 'clinics'}</span>;
+  if (coach.length) return `Regional manager coaching ${coach.length} ${coach.length === 1 ? 'clinic' : 'clinics'}`;
   return 'Nothing needed';
+}
+
+/** The score of a project without clinics: tasks due this month that were done on time. */
+function OnTimeScore({ card, band }: { card: Scorecard; band: (s: number | null) => string }) {
+  const t = card.onTime;
+  if (!t.counted) return <p className="muted">No tasks were due in this month yet, so there is no score. The score is worked out from tasks done by their due date.</p>;
+  return (
+    <div className="on-time">
+      <div className="row gap">
+        <span className={`pill ${band(t.score)} on-time-score`} aria-label="On-time score">{t.score}%</span>
+        <span><strong>{t.counted - t.late.length} of {t.counted}</strong> tasks due this month were done on time</span>
+        <span className="small">{change(t.score, t.prev)}</span>
+      </div>
+      {t.late.length > 0 && (
+        <ul className="drill-list">
+          {t.late.map((l) => (
+            <li key={l.id}>
+              <Link href={`/boards/${card.board_id}?item=${l.id}`}>{l.name}</Link>
+              <span className="small">due {shortDate(l.due)}</span>
+              <span className={l.done ? 'small' : 'small overdue'}>{l.done ? 'Done late' : 'Not done'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function ScoreDialog({ loc, card, onClose, onSave }: { loc: LocationScore; card: Scorecard; onClose: () => void; onSave: (a: Record<string, boolean | null>) => void }) {

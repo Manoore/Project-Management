@@ -28,7 +28,7 @@ export function KanbanView({ b, items, openItem }: ViewProps) {
   const add = async (laneId: string) => {
     const g = data.groups[0];
     if (!g) return;
-    const item = await b.addItem(g.id, 'New item', laneId === '__empty' ? undefined : { [col.id]: laneId });
+    const item = await b.addItem(g.id, 'New task', laneId === '__empty' ? undefined : { [col.id]: laneId });
     if (item) openItem(item.id);
   };
 
@@ -50,7 +50,7 @@ export function KanbanView({ b, items, openItem }: ViewProps) {
               <div className="lane-body">
                 {cards.map((i) => <Card key={i.id} item={i} cols={data.board.columns} laneCol={col} group={data.groups.find((g) => g.id === i.group_id)}
                   onOpen={() => openItem(i.id)} onDragStart={() => setDrag(i.id)} onDragEnd={() => { setDrag(null); setOver(null); }} dragging={drag === i.id} />)}
-                <button className="lane-add" onClick={() => add(l.id)}><Icon name="plus" size={14} />Add item</button>
+                <button className="lane-add" onClick={() => add(l.id)}><Icon name="plus" size={14} />Add task</button>
               </div>
             </section>
           );
