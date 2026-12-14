@@ -192,7 +192,7 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
     if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
-    if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} boards and ${w.items} items? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
+    if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} ${w.boards === 1 ? 'project' : 'projects'} and ${w.items} ${w.items === 1 ? 'task' : 'tasks'}? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
     const name = await askText({ title: 'New department', label: 'Department name', value: 'New department' });
@@ -200,7 +200,7 @@ function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> 
   };
   return (
     <section>
-      <div className="row between admin-head"><h2>{data.workspaces.length} workspaces</h2><button className="btn primary" onClick={add}><Icon name="plus" />New workspace</button></div>
+      <div className="row between admin-head"><h2>{data.workspaces.length} {data.workspaces.length === 1 ? 'department' : 'departments'}</h2><button className="btn primary" onClick={add}><Icon name="plus" />New department</button></div>
       <table className="admin-table">
         <thead><tr><th>Department</th><th>Projects</th><th>Tasks</th><th /></tr></thead>
         <tbody>
