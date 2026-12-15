@@ -635,6 +635,36 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
 });
 
+test('import a project from an Excel project sheet', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  await page.locator('.sidebar .new-project').click();
+  const dlg = page.getByRole('dialog', { name: 'New project' });
+  await dlg.getByRole('button', { name: 'Import from Excel' }).click();
+  await expect(dlg.getByRole('link', { name: 'Download sample Excel' })).toHaveAttribute('href', '/loomwork-project-sheet.xlsx');
+  await dlg.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-project.xlsx');
+  const summary = dlg.getByLabel('What will be created');
+  await expect(summary).toContainText('Imported clinic rollout');
+  await expect(summary).toContainText('2 phases, 6 tasks and 2 subtasks');
+  await expect(summary).toContainText('2 success measures, 1 scorecard questions');
+  await expect(summary).toContainText('2 clinics, 3 clinic boxes already marked');
+  await expect(dlg.locator('.import-warnings')).toContainText('Zed Unknown');
+  await expect(dlg.locator('.import-warnings')).toContainText('Nowhere');
+  await dlg.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  const table = page.locator('.table-view');
+  await expect(table).toContainText('Order posters');
+  await expect(table).toContainText('Go-live call');
+  await expect(page.locator('.group-head', { hasText: '1 Get ready' }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.ov-card tr', { hasText: 'Clinics live' })).toContainText('2 of 2');
+  await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);
