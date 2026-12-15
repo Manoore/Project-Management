@@ -218,10 +218,10 @@ export function planImport(rows: Cell[][], people: Person[], settings: Settings,
   let marks = 0;
   for (const t of p.tasks) for (const [c, v] of Object.entries(t.marks)) if (!badCols.includes(c) && /^(done|confirmed)$/i.test(v)) marks++;
   const unknown = [...found.entries()].filter(([, v]) => !v).map(([k]) => k);
-  if (unknown.length) warnings.push(`Not people in Loomwork yet, so left blank: ${unknown.join(', ')}. Invite them, or change the name to match, then import again.`);
+  if (unknown.length) warnings.push(`Not people in PlanAscend yet, so left blank: ${unknown.join(', ')}. Invite them, or change the name to match, then import again.`);
   const checks = p.tasks.filter((t) => t.checker && found.get(t.checker)).length;
   const noCheck = p.tasks.filter((t) => t.checker && !found.get(t.checker)).length;
-  if (noCheck) warnings.push(`${noCheck} ${noCheck === 1 ? 'task loses its' : 'tasks lose their'} "Who checks it" because the checker is not in Loomwork`);
+  if (noCheck) warnings.push(`${noCheck} ${noCheck === 1 ? 'task loses its' : 'tasks lose their'} "Who checks it" because the checker is not in PlanAscend`);
   const ws = workspaces.find((w) => key(w.name) === key(p.department));
   const phases = new Set(p.tasks.map((t) => t.phase)).size;
   return {

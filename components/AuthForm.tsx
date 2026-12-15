@@ -38,7 +38,7 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
         <p>Projects, tasks and timelines that keep every department in step.</p>
       </div>
       <form className="auth-card" onSubmit={submit}>
-        <div className="brand"><Logo size={34} /><span>Loomwork</span></div>
+        <div className="brand"><Logo size={34} /><span>PlanAscend</span></div>
         <h1>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h1>
         {microsoft && <>
           <a className="btn wide sso-btn" href="/api/auth/sso/start">

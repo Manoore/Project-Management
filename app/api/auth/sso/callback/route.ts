@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   jar.delete({ name: SSO_COOKIE, path: '/api/auth/sso' });
   const url = new URL(req.url);
   if (url.searchParams.get('error')) {
-    return fail(url.searchParams.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Microsoft could not sign you in. Ask IT whether you have access to Loomwork.');
+    return fail(url.searchParams.get('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Microsoft could not sign you in. Ask IT whether you have access to PlanAscend.');
   }
   let saved: { state?: string; nonce?: string; verifier?: string } = {};
   try { saved = JSON.parse(raw ?? '{}'); } catch { /* treated as missing */ }
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
   try {
     const who = await redeemCode(cfg, code, saved.verifier, saved.nonce);
     if (cfg.allowedGroup && !(who.groups ?? []).includes(cfg.allowedGroup)) {
-      return fail('Your Microsoft account is not in the group allowed to use Loomwork. Ask IT for access.');
+      return fail('Your Microsoft account is not in the group allowed to use PlanAscend. Ask IT for access.');
     }
     if (await one('SELECT 1 FROM wm_revoked_emails WHERE email = $1', [who.email])) {
       return fail('This account was removed by an admin. Ask them to invite you again.');

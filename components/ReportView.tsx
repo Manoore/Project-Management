@@ -77,7 +77,7 @@ export function ReportView() {
       <header className="report-head">
         <h1>CEO / COO report · {month}</h1>
         {narrowed && <p className="report-scope">Showing only: <strong>{narrowed}</strong></p>}
-        <p className="muted">{orgName || 'Loomwork'} · Live as of {shortDate(today)}. Everything below comes from the projects themselves.</p>
+        <p className="muted">{orgName || 'PlanAscend'} · Live as of {shortDate(today)}. Everything below comes from the projects themselves.</p>
       </header>
 
       <section className="report-block">

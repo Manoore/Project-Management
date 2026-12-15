@@ -306,7 +306,7 @@ function DemoCard() {
   return (
     <div className="admin-card">
       <h3>Demo company</h3>
-      <p className="muted small">Fills Loomwork with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
+      <p className="muted small">Fills PlanAscend with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
       <div className="row gap">
         <button className="btn primary" disabled={busy} onClick={() => run('POST')}>{has ? 'Reload demo data' : 'Load demo data'}</button>
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
@@ -488,7 +488,7 @@ function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Setting
 function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>) => void; rename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
   return (
     <section className="admin-cards">
-      <p className="muted small">Every choice list people pick from across Loomwork. Changes apply right away.</p>
+      <p className="muted small">Every choice list people pick from across PlanAscend. Changes apply right away.</p>
       <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The departments that run projects and take handoffs."

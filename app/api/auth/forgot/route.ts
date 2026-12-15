@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       const recent = await one('SELECT 1 FROM wm_password_resets WHERE user_id = $1 AND expires_at > NOW() + INTERVAL \'110 minutes\'', [user.id]);
       if (!recent) {
         const link = await createResetLink(user.id, origin);
-        await sendMail(email, 'Reset your Loomwork password',
+        await sendMail(email, 'Reset your PlanAscend password',
           `Someone asked to reset the password for this email.\n\nSet a new password here (the link works once and expires in ${link.hours} hours):\n${link.url}\n\nIf this wasn't you, you can ignore this email.`);
       }
     }

@@ -90,7 +90,7 @@ function Sidebar() {
   const f = filter.trim().toLowerCase();
   return (
     <aside className="sidebar">
-      <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
+      <div className="brand"><Logo /><span>PlanAscend{orgName && <span className="org-name">{orgName}</span>}</span></div>
       {user.role !== 'viewer' && <button className="btn primary new-project" onClick={() => setNewIn(currentWs ?? 'any')}><Icon name="plus" />New project</button>}
       <nav className="side-nav">
         <Link href="/projects" className={path === '/projects' ? 'active' : ''}><Icon name="board" />My projects</Link>

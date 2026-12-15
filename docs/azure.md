@@ -1,85 +1,123 @@
-# Running Loomwork on Azure (US) at app.planascend.com
+# Running PlanAscend on Azure: UAT and production
 
-Loomwork is one Next.js app, so the website and the API deploy together. On Azure it uses:
+PlanAscend is one Next.js app, so the website and the API deploy together. Two copies run side by side, matching the existing PatientEngagement-uat and PatientEngagement-prod layout:
 
-| Piece | Azure service | Replaces |
+| | UAT | Production |
 | --- | --- | --- |
-| Website and API | App Service (Linux, Node 22) | Vercel |
-| Database | Azure Database for PostgreSQL, Flexible Server | Current Postgres |
-| Email (sign-in, reset, invites) | Azure Communication Services Email | Resend |
-| Daily rules at 13:00 UTC (8 AM Eastern) | GitHub Actions schedule (`.github/workflows/daily-rules.yml`) | Vercel Cron |
+| Resource group | `PlanAscend-uat` | `PlanAscend-prod` |
+| Address | `https://uat.planascend.com` | `https://app.planascend.com` |
+| Web app (App Service, Linux, Node 22) | `planascend-uat` | `planascend-prod` |
+| Database (PostgreSQL flexible server 17) | `planascend-uat-db`, database `planascend` | `planascend-prod-db`, database `planascend` |
+| Deploys | Every merge to main | When someone runs "Deploy to Azure" and picks production |
 
-Put everything in **East US** (next to the existing PatientEngagement groups) in one resource group, `Loomwork-prod`. The site lives at **app.planascend.com**.
+Shared by both:
 
-## 1. Create the resources (Azure portal)
-
-1. **Resource group:** `Loomwork-prod`, region East US.
-2. **PostgreSQL Flexible Server:** version 17, region East US. Burstable B1ms is enough to start. Region East US.
-   - Under Networking, allow public access from Azure services. Add your own IP if you'll run the data copy from your computer.
-   - Create a database named `loomwork`.
-3. **App Service:** Publish = Code, Runtime = Node 22 LTS, OS = Linux, region East US. A Basic B1 plan is enough to start. Turn on "Always On".
-   - Under Configuration, General settings, set the **Startup command** to `node startup.js`.
-4. **Communication Services:** data location United States.
-   - Create an **Email Communication Service** with data location United States.
-   - Add your domain, verify it with the DNS records Azure shows (SPF, DKIM), and create a sender such as `DoNotReply@planascend.com`.
-   - Connect the email domain to the Communication Services resource.
-   - Copy its **connection string** from Keys.
-
-## 2. App settings (App Service, Environment variables)
-
-| Name | Value |
+| Piece | Where |
 | --- | --- |
-| `DATABASE_URL` | `postgresql://USER:PASSWORD@SERVER.postgres.database.azure.com:5432/loomwork?sslmode=require` |
-| `APP_URL` | The site's address, `https://app.planascend.com` (or the azurewebsites.net address until DNS is ready) |
-| `EMAIL_FROM` | The sender you created, `DoNotReply@planascend.com` |
-| `AZURE_COMMUNICATION_CONNECTION_STRING` | The Communication Services connection string |
-| `CRON_SECRET` | A long random string (the same value goes in GitHub below) |
-| `ADMIN_SETUP_CODE`, `ALLOW_SIGNUP` | Copy from Vercel if you use them there |
-| `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` (the package is already built) |
-| `ENTRA_TENANT_ID` | Directory (tenant) ID from the app registration (see below) |
-| `ENTRA_CLIENT_ID` | Application (client) ID |
-| `ENTRA_CLIENT_SECRET` | The client secret's value |
-| `ENTRA_ALLOWED_GROUP_ID` | Optional: only members of this security group may sign in |
-| `ENTRA_ADMIN_GROUP_ID`, `ENTRA_VIEWER_GROUP_ID` | Optional: these groups make people admins or viewers; everyone else is a member |
+| Email (Communication Services + Email Communication Services, domain planascend.com) | `PlanAscend-prod` |
+| Microsoft sign-in (one Entra app registration with both addresses) | Entra ID |
+| Daily rules at 13:00 UTC (8 AM Eastern) | GitHub Actions (`.github/workflows/daily-rules.yml`) |
 
-When `AZURE_COMMUNICATION_CONNECTION_STRING` is set, email goes through Azure. Otherwise the app falls back to Resend (`RESEND_API_KEY`).
+Region: **East US** for everything. Names of web apps and database servers must be unique across Azure; add a suffix if one is taken and use your names below.
 
-## Microsoft sign-in (Entra ID)
+## 1. Resource groups
 
-1. Entra ID, App registrations, New registration. Name `Loomwork`, accounts in this organizational directory only.
-2. Redirect URI, Web: `https://app.planascend.com/api/auth/sso/callback`. Add the azurewebsites.net address too while testing before DNS is ready.
-3. Certificates & secrets, New client secret. Put its value in `ENTRA_CLIENT_SECRET` and note when it expires.
-4. For the optional group settings: Token configuration, Add groups claim, Security groups. Use each group's Object ID.
+Resource groups, Create: `PlanAscend-uat` and `PlanAscend-prod`, both East US.
 
-With the three `ENTRA_` settings in place, the sign-in page shows "Sign in with Microsoft". A person is matched by their Microsoft account; on first sign-in an existing Loomwork account with the same email is linked, otherwise a new one is made. With the admin or viewer group set, Microsoft groups decide each person's role at every sign-in. Email and password sign-in keeps working alongside it.
+## 2. Databases (do this once for each environment)
 
-## 3. GitHub settings (repository, Settings, Secrets and variables, Actions)
+Azure Database for PostgreSQL flexible servers, Create:
+
+- Resource group `PlanAscend-uat` (or `-prod`), server `planascend-uat-db` (or `planascend-prod-db`), region East US, version 17.
+- Workload type Development, then Configure server: Burstable B1ms, 32 GB. Production can move up later.
+- Authentication: PostgreSQL only. Admin user `paadmin` and a strong password, different for each server.
+- Networking: public access, tick "Allow public access from any Azure service", and add your current client IP for the data copy.
+- After it's created: Databases, Add, `planascend`.
+
+## 3. Web apps (once for each environment)
+
+App Services, Create, Web App:
+
+- Resource group `PlanAscend-uat` (or `-prod`), name `planascend-uat` (or `planascend-prod`), Publish Code, Runtime Node 22 LTS, OS Linux, region East US.
+- Plan: a new Basic B1 plan in each group.
+- Afterwards, Configuration, General settings: Startup command `node startup.js`, Always on: On, SCM Basic Auth Publishing Credentials: On. Save.
+
+## 4. Email (once, in PlanAscend-prod)
+
+1. Email Communication Services, Create: `planascend-email`, data location United States.
+2. Open it, Provision domains, Add domain, Custom domain: `planascend.com`. Give the TXT, SPF and DKIM records it shows to whoever runs DNS, then press Verify for each once they're added.
+3. Communication Services, Create: `planascend-comms`, data location United States.
+4. Open it, Email, Domains, Connect domain: planascend.com.
+5. Keys: copy the connection string. Both web apps use it.
+
+## 5. Microsoft sign-in (once)
+
+Entra ID, App registrations, New registration:
+
+1. Name `PlanAscend`. Accounts in this organizational directory only.
+2. Redirect URI, Web: `https://app.planascend.com/api/auth/sso/callback`.
+3. After it's created, Authentication, add a second Web redirect URI: `https://uat.planascend.com/api/auth/sso/callback`. While DNS isn't ready, also add the `https://planascend-uat.azurewebsites.net/api/auth/sso/callback` form.
+4. Overview: copy the Application (client) ID and the Directory (tenant) ID.
+5. Certificates & secrets, New client secret, 24 months. Copy the value (shown once) and note the expiry date.
+6. Optional, for roles from groups: Token configuration, Add groups claim, Security groups. Create groups such as "PlanAscend Admins" and "PlanAscend Viewers" and note their Object IDs.
+
+People are matched by their Microsoft account. On first sign-in an existing PlanAscend account with the same email is linked; otherwise a new one is made. With the admin or viewer group set, the groups decide each person's role at every sign-in. Email and password sign-in keeps working alongside it.
+
+## 6. DNS for planascend.com
+
+- The email records from step 4.
+- `uat` CNAME to `planascend-uat.azurewebsites.net`, and `app` CNAME to `planascend-prod.azurewebsites.net`.
+- The `asuid.uat` and `asuid.app` TXT records that each web app shows under Custom domains, Add custom domain.
+
+Then in each web app: Custom domains, Add custom domain, with an App Service managed certificate.
+
+## 7. App settings (each web app, Settings, Environment variables)
+
+| Name | UAT | Production |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql://paadmin:PASSWORD@planascend-uat-db.postgres.database.azure.com:5432/planascend?sslmode=require` | same form with the prod server and password |
+| `APP_URL` | `https://uat.planascend.com` | `https://app.planascend.com` |
+| `EMAIL_FROM` | `DoNotReply@planascend.com` | `DoNotReply@planascend.com` |
+| `AZURE_COMMUNICATION_CONNECTION_STRING` | the connection string from step 4 | the same |
+| `CRON_SECRET` | a long random string | a different long random string |
+| `ENTRA_TENANT_ID` | Directory (tenant) ID | the same |
+| `ENTRA_CLIENT_ID` | Application (client) ID | the same |
+| `ENTRA_CLIENT_SECRET` | the client secret value | the same |
+| `ENTRA_ALLOWED_GROUP_ID` | optional: only this group may sign in | optional |
+| `ENTRA_ADMIN_GROUP_ID`, `ENTRA_VIEWER_GROUP_ID` | optional | optional |
+| `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` | `false` |
+| `ADMIN_SETUP_CODE`, `ALLOW_SIGNUP` | copy from Vercel if used | copy from Vercel if used |
+
+If a password contains characters such as `@`, `:` or `/`, URL-encode them in `DATABASE_URL`.
+
+## 8. GitHub (repository Settings, Environments)
+
+Create two environments, `uat` and `production`. In `production`, add yourself under Required reviewers and limit Deployment branches to `main`.
+
+In each environment:
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | App Service, Overview, Download publish profile; paste the whole file |
-| Secret | `CRON_SECRET` | Same value as the App Service setting |
-| Variable | `AZURE_WEBAPP_NAME` | The App Service name |
-| Variable | `AZURE_APP_URL` | Same as `APP_URL` |
+| Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | That web app's Overview, Download publish profile; paste the whole file |
+| Secret | `CRON_SECRET` | Same as that web app's setting |
+| Variable | `AZURE_WEBAPP_NAME` | `planascend-uat` or `planascend-prod` |
+| Variable | `AZURE_APP_URL` | Same as that web app's `APP_URL` |
 
-Downloading the publish profile needs "SCM Basic Auth Publishing Credentials" turned on under App Service, Configuration, General settings.
+Every merge to main then deploys to UAT. To release to production, open Actions, Deploy to Azure, Run workflow, pick production. An environment without its settings is skipped, so nothing deploys until it's set up.
 
-Once `AZURE_WEBAPP_NAME` is set, every merge to main deploys to Azure. You can also run "Deploy to Azure" by hand from the Actions tab. The daily rules job starts once `AZURE_APP_URL` is set.
-
-## 4. Copy the data
+## 9. Data
 
 From a computer with the PostgreSQL 17 client tools:
 
 ```sh
-pg_dump --no-owner --no-acl -Fc "$OLD_DATABASE_URL" -f loomwork.dump
-pg_restore --no-owner --no-acl -d "$AZURE_DATABASE_URL" loomwork.dump
+pg_dump --no-owner --no-acl -Fc "$OLD_DATABASE_URL" -f planascend.dump
+pg_restore --no-owner --no-acl -d "$PROD_DATABASE_URL" planascend.dump
 ```
 
-Do a trial copy first and test the Azure site. For the final switch, copy again right before you point the domain at Azure. Changes made on Vercel after the copy won't carry over.
+UAT can start empty (the first account to sign up becomes admin) or take a copy of production for realistic testing. For the final switch, copy production again right before pointing `app.planascend.com` at Azure; changes made on Vercel after the copy won't carry over.
 
-## 5. Switch over
+## 10. Check and switch over
 
-1. Check `https://<app>.azurewebsites.net/api/health`. It should show `serverRegion` of East US and a fast `roundTripMs`.
-2. Sign in, open a board, and send yourself a password reset email.
-3. Add your domain under App Service, Custom domains, with a free managed certificate, then update `APP_URL` and `AZURE_APP_URL`.
-4. Once Azure is live, remove the cron from `vercel.json` or pause the Vercel project, so the daily rules don't run twice.
+1. Open `https://<web app>.azurewebsites.net/api/health`: the region is East US and `roundTripMs` is small.
+2. Sign in with Microsoft and with a password, open a board, and send yourself a password reset email.
+3. Once production is live on Azure, remove the cron from `vercel.json` or pause the Vercel project so the daily rules don't run twice.
