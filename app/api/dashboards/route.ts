@@ -27,7 +27,7 @@ export const GET = route(async (_req, user) => {
       `SELECT d.id, d.name, d.board_ids, d.widgets, d.workspace_id, w.name AS workspace, w.color AS workspace_color
        FROM wm_dashboards d JOIN wm_workspaces w ON w.id = d.workspace_id ORDER BY w.position, d.id`),
     q<Board>('SELECT id, workspace_id, name, columns FROM wm_boards WHERE id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
-    q<Item>('SELECT id, board_id, values, updated_at FROM wm_items WHERE board_id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
+    q<Item>('SELECT id, board_id, values, updated_at FROM wm_items WHERE parent_id IS NULL AND board_id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
   ]);
   const boardById = new Map(boards.map((b) => [b.id, b]));
   const byBoard = new Map<number, Item[]>();

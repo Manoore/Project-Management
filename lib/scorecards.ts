@@ -3,7 +3,7 @@ import { q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
 import { loadBoard } from './board-logic';
-import { itemState, todayISO } from './health';
+import { dayOf, dueColumn, itemState, todayISO } from './health';
 import type { Board, Item, Measure, Review, ReviewDecision } from './types';
 
 /** At or above the goal: at goal. Up to 20 points under it: coach. Further under: a training task is created. */
@@ -23,7 +23,7 @@ const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); retu
 
 /** Tasks due in a month that were finished by their due date, out of those that are done or already past due. */
 async function onTimeFor(board: Board, month: string): Promise<Omit<OnTime, 'prev'>> {
-  const date = board.columns.find((x) => x.type === 'date');
+  const date = dueColumn(board.columns);
   if (!date) return { score: null, counted: 0, late: [] };
   const today = todayISO();
   const rows = await q<{ id: number; name: string; due: string; done_on: string | null; done: boolean }>(
@@ -36,7 +36,7 @@ async function onTimeFor(board: Board, month: string): Promise<Omit<OnTime, 'pre
 }
 
 
-export const monthOf = (d = new Date()) => d.toISOString().slice(0, 7);
+export const monthOf = (d = new Date()) => dayOf(d).slice(0, 7);
 export function prevMonth(m: string) {
   const [y, mo] = m.split('-').map(Number);
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
@@ -115,7 +115,7 @@ function saveScoresTx(boardId: number, month: string, location: string, answers:
         const group = (await c.query<{ id: number }>('SELECT id FROM wm_groups WHERE board_id = $1 ORDER BY position, id LIMIT 1', [boardId])).rows[0];
         if (group) {
           const person = board.columns.find((x) => x.type === 'person');
-          const date = board.columns.find((x) => x.type === 'date');
+          const date = dueColumn(board.columns);
           const status = board.columns.find((x) => x.type === 'status');
           const due = new Date(); due.setUTCDate(due.getUTCDate() + 14);
           const values: Record<string, unknown> = {};
@@ -187,7 +187,8 @@ export async function refreshAutoMeasures(boardId: number) {
     values.clinics_at_goal = scores.length ? pct(scores.filter((x) => x >= (ov.compliance_goal ?? 90)).length, scores.length) : null;
   }
   if (sources.has('tasks_done')) {
-    const items = await q<Item>('SELECT id, values FROM wm_items WHERE board_id = $1', [boardId]);
+    // Tasks, not subtasks: the same count as project progress.
+    const items = await q<Item>('SELECT id, values FROM wm_items WHERE board_id = $1 AND parent_id IS NULL', [boardId]);
     values.tasks_done = pct(items.filter((i) => itemState(pre.columns, i).done).length, items.length);
   }
   if (sources.has('tasks_on_time')) values.tasks_on_time = (await onTimeFor(pre, monthOf())).score;

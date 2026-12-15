@@ -3,7 +3,8 @@ import type { Feature } from './features';
 
 export type ColumnType = 'status' | 'priority' | 'person' | 'date' | 'timeline' | 'text' | 'numbers' | 'checkbox';
 
-export interface Label { id: string; label: string; color: string; done?: boolean }
+/** done: counts as finished. blocked: counts as stuck (when unset, a label named Stuck or Blocked does). */
+export interface Label { id: string; label: string; color: string; done?: boolean; blocked?: boolean }
 
 export interface Column {
   id: string;
@@ -12,7 +13,7 @@ export interface Column {
   width?: number;
   labels?: Label[]; // status and priority
   unit?: string;    // numbers
-  role?: 'estimate' | 'actual'; // numbers columns that hold task hours
+  role?: 'estimate' | 'actual' | 'due'; // numbers columns that hold task hours; the date column reports use as the due date
 }
 
 export interface Timeline { start: string; end: string }
@@ -44,6 +45,8 @@ export interface Settings {
   goalDetails: Record<string, GoalDetail>;
   /** Region name to the person who runs it. Clinic tasks land in their My week. */
   regionManagers: Record<string, number>;
+  /** The company's time zone (IANA name, such as America/Chicago). Decides when a day starts for due dates. Empty means UTC. */
+  timeZone: string;
 }
 /** A company goal used as a CEO-level priority: its owner and its measure. */
 export interface GoalDetail { owner_id: number | null; measure: string; target: string; current: string; updated_at: string | null }
@@ -59,7 +62,7 @@ export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
   { id: 'daily', label: 'Once a day, as a summary' },
   { id: 'off', label: 'Off' },
 ];
-export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, regionManagers: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, regionManagers: {}, timeZone: '', rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -179,7 +182,7 @@ export const PALETTE = [
 export const STATUS_LABELS: Label[] = [
   { id: 's_todo', label: 'Not started', color: '#9aa5b1' },
   { id: 's_doing', label: 'In progress', color: '#f2a93b' },
-  { id: 's_stuck', label: 'Stuck', color: '#e0505b' },
+  { id: 's_stuck', label: 'Stuck', color: '#e0505b', blocked: true },
   { id: 's_done', label: 'Done', color: '#1f9d6b', done: true },
 ];
 

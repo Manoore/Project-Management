@@ -97,7 +97,7 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
           <h3><Icon name="board" size={15} />Phases</h3>
           <ul className="ov-phases">
             {data.groups.map((g) => {
-              const items = data.items.filter((i) => i.group_id === g.id);
+              const items = data.items.filter((i) => i.group_id === g.id && !i.parent_id);
               const done = items.filter((i) => itemState(data.board.columns, i).done).length;
               return (
                 <li key={g.id} className="clickable" onClick={(e) => { if (!(e.target as HTMLElement).closest('.inline-text, input')) onFocus(`phase:${g.id}`); }}>

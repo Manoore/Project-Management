@@ -2,7 +2,7 @@
 import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useBoard } from './board/useBoard';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EMAIL_PREFS, type Automation, type Board, type CustomRole, type Group, type HandoffAccess, type HandoffRoute, type Label, type Location, type Role, type Settings, type User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar, InlineText } from './cells';
@@ -11,6 +11,7 @@ import { useApp } from './Shell';
 import { FEATURES } from '@/lib/features';
 import { AutomationsDialog, describe } from './board/Automations';
 import { relTime } from './util';
+import { isBlockedLabel } from '@/lib/health';
 
 type AdminUser = User & { created_at: string; last_sign_in: string | null };
 type AdminWorkspace = { id: number; name: string; color: string; boards: number; items: number };
@@ -365,8 +366,25 @@ function General({ data, save }: { data: Data; save: (p: Partial<Settings>) => v
           <button className="btn primary" onClick={() => save({ orgName: name })}>Save</button>
         </div>
       </div>
+      <TimeZoneCard value={data.settings.timeZone} save={(timeZone) => save({ timeZone })} />
       <DemoCard />
     </section>
+  );
+}
+
+function TimeZoneCard({ value, save }: { value: string; save: (tz: string) => void }) {
+  const zones = useMemo(() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return [] as string[]; } }, []);
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (
+    <div className="admin-card">
+      <h3>Time zone</h3>
+      <p className="muted small">Decides when a new day starts, so tasks turn overdue at midnight here rather than midnight UTC. Also used for weeks, scorecard months and daily alerts.</p>
+      <select value={value} aria-label="Company time zone" onChange={(e) => save(e.target.value)}>
+        <option value="">UTC (not set)</option>
+        {here && !zones.includes(here) && <option value={here}>{here}</option>}
+        {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}{z === here ? ' (this computer)' : ''}</option>)}
+      </select>
+    </div>
   );
 }
 
@@ -573,7 +591,7 @@ function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
       <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename}
         users={data.users} managers={data.settings.regionManagers ?? {}} onManagers={(regionManagers) => save({ regionManagers })} />
-      <LabelsCard title="Status options for new projects" hint="New projects start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing projects keep their own, which you can edit from a column's menu."
+      <LabelsCard title="Status options for new projects" hint="New projects start with these. Mark which ones mean done; and which mean stuck. Existing projects keep their own, which you can edit from a column's menu."
         items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
       <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
         items={data.settings.priorityLabels} onSave={(priorityLabels) => save({ priorityLabels })} />
@@ -596,6 +614,7 @@ function LabelsCard({ title, hint, items, withDone, onSave }: { title: string; h
             <input type="color" value={l.color} onChange={(e) => set(i, { color: e.target.value })} aria-label={`Color for ${l.label || 'option'}`} />
             <input className="grow" value={l.label} onChange={(e) => set(i, { label: e.target.value })} aria-label={`${title} option ${i + 1}`} />
             {withDone && <label className="row gap-s small"><input type="checkbox" checked={!!l.done} onChange={(e) => set(i, { done: e.target.checked || undefined })} />Means done</label>}
+            {withDone && <label className="row gap-s small"><input type="checkbox" checked={isBlockedLabel(l)} onChange={(e) => set(i, { blocked: e.target.checked })} />Means stuck</label>}
             <button className="icon-btn" aria-label={`Remove ${l.label}`} disabled={rows.length <= 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>
           </li>
         ))}

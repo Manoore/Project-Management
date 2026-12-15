@@ -13,7 +13,7 @@ import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
 import { toast } from '../api';
 import { openSteps } from './WaitsOn';
-import { itemState } from '@/lib/health';
+import { dueColumn, itemState } from '@/lib/health';
 import type { ViewProps } from './BoardView';
 
 const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
@@ -427,6 +427,11 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
                 <label className="menu-field">Unit<select value={col.unit ?? ''} onChange={(e) => save({ ...col, unit: e.target.value || undefined })}>
                   {['', '$', '€', '£', '%', 'h', 'pts'].map((u) => <option key={u} value={u}>{u || 'None'}</option>)}
                 </select></label>
+              )}
+              {col.type === 'date' && cols.filter((x) => x.type === 'date').length > 1 && (
+                <label className="menu-field" title="Overdue counts, workload and on-time scores use this column">
+                  <input type="checkbox" checked={dueColumn(cols)?.id === col.id} onChange={(e) => b.setColumns(cols.map((x) => (x.type !== 'date' ? x : x.id === col.id ? { ...x, role: e.target.checked ? 'due' as const : undefined } : e.target.checked ? { ...x, role: undefined } : x)))} />Due date for reports
+                </label>
               )}
               <label className="menu-field">Width<input type="range" min={80} max={400} step={10} value={colWidth(col)} onChange={(e) => save({ ...col, width: Number(e.target.value) })} /></label>
               <button onClick={() => move(-1)}><Icon name="chevron" className="flip" />Move left</button>

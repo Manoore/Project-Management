@@ -1,6 +1,6 @@
 // Who has room: planned project hours per person over the next four weeks, from task estimates.
 import { EMPTY_OVERVIEW, type Board, type Item } from './types';
-import { dueDate, hoursColumns, itemState, projectHealth, todayISO, type Health } from './health';
+import { countedHours, dueDate, hoursColumns, itemState, projectHealth, todayISO, type Health } from './health';
 
 export const WEEKS = 4;
 
@@ -54,21 +54,21 @@ export function workload(
     const list = byBoard.get(b.id) ?? [];
     const personCols = b.columns.filter((c) => c.type === 'person');
     const hrs = hoursColumns(b.columns);
-    const num = (i: Item, id?: string) => (id && typeof i.values[id] === 'number' ? (i.values[id] as number) : 0);
-    let doneEstimate = 0, doneActual = 0, open = 0;
+    // A task whose subtasks carry their own hours counts only the subtasks', so nothing is planned twice.
+    const est = countedHours(list, hrs.estimate), act = countedHours(list, hrs.actual);
+    let doneEstimate = 0, doneActual = 0;
     for (const i of list) {
       const st = itemState(b.columns, i);
       if (st.done) {
         // Only tasks with both numbers recorded give a fair estimate-vs-actual comparison.
-        const e = hrs.estimate && i.values[hrs.estimate.id], a = hrs.actual && i.values[hrs.actual.id];
-        if (typeof e === 'number' && typeof a === 'number') { doneEstimate += e; doneActual += a; }
+        const e = est.get(i.id), a = act.get(i.id);
+        if (e !== undefined && a !== undefined) { doneEstimate += e; doneActual += a; }
         continue;
       }
-      open++;
       const who = [...new Set(personCols.flatMap((c) => (i.values[c.id] as number[] | null) ?? []))];
       if (!who.length) continue;
       const due = dueDate(b.columns, i);
-      const share = num(i, hrs.estimate?.id) / who.length;
+      const share = (est.get(i.id) ?? 0) / who.length;
       // Late work is still owed, so it lands in this week.
       const wk = !due ? -1 : due < first ? 0 : due >= end ? -1 : Math.floor((Date.parse(due) - Date.parse(first)) / (7 * 86400000));
       for (const uid of who) {
@@ -85,7 +85,7 @@ export function workload(
     }
     const ov = { ...EMPTY_OVERVIEW, ...(b.overview ?? {}) };
     const h = projectHealth({ columns: b.columns, overview: ov }, list, today);
-    projects.push({ id: b.id, name: b.name, department: ov.department, goal: ov.goal, owner_id: ov.owner_id, locations: ov.locations, status: h.status, open, estimate: h.estimate, actual: h.actual, doneEstimate, doneActual });
+    projects.push({ id: b.id, name: b.name, department: ov.department, goal: ov.goal, owner_id: ov.owner_id, locations: ov.locations, status: h.status, open: h.total - h.done, estimate: h.estimate, actual: h.actual, doneEstimate, doneActual });
   }
   for (const p of people.values()) p.planned = p.planned.map((n) => Math.round(n * 10) / 10);
   return { weeks, people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)), projects };

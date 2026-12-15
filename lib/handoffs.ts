@@ -5,7 +5,7 @@ import { one, q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
 import { loadBoard, notifyUnblocked, syncDoneAt } from './board-logic';
-import { isBlockedLabel, itemState, todayISO } from './health';
+import { addDaysISO, dueColumn, isBlockedLabel, itemState, todayISO } from './health';
 import { routeAllows } from './handoff-access';
 import { purgeTrash } from './trash';
 import { repeatTask } from './repeat';
@@ -23,7 +23,7 @@ export function cleanHandoffPlan(input: unknown): HandoffPlan | null {
   return { to_user, to_team: String(h.to_team ?? '').trim().slice(0, 60), ask, due_days: Number.isInteger(due) && due >= 0 && due <= 60 ? due : 3 };
 }
 
-const addDays = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const addDays = (n: number) => addDaysISO(todayISO(), n);
 
 async function notify(c: PoolClient, userId: number | null, board: Board, itemId: number, text: string) {
   if (!userId) return;
@@ -92,7 +92,7 @@ export async function sendHandoff(c: PoolClient, board: Board, item: Pick<Item, 
   let confirmId: number | null = null;
   if (makeTask) {
     const person = board.columns.find((x) => x.type === 'person');
-    const date = board.columns.find((x) => x.type === 'date');
+    const date = dueColumn(board.columns);
     const status = board.columns.find((x) => x.type === 'status');
     const values: Record<string, CellValue> = {};
     if (person && plan.to_user) values[person.id] = [plan.to_user];
@@ -172,7 +172,7 @@ export async function runTimedRules(force = false) {
   }
   if (rules.overdueAlerts) {
     const today = todayISO();
-    const cutoff = (() => { const d = new Date(); d.setUTCDate(d.getUTCDate() - rules.overdueDays); return d.toISOString().slice(0, 10); })();
+    const cutoff = addDaysISO(todayISO(), -rules.overdueDays);
     // Two queries for the whole company, not one per project: every project, then every task not yet flagged.
     const [boards, candidates] = await Promise.all([
       q<Board>('SELECT id, workspace_id, name, description, columns, position, overview FROM wm_boards'),
@@ -180,7 +180,7 @@ export async function runTimedRules(force = false) {
                WHERE NOT EXISTS (SELECT 1 FROM wm_rule_log r WHERE r.rule = 'overdue' AND r.item_id = i.id)`),
     ]);
     for (const board of boards) {
-      const date = board.columns.find((x) => x.type === 'date');
+      const date = dueColumn(board.columns);
       const person = board.columns.find((x) => x.type === 'person');
       if (!date) continue;
       const late = candidates.filter((i) => i.board_id === board.id && typeof i.values[date.id] === 'string' && (i.values[date.id] as string) < cutoff);

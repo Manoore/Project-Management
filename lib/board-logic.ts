@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { q, one, tx } from './db';
 import { HttpError } from './api';
-import { itemState } from './health';
+import { addDaysISO, itemState, todayISO } from './health';
 import {
   PALETTE, PRIORITY_LABELS, STATUS_LABELS,
   EMPTY_OVERVIEW, MEASURE_SOURCES,
@@ -19,7 +19,7 @@ export function newId(prefix: string) {
 export function cleanColumns(input: unknown): Column[] {
   if (!Array.isArray(input) || input.length > 40) throw new HttpError(400, 'Invalid columns');
   const seen = new Set<string>();
-  return input.map((raw) => {
+  const cols = input.map((raw) => {
     const c = raw as Partial<Column>;
     if (typeof c.id !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(c.id) || seen.has(c.id)) throw new HttpError(400, 'Invalid column id');
     seen.add(c.id);
@@ -32,12 +32,18 @@ export function cleanColumns(input: unknown): Column[] {
       col.labels = labels.slice(0, 30).map((l: Label) => ({
         id: String(l.id).slice(0, 40), label: String(l.label ?? '').slice(0, 40),
         color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : PALETTE[11], ...(l.done ? { done: true } : {}),
+        ...(c.type === 'status' && typeof l.blocked === 'boolean' ? { blocked: l.blocked } : {}),
       }));
     }
     if (c.type === 'numbers' && typeof c.unit === 'string') col.unit = c.unit.slice(0, 6);
     if (c.type === 'numbers' && (c.role === 'estimate' || c.role === 'actual')) col.role = c.role;
+    if (c.type === 'date' && c.role === 'due') col.role = 'due';
     return col;
   });
+  // Only one date column can be the due date.
+  let due = false;
+  for (const c of cols) if (c.role === 'due') { if (due) delete c.role; due = true; }
+  return cols;
 }
 
 const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
@@ -168,7 +174,7 @@ export async function userNames(c?: PoolClient): Promise<Map<number, string>> {
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayISO();
 
 /**
  * Runs the board's automations for one event. Actions are applied once and
@@ -240,7 +246,7 @@ export async function notifyNewAssignees(c: PoolClient, board: Board, item: Item
 }
 
 function addDays(n: number) {
-  const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+  return addDaysISO(todayISO(), n);
 }
 
 /** Creates a board with sensible default columns and two groups. */

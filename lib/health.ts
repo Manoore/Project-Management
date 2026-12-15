@@ -16,10 +16,36 @@ export interface ProjectHealth {
   estimate: number; actual: number; nextDate: string | null; nextLabel: string;
 }
 
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+// Days follow the company's time zone (Admin → General), so a task turns overdue at local midnight, not UTC midnight.
+let companyTz = '';
+export function validTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || !tz) return false;
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }); return true; } catch { return false; }
+}
+/** Set once per request on the server (from the signed-in user's lookup) and on load in the browser. Empty means UTC. */
+export function setCompanyTimeZone(tz: unknown) { companyTz = validTimeZone(tz) ? tz : ''; }
+export function companyTimeZone() { return companyTz; }
+/** The calendar day a moment falls on in the company's time zone, as YYYY-MM-DD. */
+export function dayOf(at: Date = new Date()) {
+  if (!companyTz) return at.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: companyTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+}
+export const todayISO = () => dayOf();
+/** A YYYY-MM-DD day moved by n days. */
+export function addDaysISO(day: string, n: number) {
+  const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
 
+/** A label set to mean stuck, or, when nobody has said, one called Stuck or Blocked. */
 export function isBlockedLabel(l: Label | undefined) {
-  return !!l && (l.id === 's_stuck' || /stuck|blocked/i.test(l.label));
+  if (!l) return false;
+  if (typeof l.blocked === 'boolean') return l.blocked;
+  return l.id === 's_stuck' || /stuck|blocked/i.test(l.label);
+}
+
+/** The date column that holds due dates: the one marked as the due date, else the first date column. */
+export function dueColumn(columns: Column[]) {
+  return columns.find((c) => c.type === 'date' && c.role === 'due') ?? columns.find((c) => c.type === 'date');
 }
 
 /** The hours columns of a board: marked ones first, then ones titled like them. */
@@ -32,6 +58,8 @@ export function hoursColumns(columns: Column[]) {
 }
 
 export function dueDate(columns: Column[], item: Item): string | null {
+  const due = dueColumn(columns);
+  if (due?.role === 'due') { const v = item.values[due.id]; return typeof v === 'string' && v ? v : null; }
   for (const c of columns) {
     const v = item.values[c.id];
     if (c.type === 'date' && typeof v === 'string' && v) return v;
@@ -49,21 +77,65 @@ export function itemState(columns: Column[], item: Item) {
   return { done: !!label?.done, blocked: isBlockedLabel(label), started: !!label && label.id !== 's_todo' };
 }
 
+/** Subtasks by the task they sit under. */
+export function subtasksByParent(items: Item[]) {
+  const kids = new Map<number, Item[]>();
+  for (const i of items) if (i.parent_id) kids.set(i.parent_id, [...(kids.get(i.parent_id) ?? []), i]);
+  return kids;
+}
+
+/**
+ * A task's state with its subtasks folded in, so a task counts once however many subtasks it has.
+ * Done is the task's own status. An open task is stuck or overdue when it, or any open subtask, is.
+ */
+export function rolledState(columns: Column[], item: Item, kids: Item[] = [], today = todayISO()) {
+  const own = itemState(columns, item);
+  const openKids = kids.filter((k) => !itemState(columns, k).done);
+  const dues = [item, ...openKids].map((x) => dueDate(columns, x)).filter((d): d is string => !!d);
+  return {
+    done: own.done,
+    blocked: !own.done && (own.blocked || openKids.some((k) => itemState(columns, k).blocked)),
+    overdue: !own.done && dues.some((d) => d < today),
+    started: own.started || kids.some((k) => itemState(columns, k).started),
+    /** The soonest due date still ahead, across the task and its open subtasks. */
+    next: own.done ? null : dues.filter((d) => d >= today).sort()[0] ?? null,
+  };
+}
+
+/**
+ * Hours that count for each task, without counting the same work twice: when any subtask of a task has
+ * its own number, the subtasks' numbers count and the task's own is left out; otherwise the task's own counts.
+ */
+export function countedHours(items: Item[], col: Column | undefined): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!col) return out;
+  const num = (i: Item) => (typeof i.values[col.id] === 'number' ? (i.values[col.id] as number) : null);
+  const split = new Set(items.filter((i) => i.parent_id && num(i) !== null).map((i) => i.parent_id!));
+  for (const i of items) {
+    const n = num(i);
+    if (n === null || (!i.parent_id && split.has(i.id))) continue;
+    out.set(i.id, n);
+  }
+  return out;
+}
+
 export function projectHealth(board: Pick<Board, 'columns' | 'overview'>, items: Item[], today = todayISO()): ProjectHealth {
   const hrs = hoursColumns(board.columns);
-  const sum = (c?: Column) => (c ? items.reduce((s, i) => s + (typeof i.values[c.id] === 'number' ? (i.values[c.id] as number) : 0), 0) : 0);
+  const sum = (c?: Column) => [...countedHours(items, c).values()].reduce((s, n) => s + n, 0);
   let done = 0, overdue = 0, blocked = 0, started = 0;
   let next: string | null = null;
-  for (const i of items) {
-    const s = itemState(board.columns, i);
+  const kids = subtasksByParent(items);
+  // Progress counts tasks; their subtasks show on the task itself.
+  const tasks = items.filter((i) => !i.parent_id);
+  for (const i of tasks) {
+    const s = rolledState(board.columns, i, kids.get(i.id), today);
     if (s.done) { done++; continue; }
     if (s.started) started++;
     if (s.blocked) blocked++;
-    const d = dueDate(board.columns, i);
-    if (d && d < today) overdue++;
-    if (d && d >= today && (!next || d < next)) next = d;
+    if (s.overdue) overdue++;
+    if (s.next && (!next || s.next < next)) next = s.next;
   }
-  const total = items.length;
+  const total = tasks.length;
   const progress = total ? done / total : 0;
   const goLive = board.overview?.go_live || '';
   const reasons: string[] = [];

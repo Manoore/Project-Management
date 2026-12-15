@@ -1,6 +1,6 @@
 // Builds the company-wide picture: every project grouped by goal, with what needs attention.
 import { EMPTY_OVERVIEW, type Board, type GoalDetail, type Item, type Measure } from './types';
-import { daysBetween, itemState, projectHealth, todayISO, type Health, type ProjectHealth } from './health';
+import { daysBetween, projectHealth, rolledState, subtasksByParent, todayISO, type Health, type ProjectHealth } from './health';
 
 export interface CompanyProject {
   id: number; name: string; workspace: string; workspace_id: number; goal: string; department: string; locations: string[];
@@ -61,9 +61,12 @@ export function companyView(boards: (Board & { workspace_name: string })[], item
     const measures = ov.measures.map((m) => ({ ...m, stale: measureStale(m, today) }));
     const href = `/boards/${b.id}?view=overview`;
     if (health.status === 'behind') attention.push({ board_id: b.id, kind: 'behind', title: b.name, detail: health.reasons.join(' · '), href });
+    const kids = subtasksByParent(list);
     for (const i of list) {
-      const s = itemState(b.columns, i);
-      if (s.blocked && !s.done) attention.push({ board_id: b.id, kind: 'stuck', title: i.name, detail: `Stuck in ${b.name}`, href: `/boards/${b.id}?item=${i.id}` });
+      if (i.parent_id) continue;
+      // A task is stuck when it or one of its open subtasks is; it is listed once.
+      const s = rolledState(b.columns, i, kids.get(i.id), today);
+      if (s.blocked) attention.push({ board_id: b.id, kind: 'stuck', title: i.name, detail: `Stuck in ${b.name}`, href: `/boards/${b.id}?item=${i.id}` });
     }
     if (health.status !== 'done') {
       for (const m of measures) if (m.stale) attention.push({ board_id: b.id, kind: 'stale', title: m.name, detail: `${b.name} · ${m.updated_at ? 'no update this ' + m.frequency.replace('ly', '') : 'never updated'}${m.owner_id ? ` · ${names.get(m.owner_id) ?? ''}` : ''}`, href });

@@ -5,6 +5,7 @@ import { cleanHandoffPlan, sendHandoff } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
 import type { Item } from '@/lib/types';
+import { addDaysISO, todayISO } from '@/lib/health';
 
 /** Sends a task to another team now, from the "Send to another team" form on the task. */
 export const POST = route(async (req, user, p) => {
@@ -19,7 +20,7 @@ export const POST = route(async (req, user, p) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(b.due) || Number.isNaN(Date.parse(b.due))) throw new HttpError(400, 'Pick a valid due date');
     due = b.due;
   } else {
-    const d = new Date(); d.setUTCDate(d.getUTCDate() + settings.rules.confirmDays); due = d.toISOString().slice(0, 10);
+    due = addDaysISO(todayISO(), settings.rules.confirmDays);
   }
   const from = user.department || '';
   const result = await tx(async (c) => {
