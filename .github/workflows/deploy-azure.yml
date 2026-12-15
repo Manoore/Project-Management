@@ -25,6 +25,10 @@ jobs:
       - run: npm run build
         env:
           NEXT_STANDALONE: '1'
+          # The app shell is prerendered, and without DATABASE_URL it would bake in the
+          # "Almost there" setup screen. The build never connects, so a placeholder is enough;
+          # App Service supplies the real value at run time.
+          DATABASE_URL: postgresql://build@127.0.0.1:1/placeholder
       - name: Package the standalone server
         run: |
           cp -r public .next/standalone/public
