@@ -23,6 +23,16 @@ const PEOPLE: [string, string, number][] = [
   ['Jonah Weiss', 'Primary Care', 8], ['Elena Petrova', 'Compliance', 6], ['Chris Doyle', 'Operations', 4],
 ];
 
+const REPORTS: [string, string][] = [
+  ['Sam Okafor', 'Maya Torres'], ['Priya Nair', 'Maya Torres'], ['Chris Doyle', 'Sam Okafor'], ['Leo Brandt', 'Maya Torres'],
+  ['Grace Lin', 'Leo Brandt'], ['Omar Haddad', 'Maya Torres'], ['Dr. Ana Ruiz', 'Maya Torres'], ['Jonah Weiss', 'Dr. Ana Ruiz'],
+  ['Elena Petrova', 'Dr. Ana Ruiz'],
+];
+const GOAL_DETAILS: [string, string, string, string, string][] = [
+  ['Patient experience', 'Maya Torres', 'Clinics at 90%+ compliance', '90%', '58%'],
+  ['Growth and revenue', 'Leo Brandt', 'New patients a month', '1,200', '940'],
+];
+
 const day = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const month = (back: number) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - back); return d.toISOString().slice(0, 7); };
 
@@ -128,6 +138,8 @@ async function demoUsers(c: PoolClient) {
       [name, email, PALETTE[i % 11], dept, hours]);
     ids.set(name, r.rows[0].id);
   }
+  // The reporting line: Maya runs the company, with department heads under her.
+  for (const [who, boss] of REPORTS) await c.query('UPDATE wm_users SET manager_id = $1 WHERE id = $2', [ids.get(boss), ids.get(who)]);
   return ids;
 }
 
@@ -145,6 +157,12 @@ export async function loadDemo(actorId: number) {
       await c.query('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
     }
     const people = await demoUsers(c);
+    // Each company goal gets an owner and one number, so the roll-up on Company view has something to show.
+    for (const [goal, owner, measure, target, current] of GOAL_DETAILS) {
+      const detail = { owner_id: people.get(owner) ?? null, measure, target, current, updated_at: new Date().toISOString() };
+      await c.query(`INSERT INTO wm_settings (key, value) VALUES ('goalDetails', jsonb_build_object($1::text, $2::jsonb))
+                     ON CONFLICT (key) DO UPDATE SET value = jsonb_build_object($1::text, $2::jsonb) || wm_settings.value`, [goal, JSON.stringify(detail)]);
+    }
     const ws = await c.query<{ id: number }>("INSERT INTO wm_workspaces (name, color, position, is_demo) VALUES ($1, $2, (SELECT COALESCE(MAX(position), 0) + 1 FROM wm_workspaces), TRUE) RETURNING id", [DEMO_WORKSPACE, PALETTE[5]]);
     const wsId = ws.rows[0].id;
     const boardIds: number[] = [];

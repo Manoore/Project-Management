@@ -12,7 +12,7 @@ export interface PersonLoad {
   openTasks: WorkTask[];
 }
 export interface TeamProject {
-  id: number; name: string; department: string; goal: string; locations: string[]; status: Health; open: number;
+  id: number; name: string; department: string; goal: string; locations: string[]; status: Health; open: number; owner_id: number | null;
   estimate: number; actual: number; doneEstimate: number; doneActual: number;
 }
 export interface WorkloadData { weeks: string[]; people: PersonLoad[]; projects: TeamProject[] }
@@ -83,7 +83,7 @@ export function workload(
     }
     const ov = { ...EMPTY_OVERVIEW, ...(b.overview ?? {}) };
     const h = projectHealth({ columns: b.columns, overview: ov }, list, today);
-    projects.push({ id: b.id, name: b.name, department: ov.department, goal: ov.goal, locations: ov.locations, status: h.status, open, estimate: h.estimate, actual: h.actual, doneEstimate, doneActual });
+    projects.push({ id: b.id, name: b.name, department: ov.department, goal: ov.goal, owner_id: ov.owner_id, locations: ov.locations, status: h.status, open, estimate: h.estimate, actual: h.actual, doneEstimate, doneActual });
   }
   for (const p of people.values()) p.planned = p.planned.map((n) => Math.round(n * 10) / 10);
   return { weeks, people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)), projects };

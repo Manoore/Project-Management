@@ -21,6 +21,8 @@ export type CellValue = string | number | boolean | number[] | Timeline | null;
 export type Role = 'admin' | 'member' | 'viewer';
 export interface User {
   id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number;
+  /** Who this person reports to: builds the CEO → VP → director → team chain. */
+  manager_id?: number | null;
   /** A named role an admin made, which limits the features this person can open. */
   custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
   /** Pages an admin turned off for everyone. */
@@ -34,12 +36,16 @@ export interface Settings {
   statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
   /** Pages turned off for everyone, admins included, such as during a pilot. */
   pagesOff: Feature[];
+  /** Per company goal (priority): who owns it and the one number it is measured by. */
+  goalDetails: Record<string, GoalDetail>;
 }
+/** A company goal used as a CEO-level priority: its owner and its measure. */
+export interface GoalDetail { owner_id: number | null; measure: string; target: string; current: string; updated_at: string | null }
 /** A clinic, store or site that rollout projects reach. */
 export interface Location { name: string; region: string }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -67,7 +73,7 @@ export interface Overview {
 }
 export type ProjectScope = '' | 'company' | 'region' | 'clinic';
 export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [], scope: '', regions: [], compliance_goal: 90 };
-export interface Group { id: number; board_id: number; title: string; color: string; position: number }
+export interface Group { id: number; board_id: number; title: string; color: string; position: number; owner_id?: number | null }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;

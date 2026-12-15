@@ -7,16 +7,23 @@ import { api } from './api';
 import { HealthPill } from './board/ProjectOverview';
 import { useApp } from './Shell';
 import { shortDate } from './util';
+import { myOrg } from '@/lib/org';
 
 type Show = 'all' | 'owned' | 'overdue' | 'attention';
 
 /** The projects you own or have tasks in, laid out like Company view. Everyone sees this page. */
 export function MyProjectsView() {
-  const { user } = useApp();
+  const { user, users } = useApp();
   const [projects, setProjects] = useState<MyProject[] | null>(null);
   const [error, setError] = useState('');
   const [show, setShow] = useState<Show>('all');
-  useEffect(() => { api<{ projects: MyProject[] }>('/my-projects').then((r) => setProjects(r.projects), (e) => setError(e.message)); }, []);
+  // Managers can widen the page to everyone who reports up to them.
+  const orgSize = myOrg(users, user.id).size - 1;
+  const [org, setOrg] = useState(false);
+  useEffect(() => {
+    setProjects(null);
+    api<{ projects: MyProject[] }>(`/my-projects${org ? '?scope=org' : ''}`).then((r) => setProjects(r.projects), (e) => setError(e.message));
+  }, [org]);
 
   if (error) return <div className="page-pad"><p className="form-error">{error}</p></div>;
   if (!projects) return <div className="center-screen"><div className="spinner" /></div>;
@@ -25,15 +32,22 @@ export function MyProjectsView() {
   const needs = (p: MyProject) => p.health.status === 'behind' || p.health.status === 'at_risk';
   const list = projects.filter((p) => show === 'all' || (show === 'owned' ? p.owned : show === 'overdue' ? p.mine.overdue > 0 : needs(p)));
   const stats: { id: Show; n: number; label: string; hint: string; warn?: boolean }[] = [
-    { id: 'all', n: projects.length, label: 'My projects', hint: 'You own them or have tasks in them' },
-    { id: 'owned', n: projects.filter((p) => p.owned).length, label: 'I own', hint: 'You are the project owner' },
-    { id: 'overdue', n: sum((p) => p.mine.overdue), label: 'My overdue tasks', hint: `${sum((p) => p.mine.open)} open tasks on me`, warn: sum((p) => p.mine.overdue) > 0 },
+    { id: 'all', n: projects.length, label: org ? 'My org\'s projects' : 'My projects', hint: org ? `You and ${orgSize} ${orgSize === 1 ? 'person' : 'people'} under you` : 'You own them or have tasks in them' },
+    { id: 'owned', n: projects.filter((p) => p.owned).length, label: org ? 'Owned by my org' : 'I own', hint: org ? 'A project or a phase is owned by your org' : 'You own the project or a phase in it' },
+    { id: 'overdue', n: sum((p) => p.mine.overdue), label: org ? 'Overdue in my org' : 'My overdue tasks', hint: `${sum((p) => p.mine.open)} open tasks on ${org ? 'your org' : 'me'}`, warn: sum((p) => p.mine.overdue) > 0 },
     { id: 'attention', n: projects.filter(needs).length, label: 'Need attention', hint: 'At risk or behind' },
   ];
 
   return (
     <div className="page-pad company">
-      <h1>My projects</h1>
+      <div className="row between"><h1>My projects</h1>
+        {orgSize > 0 && (
+          <div className="seg" role="group" aria-label="Whose projects">
+            <button className={!org ? 'on' : ''} aria-pressed={!org} onClick={() => setOrg(false)}>Just me</button>
+            <button className={org ? 'on' : ''} aria-pressed={org} onClick={() => setOrg(true)}>My org ({orgSize})</button>
+          </div>
+        )}
+      </div>
       <p className="muted co-intro">Hi {user.name.split(' ')[0]}. These are the projects you own or have tasks in. Status comes from the tasks.</p>
       <div className="co-stats my-stats">
         {stats.map((s) => (
@@ -57,7 +71,7 @@ export function MyProjectsView() {
                 <tr key={p.id}>
                   <td>
                     <Link href={`/boards/${p.id}?view=overview`} className="co-name">{p.name}</Link>
-                    <span className="muted small">{[p.owned ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.workspace, p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
+                    <span className="muted small">{[p.owned && !org ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.workspace, p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
                   </td>
                   <td><HealthPill status={p.health.status} />{p.health.reasons[0] && <span className="muted small co-reason">{p.health.reasons[0]}</span>}</td>
                   <td>

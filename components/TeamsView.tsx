@@ -1,4 +1,5 @@
 'use client';
+import { myOrg } from '@/lib/org';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { loadLevel, type PersonLoad, type WorkloadData, type WorkTask } from '@/lib/workload';
@@ -13,6 +14,7 @@ import { useApp } from './Shell';
 import { shortDate } from './util';
 
 const NO_TEAM = 'No department set';
+const MY_ORG = 'My org';
 
 /** The page title and the switch between its two views: hours (who has room) and task counts (who has what). */
 export function TeamsHeader({ view }: { view: 'room' | 'tasks' }) {
@@ -34,7 +36,8 @@ const LEVEL = {
 
 /** One page per team: what the team owes, who has room, and who is overloaded. */
 export function TeamsView() {
-  const { departments, user, userById, reload: reloadApp, handoffAccess } = useApp();
+  const { departments, user, users, userById, reload: reloadApp, handoffAccess } = useApp();
+  const org = myOrg(users, user.id);
   const [data, setData] = useState<WorkloadData | null>(null);
   // Opens on the team picked in the Team filter elsewhere; the tabs here don't change that filter.
   const [places, setPlaces] = useFilters();
@@ -47,11 +50,14 @@ export function TeamsView() {
 
   const teams = [...new Set([...departments, ...data.people.map((p) => p.department).filter(Boolean)])];
   if (data.people.some((p) => !p.department)) teams.push(NO_TEAM);
+  // A manager can see everyone who reports up to them, across departments.
+  if (org.size > 1) teams.unshift(MY_ORG);
   const active = team || (teams.includes(places.department) ? places.department : teams[0] || NO_TEAM);
   const inTeam = (d: string) => (active === NO_TEAM ? !d : d === active);
-  const people = data.people.filter((p) => inTeam(p.department));
+  const people = data.people.filter((p) => (active === MY_ORG ? org.has(p.id) : inTeam(p.department)));
+  const orgBoards = new Set(people.flatMap((p) => p.openTasks.map((t) => t.board_id)));
   const narrowed = filterSummary(places, ['goal', 'region', 'location']);
-  const projects = data.projects.filter((p) => (active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
+  const projects = data.projects.filter((p) => (active === MY_ORG ? orgBoards.has(p.id) || (!!p.owner_id && org.has(p.owner_id)) : active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
   const sum = (f: (p: PersonLoad) => number) => people.reduce((s, p) => s + f(p), 0);
   const plannedNow = sum((p) => p.planned[0]);
   const available = sum((p) => p.hours_per_week);
