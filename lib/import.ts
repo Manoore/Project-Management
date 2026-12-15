@@ -268,6 +268,7 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
   }
   const ids = new Map<string, number>();
   const all: number[] = [];
+  const rowIds: number[] = [];
   const topIds = new Map<string, number>();
   const handoffFrom = plan.overview.department || '';
   let pos = 0;
@@ -287,13 +288,12 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
         handoff = { to_user: checker.id, to_team: team, ask: (t.confirm || `Confirm "${t.name}" is done`).slice(0, 300), due_days: settings.rules.confirmDays ?? 3 };
       }
     }
-    const parentId = t.parent ? topIds.get(key(t.parent)) ?? null : null;
     const groupId = groups.get(t.phase)!;
     const r = await c.query<{ id: number }>(
       'INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
-      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, parentId, handoff ? JSON.stringify(handoff) : null]);
+      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, null, handoff ? JSON.stringify(handoff) : null]);
     const itemId = r.rows[0].id;
-    all.push(itemId);
+    all.push(itemId); rowIds.push(itemId);
     if (!ids.has(key(t.name))) ids.set(key(t.name), itemId);
     if (!t.parent) topIds.set(key(t.name), itemId);
     for (const [col, v] of Object.entries(t.marks)) {
@@ -302,10 +302,16 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
       if (loc && state) await c.query('INSERT INTO wm_rollout (item_id, location, state, updated_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [itemId, loc, state, user.id]);
     }
   }
-  for (const t of p.tasks) {
-    const deps = list(t.waits).map((w) => ids.get(key(w))).filter((x): x is number => !!x).slice(0, 20);
-    const me = ids.get(key(t.name));
-    if (deps.length && me) await c.query('UPDATE wm_items SET depends_on = $1 WHERE id = $2', [deps.filter((d) => d !== me), me]);
+  // Second pass, once every row exists: a main task can sit below its subtasks in the sheet,
+  // and two rows can share a name, so links go by row and only the targets are found by name.
+  for (const [i, t] of p.tasks.entries()) {
+    const me = rowIds[i];
+    const parentId = t.parent ? topIds.get(key(t.parent)) : undefined;
+    if (parentId && parentId !== me) {
+      await c.query('UPDATE wm_items SET parent_id = $1, group_id = (SELECT group_id FROM wm_items WHERE id = $1) WHERE id = $2', [parentId, me]);
+    }
+    const deps = list(t.waits).map((w) => ids.get(key(w))).filter((x): x is number => !!x && x !== me).slice(0, 20);
+    if (deps.length) await c.query('UPDATE wm_items SET depends_on = $1 WHERE id = $2', [[...new Set(deps)], me]);
   }
   await syncDoneAt(c, { id: boardId, columns }, all);
   await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, NULL, $2, $3)', [boardId, user.id, `${user.name} imported this project from Excel`]);

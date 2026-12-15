@@ -649,7 +649,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await dlg.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-project.xlsx');
   const summary = dlg.getByLabel('What will be created');
   await expect(summary).toContainText('Imported clinic rollout');
-  await expect(summary).toContainText('2 phases, 3 tasks and 1 subtasks');
+  await expect(summary).toContainText('2 phases, 6 tasks and 2 subtasks');
   await expect(summary).toContainText('2 success measures, 1 scorecard questions');
   await expect(summary).toContainText('2 clinics, 3 clinic boxes already marked');
   await expect(dlg.locator('.import-warnings')).toContainText('Zed Unknown');
