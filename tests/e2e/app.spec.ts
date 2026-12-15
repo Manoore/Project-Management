@@ -182,6 +182,9 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await expect(page.getByLabel('Clinic manager can open Scorecards & reviews')).not.toBeChecked();
   await page.getByLabel('Clinic manager can open Ideas').uncheck();
   await expect(page.getByLabel('Clinic manager can open Ideas')).not.toBeChecked();
+  // Clinic managers see only their own org on Company view and Workload
+  await page.getByLabel('Clinic manager can open All projects, not just their org').uncheck();
+  await expect(page.getByLabel('Clinic manager can open All projects, not just their org')).not.toBeChecked();
   await page.getByRole('button', { name: 'Members' }).click();
   await page.getByLabel('Role for Ben Teammate').selectOption({ label: 'Clinic manager' });
   await expect(page.locator('.toast', { hasText: 'Ben Teammate is now Clinic manager' })).toBeVisible();
@@ -725,6 +728,15 @@ test('viewers can look but not change', async ({ page }) => {
   // Ben's Clinic manager role leaves out Scorecards: no menu link, a notice on the page, and no data
   await expect(page.getByRole('link', { name: 'Scorecards' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Company view' })).toBeVisible();
+  // Without "All projects", Company view holds only projects Ben (or people under him) work on, with no switch
+  const me = (await (await page.request.get('/api/me')).json()).user.id;
+  const co = await (await page.request.get('/api/company')).json();
+  const shown = co.goals.flatMap((g: { projects: { people: number[] }[] }) => g.projects);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.every((p: { people: number[] }) => p.people.includes(me))).toBe(true);
+  await page.goto('/company');
+  await expect(page.locator('.co-intro')).toContainText('Every project in your org');
+  await expect(page.getByRole('group', { name: 'Whose projects' })).toHaveCount(0);
   await page.goto('/scorecards');
   await expect(page.locator('.page-pad')).toContainText("doesn't include Scorecards & reviews");
   // The report is still in the role (hidden from the menu for now), so it opens by its address

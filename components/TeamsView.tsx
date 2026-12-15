@@ -1,5 +1,6 @@
 'use client';
 import { myOrg } from '@/lib/org';
+import { hasFeature } from '@/lib/features';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { loadLevel, type PersonLoad, type WorkloadData, type WorkTask } from '@/lib/workload';
@@ -51,13 +52,15 @@ export function TeamsView() {
   const teams = [...new Set([...departments, ...data.people.map((p) => p.department).filter(Boolean)])];
   if (data.people.some((p) => !p.department)) teams.push(NO_TEAM);
   // A manager can see everyone who reports up to them, across departments.
-  if (org.size > 1) teams.unshift(MY_ORG);
+  // Roles limited to their own org only get the My org tab.
+  if (!hasFeature(user, 'everyone')) teams.splice(0, teams.length, MY_ORG);
+  else if (org.size > 1) teams.unshift(MY_ORG);
   const active = team || (teams.includes(places.department) ? places.department : teams[0] || NO_TEAM);
   const inTeam = (d: string) => (active === NO_TEAM ? !d : d === active);
   const people = data.people.filter((p) => (active === MY_ORG ? org.has(p.id) : inTeam(p.department)));
   const orgBoards = new Set(people.flatMap((p) => p.openTasks.map((t) => t.board_id)));
   const narrowed = filterSummary(places, ['goal', 'region', 'location']);
-  const projects = data.projects.filter((p) => (active === MY_ORG ? orgBoards.has(p.id) || (!!p.owner_id && org.has(p.owner_id)) : active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
+  const projects = data.projects.filter((p) => (active === MY_ORG ? orgBoards.has(p.id) || (!!p.owner_id && org.has(p.owner_id)) || (p.phase_owners ?? []).some((id) => org.has(id)) : active === NO_TEAM ? !p.department : p.department === active) && projectMatches(p, { ...places, department: '' }, regionOf));
   const sum = (f: (p: PersonLoad) => number) => people.reduce((s, p) => s + f(p), 0);
   const plannedNow = sum((p) => p.planned[0]);
   const available = sum((p) => p.hours_per_week);

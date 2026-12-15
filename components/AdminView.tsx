@@ -323,7 +323,7 @@ function PagesOff({ data, save }: { data: Data; save: (p: Partial<Settings>) => 
       <h2>Pages for everyone</h2>
       <p className="muted small">Untick a page to turn it off for everyone, admins included, for example during a pilot. It leaves the sidebar, and its link says it is turned off.</p>
       <div className="row gap wrap">
-        {FEATURES.map((f) => (
+        {FEATURES.filter((f) => f.id !== 'everyone').map((f) => (
           <label key={f.id} className="row gap-s">
             <input type="checkbox" aria-label={`Show ${f.name}`} checked={!off.includes(f.id)}
               onChange={(e) => save({ pagesOff: e.target.checked ? off.filter((x) => x !== f.id) : [...off, f.id] })} />{f.name}

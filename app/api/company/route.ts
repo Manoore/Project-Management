@@ -2,7 +2,9 @@ import { after } from 'next/server';
 import { q } from '@/lib/db';
 import { json, route, requireFeature } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
-import { companyView, phaseOwnerMap } from '@/lib/company';
+import { companyView, narrowCompany, phaseOwnerMap } from '@/lib/company';
+import { hasFeature } from '@/lib/features';
+import { myOrg } from '@/lib/org';
 import { HANDOFF_SELECT, handoffStuck, runTimedRules } from '@/lib/handoffs';
 import type { Board, Handoff, Item } from '@/lib/types';
 import { canSeeHandoff } from '@/lib/handoff-access';
@@ -15,16 +17,23 @@ export const GET = route(async (_req, user) => {
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
        FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),
     q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),
-    q<{ id: number; name: string }>('SELECT id, name FROM wm_users'),
+    q<{ id: number; name: string; manager_id: number | null }>('SELECT id, name, manager_id FROM wm_users'),
     getSettings(),
     q<{ board_id: number; owner_id: number }>('SELECT board_id, owner_id FROM wm_groups WHERE owner_id IS NOT NULL'),
   ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
-  const data = companyView(boards, items, names, settings.goals, { phaseOwners: phaseOwnerMap(phases), goalDetails: settings.goalDetails });
+  let data = companyView(boards, items, names, settings.goals, { phaseOwners: phaseOwnerMap(phases), goalDetails: settings.goalDetails });
+  // A role without "All projects" sees only its own org: the person and everyone under them.
+  if (!hasFeature(user, 'everyone')) {
+    const org = myOrg(users, user.id);
+    data = narrowCompany(data, (p) => p.people.some((id) => org.has(id)));
+  }
+  const shown = new Set(data.goals.flatMap((g) => g.projects.map((p) => p.id)));
   const open = (await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`))
-    .filter((h) => canSeeHandoff(h, user, settings.handoffAccess));
+    .filter((h) => canSeeHandoff(h, user, settings.handoffAccess) && shown.has(h.board_id));
   const stuck = open.filter((h) => handoffStuck(h, settings.rules.stuckDays));
   data.totals.handoffs = open.length;
+  data.goalDetails = settings.goalDetails ?? {};
   data.handoffBoards = open.map((h) => h.board_id);
   data.attention.unshift(...stuck.map((h) => ({
     board_id: h.board_id, kind: 'handoff' as const, title: h.ask,

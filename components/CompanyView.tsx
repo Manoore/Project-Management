@@ -40,7 +40,7 @@ const METRIC: Record<Metric, { label: string; only?: string; count: (p: CompanyP
 
 /** Every project on one page, grouped by workspace or by company goal. */
 export function CompanyView() {
-  const { user, users, userById, handoffAccess, workspaces } = useApp();
+  const { user, users, userById, handoffAccess, workspaces, goals: goalList } = useApp();
   // Workspaces by default, so the page matches the sidebar; goal grouping is one click away.
   const [groupBy, setGroupBy] = useState<'workspace' | 'goal'>('workspace');
   useEffect(() => { if (localStorage.getItem('loomwork.companyGroup') === 'goal') setGroupBy('goal'); }, []);
@@ -55,7 +55,9 @@ export function CompanyView() {
   useEffect(() => { load(); }, []);
   // My org: projects owned by, or with phases or tasks for, the viewer or anyone who reports up to them.
   const org = myOrg(users, user.id);
-  const hasOrg = org.size > 1;
+  // Roles limited to their own org get only that, with no switch; the server has already narrowed the data.
+  const everyone = hasFeature(user, 'everyone');
+  const hasOrg = org.size > 1 && everyone;
   const [orgOnly, setOrgOnly] = useState(false);
   const [editGoal, setEditGoal] = useState<{ name: string; detail: GoalDetail } | null>(null);
 
@@ -75,7 +77,9 @@ export function CompanyView() {
   const attention = narrowed ? data.attention.filter((a) => ids.has(a.board_id)) : data.attention;
   // Sections to show: one per workspace (in sidebar order) or one per company goal.
   const sections: { key: string; name: string; color?: string; projects: CompanyProject[]; detail?: GoalDetail; isGoal?: boolean }[] = groupBy === 'goal'
-    ? goals.map((g) => ({ key: g.name, name: g.name, projects: g.projects, detail: g.detail, isGoal: g.name !== NO_GOAL }))
+    ? [...goals.map((g) => ({ key: g.name, name: g.name, projects: g.projects, detail: g.detail, isGoal: g.name !== NO_GOAL })),
+      // Goals with no projects yet still show, so their owner and measure can be set.
+      ...(narrowed ? [] : goalList.filter((n) => !goals.some((g) => g.name === n)).map((n) => ({ key: n, name: n, projects: [] as CompanyProject[], detail: data.goalDetails?.[n], isGoal: true })))]
     : workspaces.map((w) => ({ key: `w${w.id}`, name: w.name, color: w.color, projects: all.filter((p) => p.workspace_id === w.id) }))
       .filter((w) => w.projects.length);
   const keep = (p: CompanyProject) => {
@@ -97,7 +101,7 @@ export function CompanyView() {
     <div className="page-pad company">
       <h1>Company view</h1>
       <div className="row between co-intro">
-        <p className="muted">Every project on one page. Status comes from the tasks, not from a meeting.</p>
+        <p className="muted">{everyone ? 'Every project on one page.' : 'Every project in your org: you and the people under you.'} Status comes from the tasks, not from a meeting.</p>
         <div className="row gap">
           {hasOrg && (
             <div className="seg" role="group" aria-label="Whose projects">
@@ -136,7 +140,8 @@ export function CompanyView() {
           )}
           {sections.map((g) => {
             const list = g.projects.filter(keep);
-            if (!list.length) return null;
+            // A company goal stays on the page when nothing under it is active, so it can still be edited.
+            if (!list.length && !(g.isGoal && filter === 'all' && !narrowed)) return null;
             const d = g.detail;
             const owner = d?.owner_id ? userById.get(d.owner_id) : undefined;
             const canEdit = g.isGoal && (user.role === 'admin' || (!!d?.owner_id && d.owner_id === user.id));
@@ -157,6 +162,7 @@ export function CompanyView() {
                     <span className="co-roll">{roll.map(([n, l, h]) => <span key={h} style={{ color: HEALTH[h].color }}>{n} {l}</span>)}{late > 0 && <span className="overdue">{late} tasks overdue</span>}</span>
                   </div>
                 )}
+                {list.length === 0 ? <p className="muted small">{g.projects.length ? 'All its projects are done.' : 'No projects under this goal yet. Pick it as the company goal on a project\'s Overview.'}</p> : (
                 <table className="admin-table co-table">
                   <thead><tr><th>Project and owner</th><th>Status</th><th>Progress</th><th>Success measure</th><th>Next date</th></tr></thead>
                   <tbody>
@@ -187,6 +193,7 @@ export function CompanyView() {
                     ))}
                   </tbody>
                 </table>
+                )}
               </section>
             );
           })}

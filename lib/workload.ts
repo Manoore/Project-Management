@@ -13,6 +13,8 @@ export interface PersonLoad {
 }
 export interface TeamProject {
   id: number; name: string; department: string; goal: string; locations: string[]; status: Health; open: number; owner_id: number | null;
+  /** People who own a phase in it, for the My org tab. */
+  phase_owners?: number[];
   estimate: number; actual: number; doneEstimate: number; doneActual: number;
 }
 export interface WorkloadData { weeks: string[]; people: PersonLoad[]; projects: TeamProject[] }

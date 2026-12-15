@@ -220,6 +220,14 @@ WITH moved AS (
 )
 DELETE FROM wm_subtasks WHERE id IN (SELECT sid FROM moved);
 
+-- Roles made before "All projects, not just their org" existed keep seeing every project. Runs once.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM wm_settings WHERE key = 'migrated_everyone') THEN
+    UPDATE wm_roles SET features = features || '["everyone"]'::jsonb WHERE NOT features ? 'everyone';
+    INSERT INTO wm_settings (key, value) VALUES ('migrated_everyone', 'true');
+  END IF;
+END $$;
+
 -- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (
   SELECT 1 FROM wm_boards b JOIN wm_handoffs h ON h.board_id = b.id JOIN wm_users u ON u.id IN (h.from_user, h.to_user)

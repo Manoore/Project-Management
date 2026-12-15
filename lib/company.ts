@@ -16,6 +16,8 @@ export interface DepartmentRow { name: string; projects: number; open: number; o
 export interface CompanyData {
   totals: { active: number; on_track: number; at_risk: number; behind: number; overdue: number; stuck: number; goals: number; handoffs: number };
   goals: { name: string; projects: CompanyProject[]; detail?: GoalDetail }[];
+  /** Owner and measure of every company goal, including goals with no projects yet. */
+  goalDetails?: Record<string, GoalDetail>;
   attention: Attention[]; departments: DepartmentRow[];
   /** The project of each open handoff, so filtered views can count their own. */
   handoffBoards: number[];
@@ -23,6 +25,15 @@ export interface CompanyData {
 
 const FREQ_DAYS = { weekly: 8, monthly: 32, quarterly: 95 } as const;
 export const NO_GOAL = 'No company goal set';
+
+/** Keeps only the projects `keep` allows, and recounts everything on the page from them. */
+export function narrowCompany(data: CompanyData, keep: (p: CompanyProject) => boolean): CompanyData {
+  const goals = data.goals.map((g) => ({ ...g, projects: g.projects.filter(keep) })).filter((g) => g.projects.length);
+  const all = goals.flatMap((g) => g.projects);
+  const ids = new Set(all.map((p) => p.id));
+  return { ...data, goals, totals: totalsOf(all, goals.filter((g) => g.name !== NO_GOAL).length),
+    departments: departmentRows(all), attention: data.attention.filter((a) => ids.has(a.board_id)), handoffBoards: data.handoffBoards.filter((b) => ids.has(b)) };
+}
 
 export function phaseOwnerMap(rows: { board_id: number; owner_id: number }[]) {
   const m = new Map<number, number[]>();
