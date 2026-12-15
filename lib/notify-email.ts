@@ -12,6 +12,8 @@ import type { EmailPref } from './types';
 type Pending = { id: number; user_id: number; email: string; name: string; text: string; board_id: number | null; board_name: string | null; item_name: string | null; created_at: string };
 
 let running = false;
+/** Set when a send was asked for while one was running, so the running one goes round again. */
+let again = false;
 
 async function claim(pref: EmailPref, fallback: EmailPref): Promise<Pending[]> {
   return tx(async (c) => {
@@ -42,38 +44,46 @@ function compose(list: Pending[], origin: string, digest: boolean) {
   return { subject, text };
 }
 
+/** Sends everything waiting for this choice, in batches, until none is left or the provider says slow down. */
 async function send(pref: EmailPref) {
   const origin = siteOrigin();
   if (!mailReady() || !origin) return;
   const { emailDefault } = await getSettings();
-  const claimed = await claim(pref, emailDefault);
-  const byUser = new Map<number, Pending[]>();
-  for (const n of claimed) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
-  let slowDown = false;
-  for (const list of byUser.values()) {
-    if (slowDown) {
-      // The provider asked us to slow down: hand these back for the next run.
-      await q('UPDATE wm_notifications SET emailed_at = NULL WHERE id = ANY($1)', [list.map((n) => n.id)]);
-      continue;
-    }
-    const { subject, text } = compose(list, origin, pref === 'daily');
-    try {
-      await sendMail(list[0].email, subject, text, { userId: list[0].user_id, kind: pref === 'daily' ? 'daily summary' : 'notification' });
-    } catch (e) {
-      if (e instanceof MailError && e.status === 429) {
-        slowDown = true;
+  for (let round = 0; round < 50; round++) {
+    const claimed = await claim(pref, emailDefault);
+    if (!claimed.length) return;
+    const byUser = new Map<number, Pending[]>();
+    for (const n of claimed) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
+    let slowDown = false;
+    for (const list of byUser.values()) {
+      if (slowDown) {
+        // The provider asked us to slow down: hand these back for the next run.
         await q('UPDATE wm_notifications SET emailed_at = NULL WHERE id = ANY($1)', [list.map((n) => n.id)]);
+        continue;
       }
-      // Other failures stay in the email log; the notification is still in the app.
+      const { subject, text } = compose(list, origin, pref === 'daily');
+      try {
+        await sendMail(list[0].email, subject, text, { userId: list[0].user_id, kind: pref === 'daily' ? 'daily summary' : 'notification' });
+      } catch (e) {
+        if (e instanceof MailError && e.status === 429) {
+          slowDown = true;
+          await q('UPDATE wm_notifications SET emailed_at = NULL WHERE id = ANY($1)', [list.map((n) => n.id)]);
+        }
+        // Other failures stay in the email log; the notification is still in the app.
+      }
     }
+    if (slowDown) return;
   }
 }
 
 /** Emails waiting notifications to people who want them right away. Cheap when there are none. */
 export async function sendInstantEmails() {
-  if (running || !mailReady()) return;
+  if (!mailReady()) return;
+  if (running) { again = true; return; }
   running = true;
-  try { await send('instant'); } catch (e) { console.error('Notification emails failed', e); } finally { running = false; }
+  try {
+    do { again = false; await send('instant'); } while (again);
+  } catch (e) { console.error('Notification emails failed', e); } finally { running = false; }
 }
 
 /** The once-a-day summary, run by the daily rules job. */
