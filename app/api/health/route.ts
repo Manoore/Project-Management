@@ -19,7 +19,7 @@ export async function GET() {
   let dbHost = '';
   try { dbHost = new URL(process.env.DATABASE_URL ?? '').hostname.split('.').slice(1).join('.'); } catch { /* no URL */ }
   return NextResponse.json({
-    serverRegion: process.env.VERCEL_REGION ?? 'local',
+    serverRegion: process.env.VERCEL_REGION ?? process.env.REGION_NAME ?? 'local',
     databaseHost: dbHost,
     firstQueryMs: warm, roundTripMs: trips, error,
   }, { headers: { 'Cache-Control': 'no-store' } });
