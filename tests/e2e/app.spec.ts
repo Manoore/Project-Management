@@ -275,6 +275,13 @@ test('project overview, company view and my week', async ({ page }) => {
   await expect(page.locator('.co-filter')).toContainText('Projects with stuck tasks');
   await goalBox.locator('.co-name', { hasText: 'Product launch' }).click();
   await expect(page.locator('.ov-card', { hasText: 'Success measures' })).toBeVisible();
+  // A measure can count the project's own tasks instead of being typed in
+  await page.getByRole('button', { name: 'Add measure' }).click();
+  const add = page.getByRole('dialog', { name: 'Add success measure' });
+  await add.getByLabel('What you will measure').fill('Launch tasks finished');
+  await add.getByLabel('Where the number comes from').selectOption('tasks_done');
+  await add.getByRole('button', { name: 'Save measure' }).click();
+  await expect(page.locator('.ov-card tr', { hasText: 'Launch tasks finished' })).toContainText(/\d+%Auto/);
 
   // My week: mark a task done, and flag one as stuck with a note
   await page.getByRole('link', { name: 'My week' }).click();

@@ -6,9 +6,11 @@ import { scopedLocations } from '@/lib/scope';
 import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Automation, Group, Item, RolloutMark } from '@/lib/types';
 
-export const GET = route(async (_req, _u, p) => {
+export const GET = route(async (req, _u, p) => {
   await refreshAutoMeasures(id(p.id));
   const board = await loadBoard(id(p.id));
+  // ?part=board returns only the project itself, e.g. to pick up automatic success measures after a task change.
+  if (new URL(req.url).searchParams.get('part') === 'board') return json({ board });
   const [groups, items, automations, rollout] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
     q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.depends_on, i.parent_id, i.created_at, i.updated_at,

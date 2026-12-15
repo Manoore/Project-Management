@@ -1,11 +1,15 @@
 import { q } from '@/lib/db';
 import { body, id, json, route, HttpError } from '@/lib/api';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 
 export const POST = route(async (req) => {
   const b = await body(req);
   if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500) throw new HttpError(400, 'Select some tasks');
   const ids = b.ids.map(id);
-  if (b.action === 'delete') await q('DELETE FROM wm_items WHERE id = ANY($1)', [ids]);
+  if (b.action === 'delete') {
+    const gone = await q<{ board_id: number }>('DELETE FROM wm_items WHERE id = ANY($1) RETURNING board_id', [ids]);
+    for (const boardId of new Set(gone.map((r) => r.board_id))) await refreshAutoMeasures(boardId);
+  }
   else if (b.action === 'move') {
     const gid = id(b.group_id);
     // Subtasks move with their parent; one picked without its parent would leave the parent's phase.

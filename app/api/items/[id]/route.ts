@@ -107,6 +107,7 @@ export const PATCH = route(async (req, user, p) => {
 });
 
 export const DELETE = route(async (_req, _u, p) => {
-  await q('DELETE FROM wm_items WHERE id = $1', [id(p.id)]);
+  const gone = await q<{ board_id: number }>('DELETE FROM wm_items WHERE id = $1 RETURNING board_id', [id(p.id)]);
+  if (gone[0]) await refreshAutoMeasures(gone[0].board_id);
   return json({ ok: true });
 });
