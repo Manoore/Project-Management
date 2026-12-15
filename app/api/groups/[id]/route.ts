@@ -2,6 +2,7 @@ import { q, tx } from '@/lib/db';
 import { loadBoard } from '@/lib/board-logic';
 import { requireManage, trashPhase } from '@/lib/trash';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Group } from '@/lib/types';
 
 export const PATCH = route(async (req, _u, p) => {
@@ -23,5 +24,6 @@ export const DELETE = route(async (_req, user, p) => {
   if (n <= 1) throw new HttpError(400, 'A project needs at least one phase');
   requireManage(user, (await loadBoard(g.board_id)).overview?.owner_id, 'delete a phase');
   await tx((c) => trashPhase(c, gid, user));
+  await refreshAutoMeasures(g.board_id);
   return json({ ok: true });
 });

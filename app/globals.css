@@ -667,6 +667,7 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .add-question input { flex: 1; }
 .ov-compliance { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 16px; }
 .ov-compliance .pill { font-size: 15px; padding: 4px 10px; }
+.auto-pill { margin-left: 6px; padding: 1px 7px; font-size: 11px; background: var(--accent-soft, #e8f0fe); color: var(--accent, #1f6feb); }
 .yn-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-2); color: var(--ink); font-size: 14px; }
 .yn-list .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .yn-list .seg button { padding: 4px 12px; font-weight: 600; }

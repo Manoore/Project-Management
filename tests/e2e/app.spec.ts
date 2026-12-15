@@ -275,6 +275,13 @@ test('project overview, company view and my week', async ({ page }) => {
   await expect(page.locator('.co-filter')).toContainText('Projects with stuck tasks');
   await goalBox.locator('.co-name', { hasText: 'Product launch' }).click();
   await expect(page.locator('.ov-card', { hasText: 'Success measures' })).toBeVisible();
+  // A measure can count the project's own tasks instead of being typed in
+  await page.getByRole('button', { name: 'Add measure' }).click();
+  const add = page.getByRole('dialog', { name: 'Add success measure' });
+  await add.getByLabel('What you will measure').fill('Launch tasks finished');
+  await add.getByLabel('Where the number comes from').selectOption('tasks_done');
+  await add.getByRole('button', { name: 'Save measure' }).click();
+  await expect(page.locator('.ov-card tr', { hasText: 'Launch tasks finished' })).toContainText(/\d+%Auto/);
 
   // My week: mark a task done, and flag one as stuck with a note
   await page.getByRole('link', { name: 'My week' }).click();
@@ -553,6 +560,15 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.getByRole('region', { name: 'Compliance this month' })).toContainText('clinics scored');
+  // The success measure fills itself in from the clinic scores
+  const autoRow = page.locator('.ov-card tr', { hasText: 'Clinics at 90%+ compliance' });
+  await expect(autoRow).toContainText('Auto');
+  await autoRow.click();
+  const measure = page.getByRole('dialog', { name: 'Success measure' });
+  await expect(measure.getByLabel('Where the number comes from')).toHaveValue('clinics_at_goal');
+  await expect(measure.getByLabel('Where it is now')).toBeDisabled();
+  await expect(measure).toContainText('Filled in automatically');
+  await measure.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('link', { name: 'Enter scores' }).click();
   await expect(page.getByLabel('Project', { exact: true })).toHaveValue(/\d+/);
   await expect(page.locator('.score-table')).toContainText('Exam rooms stocked');

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import type { Scorecard } from '@/lib/scorecards';
 import { api } from '../api';
 import { hasFeature } from '@/lib/features';
-import type { Measure, MeasureFrequency, Overview } from '@/lib/types';
+import { MEASURE_SOURCES } from '@/lib/types';
+import type { Measure, MeasureFrequency, MeasureSource, Overview } from '@/lib/types';
 import { HEALTH, itemState, projectHealth } from '@/lib/health';
 import { canManageProject } from '@/lib/permissions';
 import { Avatar, InlineText } from '../cells';
@@ -127,7 +128,7 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
               {ov.measures.map((m) => (
                 <tr key={m.id} className={readOnly ? '' : 'clickable'} onClick={() => !readOnly && setEditing(m)}>
                   <td><strong>{m.name}</strong></td><td>{m.target || '—'}</td><td>{m.baseline || '—'}</td>
-                  <td><strong>{m.current || '—'}</strong></td>
+                  <td><strong>{m.current || '—'}</strong>{m.source && <span className="pill auto-pill" title={MEASURE_SOURCES.find((x) => x.id === m.source)?.label}>Auto</span>}</td>
                   <td>{FREQ.find((f) => f.id === m.frequency)?.label}</td>
                   <td>{m.owner_id ? <span className="row gap-s"><Avatar user={userById.get(m.owner_id)} size={20} />{userById.get(m.owner_id)?.name}</span> : '—'}</td>
                   <td className="muted">{m.updated_at ? relTime(m.updated_at) : 'Never'}</td>
@@ -137,7 +138,7 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
           </table>
         )}
       </section>
-      {editing && <MeasureDialog m={editing} isNew={!ov.measures.some((x) => x.id === editing.id)} onSave={saveMeasure} onRemove={removeMeasure} onClose={() => setEditing(null)} />}
+      {editing && <MeasureDialog m={editing} hasClinics={ov.locations.length > 0} isNew={!ov.measures.some((x) => x.id === editing.id)} onSave={saveMeasure} onRemove={removeMeasure} onClose={() => setEditing(null)} />}
       {!readOnly && canManageProject(user, ov.owner_id) && (
         <section className="ov-card ov-danger">
           <div className="row gap"><div className="grow"><h3><Icon name="trash" size={15} />Delete project</h3>
@@ -220,8 +221,8 @@ function blankMeasure(): Measure {
   return { id: `m_${Math.random().toString(36).slice(2, 9)}`, name: '', target: '', baseline: '', current: '', frequency: 'monthly', owner_id: null, updated_at: null };
 }
 
-function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
-  m: Measure; isNew: boolean; onSave: (m: Measure) => void; onRemove: (id: string) => void; onClose: () => void;
+function MeasureDialog({ m, hasClinics, isNew, onSave, onRemove, onClose }: {
+  m: Measure; hasClinics: boolean; isNew: boolean; onSave: (m: Measure) => void; onRemove: (id: string) => void; onClose: () => void;
 }) {
   const { users } = useApp();
   const [f, setF] = useState(m);
@@ -238,7 +239,15 @@ function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
           <label className="span2">What you will measure<input autoFocus required value={f.name} placeholder="e.g. Clinics meeting the standard" onChange={(e) => set({ name: e.target.value })} /></label>
           <label>Goal<input value={f.target} placeholder="e.g. 90%" onChange={(e) => set({ target: e.target.value })} /></label>
           <label>Where it started<input value={f.baseline} placeholder="e.g. 62%" onChange={(e) => set({ baseline: e.target.value })} /></label>
-          <label>Where it is now<input value={f.current} onChange={(e) => set({ current: e.target.value })} /></label>
+          <label className="span2">Where the number comes from
+            <select value={f.source ?? ''} onChange={(e) => set({ source: e.target.value as MeasureSource })}>
+              {MEASURE_SOURCES.filter((x) => !x.clinics || hasClinics || f.source === x.id).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </label>
+          <label>Where it is now
+            <input value={f.source ? (f.source === m.source ? f.current : '') : f.current} disabled={!!f.source} placeholder={f.source ? 'Filled in when you save' : ''} onChange={(e) => set({ current: e.target.value })} />
+            {f.source && <span className="muted small">Filled in automatically</span>}
+          </label>
           <label>How often it is updated
             <select value={f.frequency} onChange={(e) => set({ frequency: e.target.value as MeasureFrequency })}>{FREQ.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
           </label>
@@ -252,7 +261,7 @@ function MeasureDialog({ m, isNew, onSave, onRemove, onClose }: {
           {!isNew && <button type="button" className="btn danger" onClick={() => onRemove(m.id)}>Remove</button>}
           <span className="grow" />
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary">{isNew ? 'Save measure' : 'Save reading'}</button>
+          <button className="btn primary">{isNew || f.source ? 'Save measure' : 'Save reading'}</button>
         </div>
       </form>
     </Modal>

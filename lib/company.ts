@@ -23,6 +23,7 @@ const FREQ_DAYS = { weekly: 8, monthly: 32, quarterly: 95 } as const;
 export const NO_GOAL = 'No company goal set';
 
 export function measureStale(m: Measure, today = todayISO()) {
+  if (m.source) return false; // The app keeps it up to date.
   if (!m.updated_at) return true;
   return daysBetween(m.updated_at.slice(0, 10), today) > FREQ_DAYS[m.frequency];
 }

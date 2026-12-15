@@ -5,6 +5,7 @@ import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
 import { trashItems } from '@/lib/trash';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Activity, Item, Update } from '@/lib/types';
 
 const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
@@ -102,11 +103,14 @@ export const PATCH = route(async (req, user, p) => {
     }
     return (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];
   });
+  if (b.values !== undefined) await refreshAutoMeasures(item.board_id);
   return json(item);
 });
 
 /** The task and its subtasks go to the trash, where an admin can restore them for 30 days. */
 export const DELETE = route(async (_req, user, p) => {
-  if (!(await tx((c) => trashItems(c, [id(p.id)], user)))) throw new HttpError(404, 'Task not found');
+  const [it] = await q<{ board_id: number }>('SELECT board_id FROM wm_items WHERE id = $1', [id(p.id)]);
+  if (!it || !(await tx((c) => trashItems(c, [id(p.id)], user)))) throw new HttpError(404, 'Task not found');
+  await refreshAutoMeasures(it.board_id);
   return json({ ok: true });
 });

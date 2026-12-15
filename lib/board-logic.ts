@@ -4,7 +4,7 @@ import { HttpError } from './api';
 import { itemState } from './health';
 import {
   PALETTE, PRIORITY_LABELS, STATUS_LABELS,
-  EMPTY_OVERVIEW,
+  EMPTY_OVERVIEW, MEASURE_SOURCES,
   type Automation, type Board, type Measure, type Overview, type CellValue, type Column, type ColumnType, type Item, type Label,
 } from './types';
 
@@ -69,6 +69,7 @@ export function cleanOverview(input: unknown): Overview {
         frequency: m.frequency === 'weekly' || m.frequency === 'quarterly' ? m.frequency : 'monthly',
         owner_id: uid(m.owner_id),
         updated_at: typeof m.updated_at === 'string' && !Number.isNaN(Date.parse(m.updated_at)) ? m.updated_at : null,
+        source: MEASURE_SOURCES.some((x) => x.id === m.source) ? m.source : '',
       };
     }),
   };
