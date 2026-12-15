@@ -645,7 +645,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await page.locator('.sidebar .new-project').click();
   const dlg = page.getByRole('dialog', { name: 'New project' });
   await dlg.getByRole('button', { name: 'Import from Excel' }).click();
-  await expect(dlg.getByRole('link', { name: 'Download the sample sheet' })).toHaveAttribute('href', '/loomwork-project-sheet.xlsx');
+  await expect(dlg.getByRole('link', { name: 'Download sample Excel' })).toHaveAttribute('href', '/loomwork-project-sheet.xlsx');
   await dlg.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-project.xlsx');
   const summary = dlg.getByLabel('What will be created');
   await expect(summary).toContainText('Imported clinic rollout');

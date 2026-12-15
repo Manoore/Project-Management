@@ -24,7 +24,7 @@ const SECTIONS: Section[] = [
       },
       {
         q: 'Can I create a project from Excel?',
-        a: ['Yes. Click New project, choose Import from Excel and pick a filled-in project sheet. Download the sample sheet from the same place to see the layout.',
+        a: ['Yes. Click New project, choose Import from Excel and pick a filled-in project sheet. Use Download sample Excel, right beside the file picker, to see the layout.',
           'The sheet has four parts: the project, its success measures, its scorecard questions, and its phases and tasks. Before anything is created you see what will be made and what will be left out, such as names that are not people in Loomwork yet or clinics that are not in Admin.'],
       },
       {

@@ -844,3 +844,4 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .import-errors { background: #fbd9db; margin: 0; padding-left: 28px; }
 .import-summary ul, .import-warnings ul { margin: 6px 0 0; padding-left: 18px; }
 .import-project input[type=file] { height: auto; padding: 6px 0; }
+.import-pick { display: flex; align-items: flex-end; gap: 10px; }

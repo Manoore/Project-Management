@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api } from './api';
+import { Icon } from './Icon';
 import type { Workspace } from '@/lib/types';
 
 type Cell = string | number | boolean | null;
@@ -49,10 +50,13 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
   const s = preview?.summary;
   return (
     <div className="form-stack-auth import-project">
-      <p className="muted small">Fill in the project sheet: the project, its success measures, scorecard questions, and phases with tasks. <a href="/loomwork-project-sheet.xlsx" download>Download the sample sheet</a></p>
-      <label>Project sheet (.xlsx)
-        <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => read(e.target.files?.[0])} />
-      </label>
+      <p className="muted small">Fill in the project sheet: the project, its success measures, scorecard questions, and phases with tasks. Start from the sample to get the layout right.</p>
+      <div className="import-pick">
+        <label className="grow">Project sheet (.xlsx)
+          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => read(e.target.files?.[0])} />
+        </label>
+        <a className="btn" href="/loomwork-project-sheet.xlsx" download="Loomwork project sheet.xlsx"><Icon name="down" />Download sample Excel</a>
+      </div>
       {busy && !preview && <p className="muted small">Reading {file}…</p>}
       {preview && s && (
         <>
