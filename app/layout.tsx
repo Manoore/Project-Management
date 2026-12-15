@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Loomwork',
+  title: 'PlanAscend',
   description: 'Boards, timelines and dashboards for every team.',
   icons: { icon: '/favicon.svg' },
 };

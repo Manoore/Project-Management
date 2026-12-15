@@ -1,4 +1,4 @@
-# Loomwork
+# PlanAscend
 
 A board-based work management platform: workspaces, boards with groups and item rows,
 typed columns, four views, an item panel with updates, dashboards and simple automations.

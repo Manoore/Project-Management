@@ -12,7 +12,7 @@ const SECTIONS: Section[] = [
     id: 'start', title: 'Getting started', intro: 'The few things to set up first, in order.',
     entries: [
       {
-        q: 'How do I start using Loomwork?',
+        q: 'How do I start using PlanAscend?',
         a: ['Set up the lists people pick from, create a project, then add its tasks. Everything else (health, Company view, reports) fills in from the tasks.'],
         steps: [
           'An admin opens Admin → Dropdown lists and adds the company goals, departments and clinics with their regions.',
@@ -25,7 +25,7 @@ const SECTIONS: Section[] = [
       {
         q: 'Can I create a project from Excel?',
         a: ['Yes. Click New project, choose Import from Excel and pick a filled-in project sheet. Use Download sample Excel, right beside the file picker, to see the layout.',
-          'The sheet has four parts: the project, its success measures, its scorecard questions, and its phases and tasks. Before anything is created you see what will be made and what will be left out, such as names that are not people in Loomwork yet or clinics that are not in Admin.'],
+          'The sheet has four parts: the project, its success measures, its scorecard questions, and its phases and tasks. Before anything is created you see what will be made and what will be left out, such as names that are not people in PlanAscend yet or clinics that are not in Admin.'],
       },
       {
         q: 'Can I try it with sample data first?',
@@ -118,7 +118,7 @@ export function HelpView() {
   return (
     <div className="page-pad help">
       <h1>Help &amp; questions</h1>
-      <p className="muted">How Loomwork works, page by page. Click a question to open its answer.</p>
+      <p className="muted">How PlanAscend works, page by page. Click a question to open its answer.</p>
       <div className="help-search search"><Icon name="search" size={15} />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search help, e.g. phases, region, admin" aria-label="Search help" />
       </div>

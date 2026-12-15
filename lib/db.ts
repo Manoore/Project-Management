@@ -150,6 +150,9 @@ ALTER TABLE wm_workspaces ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFA
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAULT 6;
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS manager_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
+-- Microsoft Entra ID sign-in: tenant id and object id of the person, as tid:oid.
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS sso_subject TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS wm_users_sso_subject ON wm_users (sso_subject) WHERE sso_subject IS NOT NULL;
 ALTER TABLE wm_groups ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS wm_rollout (
   item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, location TEXT NOT NULL,

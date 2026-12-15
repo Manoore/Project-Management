@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from './Popover';
 
-// In-app replacements for window.prompt and window.confirm, styled like the rest of Loomwork.
+// In-app replacements for window.prompt and window.confirm, styled like the rest of PlanAscend.
 
 type Req =
   | { kind: 'prompt'; title: string; label: string; value: string; action: string; resolve: (v: string | null) => void }
