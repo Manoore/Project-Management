@@ -3,6 +3,7 @@ import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
 import { getSettings } from '@/lib/auth';
 import { scopedLocations } from '@/lib/scope';
+import { audit, requireManage, trashProject } from '@/lib/trash';
 import type { Automation, Group, Item, RolloutMark } from '@/lib/types';
 
 export const GET = route(async (_req, _u, p) => {
@@ -34,6 +35,8 @@ export const PATCH = route(async (req, user, p) => {
       const next = cleanOverview({ ...cur.overview, ...(b.overview as object) });
       // Scorecard questions are the same for every clinic and feed the compliance score, so only admins change them.
       if (user.role !== 'admin' && JSON.stringify(next.score_items) !== JSON.stringify(cur.overview.score_items)) throw new HttpError(403, 'Only admins can change the scorecard questions');
+      // The owner can delete the project, so only the owner or an admin hands it on. A project with no owner yet can be claimed.
+      if ((next.owner_id ?? null) !== (cur.overview.owner_id ?? null) && cur.overview.owner_id) requireManage(user, cur.overview.owner_id, 'change the project owner');
       next.locations = scopedLocations(next, (await getSettings()).locations);
       await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(next), boardId]);
     });
@@ -41,14 +44,23 @@ export const PATCH = route(async (req, user, p) => {
   if (b.columns !== undefined) {
     const before = await loadBoard(boardId);
     const columns = cleanColumns(b.columns);
+    const gone = before.columns.filter((c) => !columns.some((n) => n.id === c.id));
+    // Removing a column wipes its values from every task, so it is the owner's or an admin's call.
+    if (gone.length) requireManage(user, before.overview?.owner_id, 'delete a column');
     await q('UPDATE wm_boards SET columns = $1 WHERE id = $2', [JSON.stringify(columns), boardId]);
     const removed = before.columns.filter((c) => !columns.some((n) => n.id === c.id)).map((c) => c.id);
-    if (removed.length) await q('UPDATE wm_items SET values = values - $1::text[] WHERE board_id = $2', [removed, boardId]);
+    if (removed.length) {
+      await q('UPDATE wm_items SET values = values - $1::text[] WHERE board_id = $2', [removed, boardId]);
+      await audit(null, user, 'deleted', `column${gone.length === 1 ? '' : 's'} ${gone.map((c) => `"${c.title}"`).join(', ')} in project "${before.name}"`);
+    }
   }
   return json(await loadBoard(boardId));
 });
 
-export const DELETE = route(async (_req, _u, p) => {
-  await q('DELETE FROM wm_boards WHERE id = $1', [id(p.id)]);
+/** The project goes to the trash, where an admin can restore it for 30 days. */
+export const DELETE = route(async (_req, user, p) => {
+  const board = await loadBoard(id(p.id));
+  requireManage(user, board.overview?.owner_id, 'delete this project');
+  await tx((c) => trashProject(c, board.id, user));
   return json({ ok: true });
 });

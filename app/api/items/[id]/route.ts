@@ -4,6 +4,7 @@ import { cleanValue, describeValue, loadBoard, notifyNewAssignees, notifyUnblock
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
+import { trashItems } from '@/lib/trash';
 import type { Activity, Item, Update } from '@/lib/types';
 
 const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
@@ -104,7 +105,8 @@ export const PATCH = route(async (req, user, p) => {
   return json(item);
 });
 
-export const DELETE = route(async (_req, _u, p) => {
-  await q('DELETE FROM wm_items WHERE id = $1', [id(p.id)]);
+/** The task and its subtasks go to the trash, where an admin can restore them for 30 days. */
+export const DELETE = route(async (_req, user, p) => {
+  if (!(await tx((c) => trashItems(c, [id(p.id)], user)))) throw new HttpError(404, 'Task not found');
   return json({ ok: true });
 });

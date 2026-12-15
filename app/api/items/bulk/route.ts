@@ -1,11 +1,21 @@
-import { q } from '@/lib/db';
+import { q, tx } from '@/lib/db';
 import { body, id, json, route, HttpError } from '@/lib/api';
+import { BULK_DELETE_LIMIT, canManageProject } from '@/lib/permissions';
+import { trashItems } from '@/lib/trash';
 
-export const POST = route(async (req) => {
+export const POST = route(async (req, user) => {
   const b = await body(req);
   if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500) throw new HttpError(400, 'Select some tasks');
   const ids = b.ids.map(id);
-  if (b.action === 'delete') await q('DELETE FROM wm_items WHERE id = ANY($1)', [ids]);
+  if (b.action === 'delete') {
+    if (ids.length > BULK_DELETE_LIMIT) {
+      // Deleting many tasks at once is the owner's or an admin's call, in every project they span.
+      const owners = await q<{ owner_id: number | null }>(
+        "SELECT DISTINCT (b.overview->>'owner_id')::int AS owner_id FROM wm_items i JOIN wm_boards b ON b.id = i.board_id WHERE i.id = ANY($1)", [ids]);
+      if (owners.some((o) => !canManageProject(user, o.owner_id))) throw new HttpError(403, `Only the project owner or an admin can delete more than ${BULK_DELETE_LIMIT} tasks at once.`);
+    }
+    await tx((c) => trashItems(c, ids, user));
+  }
   else if (b.action === 'move') {
     const gid = id(b.group_id);
     // Subtasks move with their parent; one picked without its parent would leave the parent's phase.

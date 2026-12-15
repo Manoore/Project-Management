@@ -1,5 +1,6 @@
 'use client';
 import { useApp } from '../Shell';
+import { BULK_DELETE_LIMIT, canManageProject } from '@/lib/permissions';
 import { askConfirm, askText } from '../dialogs';
 import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
@@ -171,7 +172,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
-          <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete tasks', message: `Delete ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}?` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
+          {(selected.length <= BULK_DELETE_LIMIT || canManageProject(user, data.board.overview?.owner_id)) && <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete tasks', message: `Delete ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}? They go to the trash, where an admin can restore them for 30 days.` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>}
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
@@ -180,6 +181,8 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
 }
 
 function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewProps['b']; count: number; collapsed: boolean; onToggle: () => void }) {
+  const { user: me } = useApp();
+  const manage = canManageProject(me, b.data?.board.overview?.owner_id);
   const [el, setEl] = useState<HTMLElement | null>(null);
   return (
     <div className="group-head">
@@ -195,8 +198,8 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
             <div className="swatches">
               {PALETTE.map((c) => <button key={c} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => { b.updateGroup(g.id, { color: c }); setEl(null); }} />)}
             </div>
-            <hr />
-            <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete phase', message: `Delete phase "${g.title}" and its ${count} item(s)?` })) b.deleteGroup(g.id); }}><Icon name="trash" />Delete phase</button>
+            {manage && <><hr />
+            <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete phase', message: `Delete phase "${g.title}" and its ${count} ${count === 1 ? 'task' : 'tasks'}? It goes to the trash, where an admin can restore it for 30 days.` })) b.deleteGroup(g.id); }}><Icon name="trash" />Delete phase</button></>}
           </div>
         </Popover>
       )}
@@ -205,6 +208,8 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
 }
 
 function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b']; sort: Sort; setSort: (s: Sort) => void }) {
+  const { user: me } = useApp();
+  const manage = canManageProject(me, b.data?.board.overview?.owner_id);
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [labels, setLabels] = useState(false);
   const cols = b.data!.board.columns;
@@ -239,8 +244,8 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
               <label className="menu-field">Width<input type="range" min={80} max={400} step={10} value={colWidth(col)} onChange={(e) => save({ ...col, width: Number(e.target.value) })} /></label>
               <button onClick={() => move(-1)}><Icon name="chevron" className="flip" />Move left</button>
               <button onClick={() => move(1)}><Icon name="chevron" />Move right</button>
-              <hr />
-              <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete column', message: `Delete column "${col.title}"? Its values are removed from every item.` })) b.setColumns(cols.filter((x) => x.id !== col.id)); }}><Icon name="trash" />Delete column</button>
+              {manage && <><hr />
+              <button className="danger" onClick={async () => { setEl(null); if (await askConfirm({ title: 'Delete column', message: `Delete column "${col.title}"? Its values are removed from every task, and this can't be undone.` })) b.setColumns(cols.filter((x) => x.id !== col.id)); }}><Icon name="trash" />Delete column</button></>}
             </div>
           )}
         </Popover>

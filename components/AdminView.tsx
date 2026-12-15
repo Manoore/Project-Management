@@ -26,6 +26,8 @@ const TABS = [
   { id: 'lists', name: 'Dropdown lists', icon: 'table' },
   { id: 'handoffs', name: 'Handoffs', icon: 'handoff' },
   { id: 'general', name: 'General', icon: 'dashboard' },
+  { id: 'trash', name: 'Trash', icon: 'trash' },
+  { id: 'audit', name: 'Activity log', icon: 'clock' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
@@ -78,6 +80,8 @@ export function AdminView() {
         {tab === 'lists' && <Lists data={data} save={saveSettings} rename={renamePlace} />}
         {tab === 'handoffs' && <HandoffSettings data={data} save={saveSettings} />}
         {tab === 'general' && <General data={data} save={saveSettings} />}
+        {tab === 'trash' && <Trash onRestored={async () => { await load(); await reload(); }} />}
+        {tab === 'audit' && <AuditLog />}
       </div>
     </div>
   );
@@ -186,13 +190,79 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
   );
 }
 
+type TrashRow = { id: number; kind: 'department' | 'project' | 'phase' | 'tasks'; name: string; detail: string; deleted_by_name: string; deleted_at: string; expires_at: string };
+const KIND_NAME: Record<TrashRow['kind'], string> = { department: 'Department', project: 'Project', phase: 'Phase', tasks: 'Tasks' };
+
+/** Deleted departments, projects, phases and tasks, restorable for 30 days. */
+function Trash({ onRestored }: { onRestored: () => Promise<void> }) {
+  const [rows, setRows] = useState<TrashRow[] | null>(null);
+  const load = useCallback(async () => { setRows(await attempt(api<TrashRow[]>('/admin/trash')) ?? []); }, []);
+  useEffect(() => { load(); }, [load]);
+  const restore = async (t: TrashRow) => {
+    const r = await attempt(api<{ kind: string; board_id: number | null }>(`/admin/trash/${t.id}`, 'POST'));
+    if (r) { toast(`Restored "${t.name}"`); await load(); await onRestored(); }
+  };
+  if (!rows) return <div className="spinner" />;
+  return (
+    <section>
+      <div className="row between admin-head"><h2>Trash</h2></div>
+      <p className="muted small">Deleted departments, projects, phases and tasks stay here for 30 days, then are removed for good. Restoring puts them back with their tasks, updates, handoffs and scores.</p>
+      {!rows.length ? <p className="muted">The trash is empty.</p> : (
+        <table className="admin-table">
+          <thead><tr><th>What</th><th>Deleted by</th><th>When</th><th>Removed for good</th><th /></tr></thead>
+          <tbody>
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td><strong>{t.name}</strong><div className="muted small">{KIND_NAME[t.kind]}{t.detail ? ` · ${t.detail}` : ''}</div></td>
+                <td>{t.deleted_by_name || '—'}</td>
+                <td>{relTime(t.deleted_at)}</td>
+                <td>{new Date(t.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+                <td className="right"><button className="btn" onClick={() => restore(t)}>Restore</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+type AuditRow = { id: number; user_name: string; action: string; detail: string; created_at: string };
+
+/** Who deleted, restored or changed what: the latest 300 entries. */
+function AuditLog() {
+  const [rows, setRows] = useState<AuditRow[] | null>(null);
+  useEffect(() => { attempt(api<AuditRow[]>('/admin/audit')).then((r) => setRows(r ?? [])); }, []);
+  if (!rows) return <div className="spinner" />;
+  return (
+    <section>
+      <div className="row between admin-head"><h2>Activity log</h2></div>
+      <p className="muted small">Deletes, restores, column removals, role changes and removed people. Entries stay even after what they describe is gone.</p>
+      {!rows.length ? <p className="muted">Nothing logged yet.</p> : (
+        <table className="admin-table">
+          <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td title={new Date(r.created_at).toLocaleString()}>{relTime(r.created_at)}</td>
+                <td>{r.user_name || '—'}</td>
+                <td>{r.action[0].toUpperCase() + r.action.slice(1)} {r.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const rename = async (w: AdminWorkspace) => {
     const name = await askText({ title: 'Rename department', label: 'Department name', value: w.name, action: 'Save' });
     if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
-    if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} ${w.boards === 1 ? 'project' : 'projects'} and ${w.items} ${w.items === 1 ? 'task' : 'tasks'}? This can't be undone.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
+    if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} ${w.boards === 1 ? 'project' : 'projects'} and ${w.items} ${w.items === 1 ? 'task' : 'tasks'}? It goes to the Trash tab, where you can restore it for 30 days.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
     const name = await askText({ title: 'New department', label: 'Department name', value: 'New department' });
