@@ -677,6 +677,15 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
 
   // Admin sets who reports to whom; the demo's COO now reports to Ada
   await page.goto('/admin');
+  // Notification emails: a company default and a log of what was sent
+  await page.goto('/admin?tab=access');
+  await page.getByLabel('Default notification emails').selectOption('daily');
+  await expect(page.getByLabel('Default notification emails')).toHaveValue('daily');
+  await page.getByRole('button', { name: 'Show email log' }).click();
+  await expect(page.getByText('No emails sent yet.')).toBeVisible();
+  await page.getByLabel('Default notification emails').selectOption('off');
+  await expect(page.getByLabel('Default notification emails')).toHaveValue('off');
+  await page.goto('/admin');
   await page.getByLabel('Maya Torres reports to').selectOption({ label: 'Ada Owner' });
   await expect(page.getByLabel('Maya Torres reports to')).toHaveValue(/\d+/);
   // A loop is refused

@@ -1,6 +1,6 @@
 import { q, one } from '@/lib/db';
-import { json, route } from '@/lib/api';
-import { getSettings } from '@/lib/auth';
+import { body, json, route, HttpError } from '@/lib/api';
+import { getSettings, mailReady } from '@/lib/auth';
 import { adminSetupOn } from '@/lib/admin-setup';
 import type { BoardSummary, DashboardSummary, User, Workspace } from '@/lib/types';
 
@@ -17,5 +17,15 @@ export const GET = route(async (_req, user) => {
     w.dashboards = dashboards.filter((d) => d.workspace_id === w.id);
   }
   const s = await getSettings();
-  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess, adminSetup: user.role !== 'admin' && adminSetupOn() });
+  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess, adminSetup: user.role !== 'admin' && adminSetupOn(), emailDefault: s.emailDefault, mail: mailReady() });
+});
+
+/** A person's own choices: how they get notification emails (null follows the company default). */
+export const PATCH = route(async (req, user) => {
+  const b = await body(req);
+  if (b.email_pref !== undefined) {
+    if (b.email_pref !== null && !['instant', 'daily', 'off'].includes(String(b.email_pref))) throw new HttpError(400, 'Choose right away, daily or off');
+    await q('UPDATE wm_users SET email_pref = $1 WHERE id = $2', [b.email_pref, user.id]);
+  }
+  return json({ ok: true });
 });

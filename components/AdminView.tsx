@@ -3,7 +3,7 @@ import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useBoard } from './board/useBoard';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, Board, CustomRole, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
+import { EMAIL_PREFS, type Automation, type Board, type CustomRole, type Group, type HandoffAccess, type HandoffRoute, type Label, type Location, type Role, type Settings, type User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
@@ -190,10 +190,17 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
         </select>
       </div>
       <div className="admin-card">
-        <h3>Password emails</h3>
+        <h3>Emails</h3>
         <p className="muted small">
-          {data.mail ? 'Forgot-password emails are on.' : 'Forgot-password emails are off, so people can\'t reset passwords themselves. Admins can still make reset links under Members. To turn emails on, set RESEND_API_KEY and EMAIL_FROM on the server.'}
+          {data.mail ? 'Emails are on: password resets and notification emails can be sent.' : 'Emails are off, so people can\'t reset passwords themselves and no notification emails go out. Admins can still make reset links under Members. To turn emails on, set AZURE_COMMUNICATION_CONNECTION_STRING (or RESEND_API_KEY) and EMAIL_FROM on the server.'}
         </p>
+        <label className="small">Notification emails for people who haven&apos;t chosen
+          <select value={s.emailDefault} onChange={(e) => save({ emailDefault: e.target.value as Settings['emailDefault'] })} aria-label="Default notification emails">
+            {EMAIL_PREFS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+        <p className="muted small">Each person can change their own choice from their name at the bottom left.</p>
+        <EmailLog />
       </div>
     </section>
   );
@@ -609,6 +616,37 @@ function ListCard({ title, hint, items, placeholder, onSave }: { title: string; 
         <input className="grow" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} aria-label={`New ${title.toLowerCase()}`} />
         <button className="btn">Add</button>
       </form>
+    </div>
+  );
+}
+
+type EmailLogRow = { id: number; email: string; name: string | null; kind: string; subject: string; status: string; detail: string; created_at: string };
+
+/** The latest emails sent or tried, so admins can see who got what and whether it went out. */
+function EmailLog() {
+  const [rows, setRows] = useState<EmailLogRow[] | null>(null);
+  const load = async () => { const r = await attempt(api<EmailLogRow[]>('/admin/email-log')); if (r) setRows(r); };
+  if (!rows) return <button type="button" className="btn" onClick={load}>Show email log</button>;
+  return (
+    <div className="email-log">
+      <div className="row gap"><strong className="small">Email log</strong><span className="muted small">latest {rows.length}</span>
+        <button type="button" className="btn" onClick={load}>Refresh</button><button type="button" className="btn" onClick={() => setRows(null)}>Hide</button></div>
+      {rows.length === 0 ? <p className="muted small">No emails sent yet.</p> : (
+        <table className="admin-table" aria-label="Email log">
+          <thead><tr><th>When</th><th>To</th><th>Type</th><th>Subject</th><th>Result</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="nowrap">{new Date(r.created_at).toLocaleString()}</td>
+                <td>{r.name ? <>{r.name}<span className="muted small block">{r.email}</span></> : r.email}</td>
+                <td>{r.kind}</td>
+                <td>{r.subject}</td>
+                <td>{r.status === 'sent' ? 'Sent' : <span className="form-error" title={r.detail}>Failed{r.detail ? `: ${r.detail}` : ''}</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
