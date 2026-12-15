@@ -4,6 +4,7 @@ import { cleanValue, describeValue, loadBoard, notifyNewAssignees, notifyUnblock
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Activity, Item, Update } from '@/lib/types';
 
 const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
@@ -101,10 +102,12 @@ export const PATCH = route(async (req, user, p) => {
     }
     return (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];
   });
+  if (b.values !== undefined) await refreshAutoMeasures(item.board_id);
   return json(item);
 });
 
 export const DELETE = route(async (_req, _u, p) => {
-  await q('DELETE FROM wm_items WHERE id = $1', [id(p.id)]);
+  const gone = await q<{ board_id: number }>('DELETE FROM wm_items WHERE id = $1 RETURNING board_id', [id(p.id)]);
+  if (gone[0]) await refreshAutoMeasures(gone[0].board_id);
   return json({ ok: true });
 });

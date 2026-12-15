@@ -35,6 +35,14 @@ export function useBoard(boardId: number) {
   useEffect(() => { setData(null); load(); }, [load]);
 
   const patchLocal = (fn: (d: BoardData) => BoardData) => setData((d) => (d ? fn(d) : d));
+  // Success measures that count tasks are recalculated by the server whenever tasks change; fetch the new readings.
+  const syncMeasures = useCallback(async () => {
+    if (!dataRef.current?.board.overview.measures.some((m) => m.source === 'tasks_done' || m.source === 'tasks_on_time')) return;
+    try {
+      const { board } = await api<{ board: Board }>(`/boards/${boardId}?part=board`);
+      patchLocal((d) => ({ ...d, board: { ...d.board, overview: board.overview } }));
+    } catch { /* the next full load picks it up */ }
+  }, [boardId]);
   // Subtasks always follow their parent's phase.
   const replaceItem = (item: Item) => patchLocal((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...item }
     : item.group_id !== undefined && i.parent_id === item.id ? { ...i, group_id: item.group_id } : i)) }));
@@ -48,6 +56,7 @@ export function useBoard(boardId: number) {
     try {
       const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
       replaceItem(item);
+      if (patch.values) syncMeasures();
       const cols = dataRef.current?.board.columns ?? [];
       const status = cols.find((c) => c.type === 'status');
       const actual = hoursColumns(cols).actual;
@@ -61,20 +70,20 @@ export function useBoard(boardId: number) {
       toast((e as Error).message);
       if (before) replaceItem(before);
     }
-  }, [load]);
+  }, [load, syncMeasures]);
 
   const addItem = useCallback(async (groupId: number, name: string, values?: Record<string, CellValue>, top = false, parentId?: number) => {
     const item = await attempt(api<Item>('/items', 'POST', { board_id: boardId, group_id: groupId, name, values, top, parent_id: parentId }));
-    if (item) patchLocal((d) => ({ ...d, items: [...d.items, item] }));
+    if (item) { patchLocal((d) => ({ ...d, items: [...d.items, item] })); syncMeasures(); }
     return item;
-  }, [boardId]);
+  }, [boardId, syncMeasures]);
 
   const deleteItems = useCallback(async (ids: number[]) => {
     // Deleting a task deletes its subtasks too.
     patchLocal((d) => ({ ...d, items: d.items.filter((i) => !ids.includes(i.id) && !(i.parent_id && ids.includes(i.parent_id))) }));
     const ok = await attempt(ids.length === 1 ? api(`/items/${ids[0]}`, 'DELETE') : api('/items/bulk', 'POST', { ids, action: 'delete' }));
-    if (!ok) load();
-  }, [load]);
+    if (!ok) load(); else syncMeasures();
+  }, [load, syncMeasures]);
 
   const moveItems = useCallback(async (ids: number[], groupId: number) => {
     patchLocal((d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) || (i.parent_id && ids.includes(i.parent_id)) ? { ...i, group_id: groupId } : i)) }));
@@ -121,8 +130,8 @@ export function useBoard(boardId: number) {
 
   const deleteGroup = useCallback(async (id: number) => {
     const ok = await attempt(api(`/groups/${id}`, 'DELETE'));
-    if (ok) patchLocal((d) => ({ ...d, groups: d.groups.filter((g) => g.id !== id), items: d.items.filter((i) => i.group_id !== id) }));
-  }, []);
+    if (ok) { patchLocal((d) => ({ ...d, groups: d.groups.filter((g) => g.id !== id), items: d.items.filter((i) => i.group_id !== id) })); syncMeasures(); }
+  }, [syncMeasures]);
 
   const addAutomation = useCallback(async (trigger: AutomationTrigger, action: AutomationAction) => {
     const a = await attempt(api<Automation>(`/boards/${boardId}/automations`, 'POST', { trigger, action }));

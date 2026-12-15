@@ -3,8 +3,8 @@ import { q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
 import { loadBoard } from './board-logic';
-import { todayISO } from './health';
-import type { Board, Measure, Review, ReviewDecision } from './types';
+import { itemState, todayISO } from './health';
+import type { Board, Item, Measure, Review, ReviewDecision } from './types';
 
 /** At or above the goal: at goal. Up to 20 points under it: coach. Further under: a training task is created. */
 export const COACH_GAP = 20;
@@ -46,6 +46,7 @@ const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number =>
 
 export async function scorecard(boardId: number, month: string): Promise<Scorecard> {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Invalid month');
+  await refreshAutoMeasures(boardId);
   const board = await loadBoard(boardId);
   const { locations: all } = await getSettings();
   const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
@@ -85,6 +86,12 @@ export async function scorecard(boardId: number, month: string): Promise<Scoreca
 /** Saves one clinic's yes/no answers for a month. A score under the project's coach line creates a training task, once. */
 export async function saveScores(boardId: number, month: string, location: string, answers: Record<string, unknown>, userId: number) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Invalid month');
+  const score = await saveScoresTx(boardId, month, location, answers, userId);
+  await refreshAutoMeasures(boardId);
+  return score;
+}
+
+function saveScoresTx(boardId: number, month: string, location: string, answers: Record<string, unknown>, userId: number) {
   return tx(async (c) => {
     const board = await loadBoard(boardId, c);
     if (!board.overview.locations.includes(location)) throw new HttpError(400, 'That clinic is not part of this project');
@@ -156,4 +163,48 @@ export async function saveReview(id: number, notes: unknown, decision: unknown, 
   if (!rows.length) throw new HttpError(409, 'This review is already decided');
   if (d) await ensureReviews();
   return (await q<Review>(`${REVIEW_SELECT} WHERE r.id = $1`, [id]))[0];
+}
+
+/**
+ * Works out every success measure whose number comes from the app (the scorecard or the tasks)
+ * and saves it, so the Overview, Scorecards, Company view and reviews all show the same number.
+ * The scorecard ones use the latest month that has any answers, so a new month doesn't blank them.
+ */
+export async function refreshAutoMeasures(boardId: number) {
+  const pre = await loadBoard(boardId).catch(() => null);
+  if (!pre?.overview.measures.some((m) => m.source)) return;
+  const sources = new Set(pre.overview.measures.map((m) => m.source).filter(Boolean));
+  const values: Partial<Record<string, number | null>> = {};
+  if (sources.has('clinics_at_goal') || sources.has('compliance_avg')) {
+    const ov = pre.overview;
+    const rows = await q<{ location: string; yes: number; n: number }>(
+      `SELECT location, COUNT(*) FILTER (WHERE yes)::int AS yes, COUNT(*)::int AS n FROM wm_scores
+       WHERE board_id = $1 AND question = ANY($2) AND location = ANY($3)
+         AND month = (SELECT MAX(month) FROM wm_scores WHERE board_id = $1 AND question = ANY($2) AND location = ANY($3))
+       GROUP BY location`, [boardId, ov.score_items, ov.locations]);
+    const scores = rows.map((r) => pct(r.yes, r.n)).filter((x): x is number => x !== null);
+    values.compliance_avg = avg(scores);
+    values.clinics_at_goal = scores.length ? pct(scores.filter((x) => x >= (ov.compliance_goal ?? 90)).length, scores.length) : null;
+  }
+  if (sources.has('tasks_done')) {
+    const items = await q<Item>('SELECT id, values FROM wm_items WHERE board_id = $1', [boardId]);
+    values.tasks_done = pct(items.filter((i) => itemState(pre.columns, i).done).length, items.length);
+  }
+  if (sources.has('tasks_on_time')) values.tasks_on_time = (await onTimeFor(pre, monthOf())).score;
+  await tx(async (c) => {
+    await c.query('SELECT 1 FROM wm_boards WHERE id = $1 FOR UPDATE', [boardId]);
+    const board = await loadBoard(boardId, c);
+    let changed = false;
+    const now = new Date().toISOString();
+    const measures = board.overview.measures.map((m) => {
+      if (!m.source || values[m.source] === undefined) return m;
+      const v = values[m.source];
+      const current = v === null ? '' : `${v}%`;
+      const baseline = m.baseline || current;
+      if (current === m.current && baseline === m.baseline) return m;
+      changed = true;
+      return { ...m, current, baseline, updated_at: now };
+    });
+    if (changed) await c.query("UPDATE wm_boards SET overview = jsonb_set(overview, '{measures}', $1::jsonb) WHERE id = $2", [JSON.stringify(measures), boardId]);
+  });
 }

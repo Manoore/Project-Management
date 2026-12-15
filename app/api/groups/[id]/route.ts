@@ -1,5 +1,6 @@
 import { q } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Group } from '@/lib/types';
 
 export const PATCH = route(async (req, _u, p) => {
@@ -20,5 +21,6 @@ export const DELETE = route(async (_req, _u, p) => {
   const [{ n }] = await q<{ n: number }>('SELECT COUNT(*) AS n FROM wm_groups WHERE board_id = $1', [g.board_id]);
   if (n <= 1) throw new HttpError(400, 'A project needs at least one phase');
   await q('DELETE FROM wm_groups WHERE id = $1', [gid]);
+  await refreshAutoMeasures(g.board_id);
   return json({ ok: true });
 });

@@ -1,6 +1,7 @@
 import { tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanValue, loadBoard, runAutomations, syncDoneAt } from '@/lib/board-logic';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { CellValue, Item } from '@/lib/types';
 
 export const POST = route(async (req, user) => {
@@ -36,5 +37,6 @@ export const POST = route(async (req, user) => {
     await syncDoneAt(c, board, [created.id]);
     return (await c.query<Item>('SELECT id, board_id, group_id, name, position, values, depends_on, parent_id, created_at, updated_at, 0 AS update_count FROM wm_items WHERE id = $1', [created.id])).rows[0];
   });
+  await refreshAutoMeasures(board.id);
   return json(item, 201);
 });

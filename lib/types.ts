@@ -45,7 +45,17 @@ export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
   id: string; name: string; target: string; baseline: string; current: string;
   frequency: MeasureFrequency; owner_id: number | null; updated_at: string | null;
+  /** Where "now" comes from: typed in (empty), or worked out by the app from the scorecard or the tasks. */
+  source?: MeasureSource;
 }
+export type MeasureSource = '' | 'clinics_at_goal' | 'compliance_avg' | 'tasks_done' | 'tasks_on_time';
+export const MEASURE_SOURCES: { id: MeasureSource; label: string; clinics?: boolean }[] = [
+  { id: '', label: 'Typed in by the person who updates it' },
+  { id: 'clinics_at_goal', label: 'Clinics at the compliance goal, from the monthly scorecard', clinics: true },
+  { id: 'compliance_avg', label: 'Average clinic compliance score, from the monthly scorecard', clinics: true },
+  { id: 'tasks_done', label: 'Tasks done, out of all tasks in the project' },
+  { id: 'tasks_on_time', label: "This month's tasks done by their due date" },
+];
 /** Project details that sit above the task list: why it exists and how success is measured. */
 export interface Overview {
   goal: string; department: string; owner_id: number | null; sponsor_id: number | null;
