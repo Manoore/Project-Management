@@ -149,6 +149,8 @@ ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS custom_role_id INTEGER REFERENCES 
 ALTER TABLE wm_workspaces ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAULT 6;
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS manager_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
+ALTER TABLE wm_groups ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS wm_rollout (
   item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, location TEXT NOT NULL,
   state TEXT NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
@@ -217,6 +219,14 @@ WITH moved AS (
   FROM moved RETURNING 1
 )
 DELETE FROM wm_subtasks WHERE id IN (SELECT sid FROM moved);
+
+-- Roles made before "All projects, not just their org" existed keep seeing every project. Runs once.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM wm_settings WHERE key = 'migrated_everyone') THEN
+    UPDATE wm_roles SET features = features || '["everyone"]'::jsonb WHERE NOT features ? 'everyone';
+    INSERT INTO wm_settings (key, value) VALUES ('migrated_everyone', 'true');
+  END IF;
+END $$;
 
 -- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (

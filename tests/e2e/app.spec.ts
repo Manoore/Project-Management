@@ -182,6 +182,9 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await expect(page.getByLabel('Clinic manager can open Scorecards & reviews')).not.toBeChecked();
   await page.getByLabel('Clinic manager can open Ideas').uncheck();
   await expect(page.getByLabel('Clinic manager can open Ideas')).not.toBeChecked();
+  // Clinic managers see only their own org on Company view and Workload
+  await page.getByLabel('Clinic manager can open All projects, not just their org').uncheck();
+  await expect(page.getByLabel('Clinic manager can open All projects, not just their org')).not.toBeChecked();
   await page.getByRole('button', { name: 'Members' }).click();
   await page.getByLabel('Role for Ben Teammate').selectOption({ label: 'Clinic manager' });
   await expect(page.locator('.toast', { hasText: 'Ben Teammate is now Clinic manager' })).toBeVisible();
@@ -665,6 +668,54 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
 });
 
+test('reporting line, company goal owners, phase owners and My org', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Admin sets who reports to whom; the demo's COO now reports to Ada
+  await page.goto('/admin');
+  await page.getByLabel('Maya Torres reports to').selectOption({ label: 'Ada Owner' });
+  await expect(page.getByLabel('Maya Torres reports to')).toHaveValue(/\d+/);
+  // A loop is refused
+  await page.getByLabel('Ada Owner reports to').selectOption({ label: 'Chris Doyle' });
+  await expect(page.locator('.toast').last()).toContainText('loop');
+
+  // Company view: goal owner, measure and the roll-up of its projects
+  await page.goto('/company');
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
+  const goal = page.getByLabel('Patient experience summary');
+  await expect(goal).toContainText('Maya Torres');
+  await expect(goal).toContainText('Clinics at 90%+ compliance');
+  await page.locator('.co-goal', { hasText: 'Patient experience' }).getByRole('button', { name: 'Edit goal' }).click();
+  const gd = page.getByRole('dialog', { name: 'Patient experience' });
+  await gd.getByLabel('Where it is now').fill('61%');
+  await gd.getByRole('button', { name: 'Save' }).click();
+  await expect(goal).toContainText('now 61%');
+  // My org narrows to work owned by Ada or anyone under her
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+
+  // A director owns one phase of a project
+  await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
+  await page.getByRole('button', { name: 'Set an owner for Monthly checks' }).click();
+  await page.locator('.menu button', { hasText: 'Priya Nair' }).click();
+  await expect(page.getByRole('button', { name: 'Monthly checks is owned by Priya Nair' })).toBeVisible();
+
+  // My projects can widen to the whole org
+  await page.getByRole('link', { name: 'My projects' }).click();
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: /My org/ }).click();
+  await expect(page.locator('.co-stat', { hasText: "My org's projects" })).toBeVisible();
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+
+  // Workload has a My org tab across departments
+  await page.getByRole('link', { name: 'Workload' }).click();
+  await page.getByRole('tab', { name: 'My org' }).click();
+  await expect(page.locator('.page-pad')).toContainText('Priya Nair');
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);
@@ -677,6 +728,15 @@ test('viewers can look but not change', async ({ page }) => {
   // Ben's Clinic manager role leaves out Scorecards: no menu link, a notice on the page, and no data
   await expect(page.getByRole('link', { name: 'Scorecards' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Company view' })).toBeVisible();
+  // Without "All projects", Company view holds only projects Ben (or people under him) work on, with no switch
+  const me = (await (await page.request.get('/api/me')).json()).user.id;
+  const co = await (await page.request.get('/api/company')).json();
+  const shown = co.goals.flatMap((g: { projects: { people: number[] }[] }) => g.projects);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.every((p: { people: number[] }) => p.people.includes(me))).toBe(true);
+  await page.goto('/company');
+  await expect(page.locator('.co-intro')).toContainText('Every project in your org');
+  await expect(page.getByRole('group', { name: 'Whose projects' })).toHaveCount(0);
   await page.goto('/scorecards');
   await expect(page.locator('.page-pad')).toContainText("doesn't include Scorecards & reviews");
   // The report is still in the role (hidden from the menu for now), so it opens by its address

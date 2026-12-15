@@ -11,7 +11,7 @@ export const GET = route(async (_req, user, p) => {
   const ids = dashboard.board_ids;
   const [boards, groups, items] = await Promise.all([
     q<Board>('SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = ANY($1) ORDER BY position', [ids]),
-    q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = ANY($1) ORDER BY position', [ids]),
+    q<Group>('SELECT id, board_id, title, color, position, owner_id FROM wm_groups WHERE board_id = ANY($1) ORDER BY position', [ids]),
     q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items WHERE board_id = ANY($1) ORDER BY position', [ids]),
   ]);
   return json({ dashboard, boards, groups, items });

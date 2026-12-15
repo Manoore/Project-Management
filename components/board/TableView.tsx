@@ -6,7 +6,7 @@ import type { Column, Group, Item, Timeline } from '@/lib/types';
 import { COLUMN_TYPES, PALETTE } from '@/lib/types';
 import { Icon } from '../Icon';
 import { Popover } from '../Popover';
-import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
+import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
 import { openSteps } from './WaitsOn';
@@ -188,6 +188,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
       </button>
       <h3 style={{ color: g.color }}><InlineText value={g.title} onSave={(title) => b.updateGroup(g.id, { title })} /></h3>
       <span className="muted small">{count} {count === 1 ? 'task' : 'tasks'}</span>
+      <PhaseOwner g={g} b={b} />
       <button className="icon-btn group-menu" onClick={(e) => setEl(e.currentTarget)} aria-label="Group menu"><Icon name="dots" /></button>
       {el && (
         <Popover anchor={el} onClose={() => setEl(null)} width={220}>
@@ -201,6 +202,31 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
         </Popover>
       )}
     </div>
+  );
+}
+
+/** Who owns this phase: shown beside the phase name, and picked from the list of people. */
+function PhaseOwner({ g, b }: { g: Group; b: ViewProps['b'] }) {
+  const { users, userById, user } = useApp();
+  const owner = g.owner_id ? userById.get(g.owner_id) : undefined;
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const readOnly = user.role === 'viewer';
+  return (
+    <>
+      <button className={`phase-owner ${owner ? '' : 'empty'}`} disabled={readOnly} onClick={(e) => setEl(e.currentTarget)}
+        aria-label={owner ? `${g.title} is owned by ${owner.name}` : `Set an owner for ${g.title}`} title="Phase owner">
+        {owner ? <><Avatar user={owner} size={20} /><span>{owner.name}</span></> : !readOnly && <span>+ Phase owner</span>}
+      </button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={240}>
+          <div className="menu">
+            <p className="muted small" style={{ margin: '4px 8px' }}>Who answers for this phase</p>
+            {owner && <button onClick={() => { b.updateGroup(g.id, { owner_id: null }); setEl(null); }}>No owner</button>}
+            {users.map((u) => <button key={u.id} onClick={() => { b.updateGroup(g.id, { owner_id: u.id }); setEl(null); }}><Avatar user={u} size={20} />{u.name}</button>)}
+          </div>
+        </Popover>
+      )}
+    </>
   );
 }
 

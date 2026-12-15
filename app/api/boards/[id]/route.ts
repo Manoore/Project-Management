@@ -12,7 +12,7 @@ export const GET = route(async (req, _u, p) => {
   // ?part=board returns only the project itself, e.g. to pick up automatic success measures after a task change.
   if (new URL(req.url).searchParams.get('part') === 'board') return json({ board });
   const [groups, items, automations, rollout] = await Promise.all([
-    q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
+    q<Group>('SELECT id, board_id, title, color, position, owner_id FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
     q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.depends_on, i.parent_id, i.created_at, i.updated_at,
                (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count
              FROM wm_items i WHERE i.board_id = $1 ORDER BY i.position, i.id`, [board.id]),

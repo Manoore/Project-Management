@@ -1,26 +1,33 @@
 import { q } from '@/lib/db';
 import { json, route } from '@/lib/api';
-import { companyView, type MyProject } from '@/lib/company';
+import { companyView, phaseOwnerMap, type MyProject } from '@/lib/company';
 import { getSettings } from '@/lib/auth';
 import { dueDate, itemState, todayISO } from '@/lib/health';
+import { myOrg } from '@/lib/org';
 import type { Board, Item } from '@/lib/types';
 
-/** The projects a person owns or has tasks in, with the same health as Company view. Open to everyone. */
-export const GET = route(async (_req, user) => {
-  const [boards, items, users, settings] = await Promise.all([
+/**
+ * The projects a person owns, owns a phase in, or has tasks in, with the same health as Company view. Open to everyone.
+ * ?scope=org widens it to everyone who reports to them, directly or further down.
+ */
+export const GET = route(async (req, user) => {
+  const [boards, items, users, settings, phases] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
        FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),
     q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),
-    q<{ id: number; name: string }>('SELECT id, name FROM wm_users'),
+    q<{ id: number; name: string; manager_id: number | null }>('SELECT id, name, manager_id FROM wm_users'),
     getSettings(),
+    q<{ board_id: number; owner_id: number }>('SELECT board_id, owner_id FROM wm_groups WHERE owner_id IS NOT NULL'),
   ]);
+  const org = new URL(req.url).searchParams.get('scope') === 'org';
+  const who = org ? myOrg(users, user.id) : new Set([user.id]);
   const today = todayISO();
   const boardById = new Map(boards.map((b) => [b.id, b]));
   const mine = new Map<number, { open: number; overdue: number }>();
   for (const i of items) {
     const b = boardById.get(i.board_id);
     if (!b) continue;
-    const assigned = b.columns.some((c) => c.type === 'person' && ((i.values[c.id] as number[] | null) ?? []).includes(user.id));
+    const assigned = b.columns.some((c) => c.type === 'person' && ((i.values[c.id] as number[] | null) ?? []).some((u) => who.has(u)));
     if (!assigned) continue;
     const m = mine.get(b.id) ?? { open: 0, overdue: 0 };
     if (!itemState(b.columns, i).done) {
@@ -30,11 +37,12 @@ export const GET = route(async (_req, user) => {
     }
     mine.set(b.id, m);
   }
-  const owned = new Set(boards.filter((b) => b.overview?.owner_id === user.id).map((b) => b.id));
-  const data = companyView(boards, items, new Map(users.map((u) => [u.id, u.name])), settings.goals);
+  const phaseOwned = new Set(phases.filter((p) => who.has(p.owner_id)).map((p) => p.board_id));
+  const owned = new Set(boards.filter((b) => (b.overview?.owner_id && who.has(b.overview.owner_id)) || phaseOwned.has(b.id)).map((b) => b.id));
+  const data = companyView(boards, items, new Map(users.map((u) => [u.id, u.name])), settings.goals, { phaseOwners: phaseOwnerMap(phases) });
   const projects: MyProject[] = data.goals.flatMap((g) => g.projects)
     .filter((p) => owned.has(p.id) || mine.has(p.id))
     .map((p) => ({ ...p, owned: owned.has(p.id), mine: mine.get(p.id) ?? { open: 0, overdue: 0 } }))
     .sort((a, b) => b.mine.overdue - a.mine.overdue || b.mine.open - a.mine.open || a.name.localeCompare(b.name));
-  return json({ projects });
+  return json({ projects, org: org ? who.size - 1 : undefined });
 });

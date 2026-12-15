@@ -104,6 +104,13 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
     const r = await attempt(api<{ url: string }>('/auth/reset-link', 'POST', { user_id: u.id }));
     if (r) setLinks({ ...links, [u.id]: r.url });
   };
+  const setManager = async (u: AdminUser, value: string) => {
+    if (await attempt(api(`/people/${u.id}`, 'PATCH', { manager_id: value ? Number(value) : null }))) {
+      await reload(); reloadApp();
+      const m = data.users.find((x) => x.id === Number(value));
+      toast(m ? `${u.name} now reports to ${m.name}` : `${u.name} reports to nobody`);
+    }
+  };
   const list = data.users.filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <section>
@@ -111,9 +118,9 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         <h2>{data.users.length} members</h2>
         <div className="search"><Icon name="search" size={15} /><input placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
-      <p className="muted small">People join by signing up at <code>/signup</code>, subject to the rules under Sign-up &amp; access. {Object.entries(ROLE_HELP).map(([r, h]) => <span key={r}><strong>{r}</strong>: {h}. </span>)}</p>
+      <p className="muted small">People join by signing up at <code>/signup</code>, subject to the rules under Sign-up &amp; access. Reports to sets the chain from the CEO down, so managers can see their whole org with the My org filter. {Object.entries(ROLE_HELP).map(([r, h]) => <span key={r}><strong>{r}</strong>: {h}. </span>)}</p>
       <table className="admin-table">
-        <thead><tr><th>Person</th><th>Role</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
+        <thead><tr><th>Person</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
         <tbody>
           {list.map((u) => (
             <>
@@ -125,6 +132,12 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                     {data.roles.length > 0 && <optgroup label="Your roles">{data.roles.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>}
                   </select>
                 </td>
+                <td>
+                  <select value={u.manager_id ?? ''} onChange={(e) => setManager(u, e.target.value)} aria-label={`${u.name} reports to`}>
+                    <option value="">Nobody (top)</option>
+                    {data.users.filter((x) => x.id !== u.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </td>
                 <td className="muted small">{new Date(u.created_at).toLocaleDateString()}</td>
                 <td className="muted small">{u.last_sign_in ? relTime(u.last_sign_in) : 'Never'}</td>
                 <td className="right">
@@ -133,7 +146,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                 </td>
               </tr>
               {links[u.id] && (
-                <tr key={`l${u.id}`}><td colSpan={5}>
+                <tr key={`l${u.id}`}><td colSpan={6}>
                   <div className="reset-link">
                     <input readOnly value={links[u.id]} onFocus={(e) => e.target.select()} aria-label={`Reset link for ${u.name}`} />
                     <button className="btn" onClick={async () => { await navigator.clipboard.writeText(links[u.id]); toast('Link copied'); }}>Copy</button>
@@ -310,7 +323,7 @@ function PagesOff({ data, save }: { data: Data; save: (p: Partial<Settings>) => 
       <h2>Pages for everyone</h2>
       <p className="muted small">Untick a page to turn it off for everyone, admins included, for example during a pilot. It leaves the sidebar, and its link says it is turned off.</p>
       <div className="row gap wrap">
-        {FEATURES.map((f) => (
+        {FEATURES.filter((f) => f.id !== 'everyone').map((f) => (
           <label key={f.id} className="row gap-s">
             <input type="checkbox" aria-label={`Show ${f.name}`} checked={!off.includes(f.id)}
               onChange={(e) => save({ pagesOff: e.target.checked ? off.filter((x) => x !== f.id) : [...off, f.id] })} />{f.name}
