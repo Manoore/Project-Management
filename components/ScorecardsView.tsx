@@ -38,7 +38,7 @@ export function ScorecardsView() {
     setData(d);
     setProjectId((cur) => cur ?? d.projects.find((p) => p.locations > 0 && p.questions > 0)?.id ?? d.projects.find((p) => p.locations > 0)?.id ?? d.projects[0]?.id ?? null);
   }).catch((e) => toast(e.message)), []);
-  const loadCard = useCallback(() => { if (projectId) api<Scorecard>(`/scorecards/${projectId}?month=${month}`).then(setCard).catch((e) => toast(e.message)); }, [projectId, month]);
+  const loadCard = useCallback(async () => { if (projectId) await api<Scorecard>(`/scorecards/${projectId}?month=${month}`).then(setCard).catch((e) => toast(e.message)); }, [projectId, month]);
   useEffect(() => { loadList(); }, [loadList]);
   // When the filters rule out the project on show, move to one that fits.
   useEffect(() => {
@@ -192,7 +192,8 @@ export function ScorecardsView() {
           return true;
         }} onClose={() => setEntering(null)} onSave={async (answers) => {
           const r = await attempt(api<{ score: number | null }>(`/scorecards/${projectId}`, 'POST', { month, location: entering.name, answers }));
-          if (r) { setEntering(null); toast(`${entering.name}: ${r.score ?? '—'}%`); loadCard(); }
+          // Reload before closing, so reopening the dialog right away shows the answers just saved.
+          if (r) { await loadCard(); setEntering(null); toast(`${entering.name}: ${r.score ?? '—'}%`); }
         }} />
       )}
       {editQs && projectId && card && (
