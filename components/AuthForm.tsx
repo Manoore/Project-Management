@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Logo } from './Icon';
 import { PasswordInput } from './PasswordInput';
@@ -9,6 +9,13 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [microsoft, setMicrosoft] = useState(false);
+  useEffect(() => {
+    // Errors from Microsoft sign-in come back on the address, for example ?error=Sign-in+was+cancelled.
+    const back = new URLSearchParams(window.location.search).get('error');
+    if (back) setError(back.slice(0, 200));
+    fetch('/api/auth/sso/config').then((r) => r.json()).then((c) => setMicrosoft(Boolean(c.microsoft))).catch(() => {});
+  }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
@@ -33,6 +40,13 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
       <form className="auth-card" onSubmit={submit}>
         <div className="brand"><Logo size={34} /><span>Loomwork</span></div>
         <h1>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h1>
+        {microsoft && <>
+          <a className="btn wide sso-btn" href="/api/auth/sso/start">
+            <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022" /><rect x="11" y="1" width="9" height="9" fill="#7fba00" /><rect x="1" y="11" width="9" height="9" fill="#00a4ef" /><rect x="11" y="11" width="9" height="9" fill="#ffb900" /></svg>
+            Sign in with Microsoft
+          </a>
+          <div className="auth-or"><span>or use email</span></div>
+        </>}
         {mode === 'signin' && <p className="muted small">Had an account on the previous site? Sign in with the same email and password.</p>}
         {mode === 'signup' && <label>Full name<input required value={form.name} onChange={set('name')} autoComplete="name" /></label>}
         <label>Email<input required type="email" value={form.email} onChange={set('email')} autoComplete="email" /></label>
