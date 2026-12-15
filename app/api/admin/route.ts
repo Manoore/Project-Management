@@ -7,7 +7,7 @@ export const GET = route(async (_req, user) => {
   requireAdmin(user);
   const [settings, users, workspaces, automations, roles] = await Promise.all([
     getSettings(),
-    q(`SELECT u.id, u.name, u.email, u.color, u.role, u.custom_role_id, u.created_at,
+    q(`SELECT u.id, u.name, u.email, u.color, u.role, u.custom_role_id, u.manager_id, u.created_at,
               (SELECT MAX(s.expires_at) - INTERVAL '30 days' FROM wm_sessions s WHERE s.user_id = u.id) AS last_sign_in
        FROM wm_users u ORDER BY u.id`),
     q(`SELECT w.id, w.name, w.color, (SELECT COUNT(*) FROM wm_boards b WHERE b.workspace_id = w.id) AS boards,

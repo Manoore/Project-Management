@@ -41,7 +41,7 @@ export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const user = await one<User & { off: unknown }>(
-    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week,
+    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
             (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
