@@ -70,6 +70,23 @@ test('only owners and admins delete, and deletes can be restored from the trash'
   expect(back.updates.map((u: { body: string }) => u.body)).toContain('Quote due Friday');
   expect((await (await dee.request.get(`/api/items/${child}`)).json()).item.parent_id).toBe(parent);
 
+  // A subtask deleted on its own comes back into its parent's current phase, without people removed since.
+  const later = (await (await dee.request.post(`/api/boards/${theirs}/groups`, { data: { title: 'Later on' } })).json()).id as number;
+  const person = deeBoard.board.columns.find((c: { type: string }) => c.type === 'person').id as string;
+  const gone = await (await browser.newContext()).newPage();
+  await signUp(gone, 'Gil Leaving', `gil-${stamp}@example.com`);
+  const gilId = (await (await gone.request.get('/api/me')).json()).user.id as number;
+  const deeId = (await (await dee.request.get('/api/me')).json()).user.id as number;
+  await dee.request.patch(`/api/items/${child}`, { data: { values: { [person]: [deeId, gilId] } } });
+  expect((await dee.request.delete(`/api/items/${child}`)).ok()).toBeTruthy();
+  await dee.request.patch(`/api/items/${parent}`, { data: { group_id: later } });
+  expect((await dee.request.delete(`/api/admin/users/${gilId}`)).ok()).toBeTruthy();
+  const sub = (await (await dee.request.get('/api/admin/trash')).json() as { id: number; name: string }[]).find((t) => t.name === 'Pick a vendor')!;
+  expect((await dee.request.post(`/api/admin/trash/${sub.id}`)).ok()).toBeTruthy();
+  const restored = (await (await dee.request.get(`/api/items/${child}`)).json()).item;
+  expect(restored.group_id).toBe(later);
+  expect(restored.values[person]).toEqual([deeId]);
+
   // An admin deletes the whole department, then brings it back with its projects.
   expect((await dee.request.delete(`/api/workspaces/${ws}`)).ok()).toBeTruthy();
   expect((await dee.request.get(`/api/boards/${theirs}`)).status()).toBe(404);

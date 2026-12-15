@@ -13,7 +13,10 @@ const ORDER = ['wm_workspaces', 'wm_dashboards', 'wm_boards', 'wm_groups', 'wm_i
   'wm_automations', 'wm_handoffs', 'wm_rollout', 'wm_scores', 'wm_reviews'] as const;
 type Table = (typeof ORDER)[number];
 type Row = Record<string, unknown>;
-export type Bundle = Partial<Record<Table, Row[]>>;
+export type Bundle = Partial<Record<Table, Row[]>> & {
+  /** Handoffs that stay behind but point at a deleted confirmation task: relinked on restore. */
+  confirm_links?: { handoff: number; item: number }[];
+};
 
 /** Columns that point at a person, cleared on restore when that person has since been removed. */
 const PEOPLE: Partial<Record<Table, string[]>> = {
@@ -33,6 +36,7 @@ async function rows(c: PoolClient, table: Table, where: string, params: unknown[
 
 function merge(into: Bundle, from: Bundle) {
   for (const t of ORDER) if (from[t]?.length) into[t] = [...(into[t] ?? []), ...from[t]!];
+  if (from.confirm_links?.length) into.confirm_links = [...(into.confirm_links ?? []), ...from.confirm_links];
   return into;
 }
 
@@ -59,7 +63,10 @@ async function captureBoards(c: PoolClient, boardIds: number[]): Promise<Bundle>
 async function captureItems(c: PoolClient, itemIds: number[]): Promise<Bundle> {
   const items = await rows(c, 'wm_items', 'id = ANY($1) OR parent_id = ANY($1)', [itemIds]);
   const ids = items.map((i) => i.id as number);
+  const links = (await c.query<{ handoff: number; item: number }>(
+    'SELECT id AS handoff, confirm_item_id AS item FROM wm_handoffs WHERE confirm_item_id = ANY($1) AND NOT (item_id = ANY($1))', [ids])).rows;
   return {
+    confirm_links: links,
     wm_items: items,
     wm_updates: await rows(c, 'wm_updates', 'item_id = ANY($1)', [ids]),
     wm_activity: await rows(c, 'wm_activity', 'item_id = ANY($1)', [ids]),
@@ -176,8 +183,10 @@ export async function restoreTrash(trashId: number, user: User) {
         const pid = i.parent_id as number | null;
         if (pid && !restoringItems.has(pid) && !liveParents.has(pid)) i.parent_id = null;
       }
-      // A subtask goes into its parent's phase.
-      const groupOf = new Map(data.wm_items.map((i) => [i.id as number, i.group_id]));
+      // A subtask goes into its parent's phase, whether the parent comes back with it or stayed (and may have moved).
+      const groupOf = new Map<number, unknown>((await c.query<{ id: number; group_id: number }>('SELECT id, group_id FROM wm_items WHERE id = ANY($1)',
+        [data.wm_items.map((i) => i.parent_id).filter(Boolean)])).rows.map((r) => [r.id, r.group_id]));
+      for (const i of data.wm_items) groupOf.set(i.id as number, i.group_id);
       for (const i of data.wm_items) if (i.parent_id && groupOf.has(i.parent_id as number)) i.group_id = groupOf.get(i.parent_id as number);
     }
     // People removed since the delete are cleared from what they did, as they are on live data.
@@ -189,11 +198,21 @@ export async function restoreTrash(trashId: number, user: User) {
       if (!list?.length) continue;
       for (const r of list) {
         for (const col of PEOPLE[table] ?? []) if (r[col] != null && !people.has(r[col] as number)) r[col] = null;
+        // Person columns hold arrays of people: drop anyone removed since, as removal does on live tasks.
+        if (table === 'wm_items' && r.values && typeof r.values === 'object') {
+          for (const [k, v] of Object.entries(r.values as Record<string, unknown>)) {
+            if (Array.isArray(v) && v.every((x) => typeof x === 'number')) (r.values as Record<string, unknown>)[k] = v.filter((x) => people.has(x));
+          }
+        }
         if (table === 'wm_handoffs' && r.confirm_item_id && !allItems.has(r.confirm_item_id as number) && !liveConfirm.has(r.confirm_item_id as number)) r.confirm_item_id = null;
       }
       // Parents before their subtasks.
       const sorted = table === 'wm_items' ? [...list].sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)) : list;
       await c.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(sorted)]);
+    }
+    // Handoffs that stayed behind get their confirmation task back, so finishing it closes them again.
+    for (const l of data.confirm_links ?? []) {
+      await c.query('UPDATE wm_handoffs SET confirm_item_id = $1 WHERE id = $2 AND confirm_item_id IS NULL', [l.item, l.handoff]);
     }
     const label = t.kind === 'tasks' ? (data.wm_items?.length === 1 ? 'task' : 'tasks') : t.kind;
     for (const i of (data.wm_items ?? []).filter((x) => !x.parent_id).slice(0, 200)) {
