@@ -837,3 +837,10 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 button.co-stat { font: inherit; cursor: pointer; }
 button.co-stat:hover, a.co-stat:hover { border-color: var(--accent); }
 a.count-btn { display: inline-block; text-decoration: none; }
+.new-mode { margin-bottom: 14px; }
+.import-summary, .import-warnings, .import-errors { border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+.import-summary { background: var(--accent-soft); }
+.import-warnings { background: #fff6d6; }
+.import-errors { background: #fbd9db; margin: 0; padding-left: 28px; }
+.import-summary ul, .import-warnings ul { margin: 6px 0 0; padding-left: 18px; }
+.import-project input[type=file] { height: auto; padding: 6px 0; }

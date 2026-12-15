@@ -23,6 +23,11 @@ const SECTIONS: Section[] = [
         ],
       },
       {
+        q: 'Can I create a project from Excel?',
+        a: ['Yes. Click New project, choose Import from Excel and pick a filled-in project sheet. Download the sample sheet from the same place to see the layout.',
+          'The sheet has four parts: the project, its success measures, its scorecard questions, and its phases and tasks. Before anything is created you see what will be made and what will be left out, such as names that are not people in Loomwork yet or clinics that are not in Admin.'],
+      },
+      {
         q: 'Can I try it with sample data first?',
         a: ['Yes. An admin can open Admin → General and click Load demo data. It adds a "Demo company" department with 5 projects, 10 people, 12 clinics in 4 regions, measures, handoffs and scores. Remove demo data takes it away again without touching your own projects.'],
         link: { href: '/admin', label: 'Open Admin' },
