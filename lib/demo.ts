@@ -161,7 +161,7 @@ export async function loadDemo(actorId: number) {
         start: day(p.start), go_live: day(p.goLive), locations, score_items: p.scoreItems ?? [],
         scope: locations.length === LOCATIONS.length ? 'company' : locations.length ? 'clinic' : '', regions: [], compliance_goal: 90,
         measures: p.measures.map(([name, target, baseline, current, frequency, who, ago]) => ({
-          id: newId('m'), name, target, baseline, current, frequency, owner_id: people.get(who) ?? null,
+          id: newId('m'), name, target, baseline, current, frequency, source: locations.length && /compliance/i.test(name) ? 'clinics_at_goal' as const : '' as const, owner_id: people.get(who) ?? null,
           updated_at: new Date(Date.now() + ago * 86400000).toISOString(),
         })),
       };

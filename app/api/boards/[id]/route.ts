@@ -3,9 +3,11 @@ import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
 import { getSettings } from '@/lib/auth';
 import { scopedLocations } from '@/lib/scope';
+import { refreshAutoMeasures } from '@/lib/scorecards';
 import type { Automation, Group, Item, RolloutMark } from '@/lib/types';
 
 export const GET = route(async (_req, _u, p) => {
+  await refreshAutoMeasures(id(p.id));
   const board = await loadBoard(id(p.id));
   const [groups, items, automations, rollout] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
@@ -45,6 +47,7 @@ export const PATCH = route(async (req, user, p) => {
     const removed = before.columns.filter((c) => !columns.some((n) => n.id === c.id)).map((c) => c.id);
     if (removed.length) await q('UPDATE wm_items SET values = values - $1::text[] WHERE board_id = $2', [removed, boardId]);
   }
+  if (b.overview !== undefined || b.columns !== undefined) await refreshAutoMeasures(boardId);
   return json(await loadBoard(boardId));
 });
 
