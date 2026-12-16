@@ -1,3 +1,4 @@
+import { sendInstantEmails } from './notify-email';
 // Handoffs between teams, and the company-wide rules that keep them moving.
 import type { PoolClient } from 'pg';
 import { one, q, tx } from './db';
@@ -189,6 +190,7 @@ export async function runTimedRules(force = false) {
       }
     }
   }
+  await sendInstantEmails();
 }
 
 export async function openHandoffCount() {

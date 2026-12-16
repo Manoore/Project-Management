@@ -152,6 +152,16 @@ ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAU
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS manager_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
 -- Microsoft Entra ID sign-in: tenant id and object id of the person, as tid:oid.
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS sso_subject TEXT;
+-- Notification emails: the person's choice (instant, daily, off) or NULL for the company default.
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS email_pref TEXT;
+ALTER TABLE wm_notifications ADD COLUMN IF NOT EXISTS emailed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS wm_notifications_unemailed ON wm_notifications (user_id, created_at) WHERE emailed_at IS NULL;
+CREATE TABLE IF NOT EXISTS wm_email_log (
+  id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  email TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS wm_email_log_created ON wm_email_log (created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS wm_users_sso_subject ON wm_users (sso_subject) WHERE sso_subject IS NOT NULL;
 ALTER TABLE wm_groups ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS wm_rollout (

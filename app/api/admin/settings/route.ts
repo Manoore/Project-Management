@@ -11,6 +11,10 @@ export const PATCH = route(async (req, user) => {
   const b = await body(req);
   const patch: Record<string, unknown> = {};
   if (b.orgName !== undefined) patch.orgName = String(b.orgName).trim().slice(0, 60);
+  if (b.emailDefault !== undefined) {
+    if (!['instant', 'daily', 'off'].includes(String(b.emailDefault))) throw new HttpError(400, 'Choose right away, daily or off');
+    patch.emailDefault = b.emailDefault;
+  }
   if (b.allowSignup !== undefined) patch.allowSignup = b.allowSignup === true;
   if (b.defaultRole !== undefined) {
     if (b.defaultRole !== 'member' && b.defaultRole !== 'viewer') throw new HttpError(400, 'Invalid role');

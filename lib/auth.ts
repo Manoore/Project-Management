@@ -41,7 +41,7 @@ export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const user = await one<User & { off: unknown }>(
-    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id,
+    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id, u.email_pref,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
             (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
@@ -149,10 +149,15 @@ async function sendWithAzure(cfg: { endpoint: string; key: string }, to: string,
     body,
     signal: AbortSignal.timeout(10000),
   });
-  if (r.status !== 202 && !r.ok) throw new Error(`Email provider rejected delivery (${r.status})`);
+  if (r.status !== 202 && !r.ok) throw new MailError(r.status);
 }
 
-export async function sendMail(to: string, subject: string, text: string) {
+/** An email the provider refused, with its HTTP status (429 means slow down and try later). */
+export class MailError extends Error {
+  constructor(public status: number) { super(`Email provider rejected delivery (${status})`); }
+}
+
+async function deliver(to: string, subject: string, text: string) {
   const azure = acsConfig();
   if (azure) return sendWithAzure(azure, to, subject, text);
   const r = await fetch('https://api.resend.com/emails', {
@@ -161,7 +166,21 @@ export async function sendMail(to: string, subject: string, text: string) {
     body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
     signal: AbortSignal.timeout(10000),
   });
-  if (!r.ok) throw new Error(`Email provider rejected delivery (${r.status})`);
+  if (!r.ok) throw new MailError(r.status);
+}
+
+/** Sends one email and records it in the email log admins can see. */
+export async function sendMail(to: string, subject: string, text: string, log: { userId?: number | null; kind: string } = { kind: 'other' }) {
+  const record = (status: string, detail = '') => q(
+    'INSERT INTO wm_email_log (user_id, email, kind, subject, status, detail) VALUES ($1, $2, $3, $4, $5, $6)',
+    [log.userId ?? null, to, log.kind, subject.slice(0, 200), status, detail.slice(0, 200)]).catch(() => {});
+  try {
+    await deliver(to, subject, text);
+  } catch (e) {
+    await record('failed', (e as Error).message);
+    throw e;
+  }
+  await record('sent');
 }
 
 export function siteOrigin(_req?: Request): string | null {

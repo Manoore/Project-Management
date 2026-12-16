@@ -75,6 +75,15 @@ test('show password toggle, change password, and reset link', async ({ page }) =
   await page.locator('.modal').getByRole('button', { name: 'Change password' }).click();
   await expect(page.locator('.modal')).toHaveCount(0);
 
+  // Choose how notifications arrive by email
+  await page.locator('.side-user').click();
+  await page.getByRole('button', { name: 'Email notifications' }).click();
+  await expect(page.getByLabel('Company default (off)')).toBeChecked();
+  await page.getByLabel('Once a day, as a summary').check();
+  await page.locator('.modal').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  expect((await db<{ email_pref: string }>('SELECT email_pref FROM wm_users WHERE email = $1', [email]))[0].email_pref).toBe('daily');
+
   // Reset through a one-time link
   const [{ id }] = await db<{ id: number }>('SELECT id FROM wm_users WHERE email = $1', [email]);
   const token = randomBytes(32).toString('base64url');

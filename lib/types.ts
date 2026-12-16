@@ -23,6 +23,8 @@ export interface User {
   id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number;
   /** Who this person reports to: builds the CEO → VP → director → team chain. */
   manager_id?: number | null;
+  /** Notification emails: their own choice, or null to follow the company default. */
+  email_pref?: EmailPref | null;
   /** A named role an admin made, which limits the features this person can open. */
   custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
   /** Pages an admin turned off for everyone. */
@@ -31,7 +33,9 @@ export interface User {
 /** A role an admin names, such as Clinic manager: whether its people can edit, and which features they can open. */
 export interface CustomRole { id: number; name: string; base: 'member' | 'viewer'; features: Feature[]; people?: number }
 export interface Settings {
-  orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
+  orgName: string; allowSignup: boolean;
+  /** How people get notifications by email unless they choose otherwise. */
+  emailDefault: EmailPref; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
   goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];
   statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
   /** Pages turned off for everyone, admins included, such as during a pilot. */
@@ -45,7 +49,13 @@ export interface GoalDetail { owner_id: number | null; measure: string; target: 
 export interface Location { name: string; region: string }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export type EmailPref = 'instant' | 'daily' | 'off';
+export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
+  { id: 'instant', label: 'Right away' },
+  { id: 'daily', label: 'Once a day, as a summary' },
+  { id: 'off', label: 'Off' },
+];
+export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
