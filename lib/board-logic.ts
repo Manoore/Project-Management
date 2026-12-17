@@ -273,8 +273,9 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   }
   const pos = await c.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM wm_boards WHERE workspace_id = $1', [workspaceId]);
   const b = await c.query<{ id: number }>(
-    'INSERT INTO wm_boards (workspace_id, name, columns, position) VALUES ($1, $2, $3, $4) RETURNING id',
-    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p]);
+    'INSERT INTO wm_boards (workspace_id, name, columns, position, overview) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    // Whoever creates a project owns it until they hand it on.
+    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p, JSON.stringify({ owner_id: userId })]);
   const boardId = b.rows[0].id;
   const groupTitles = sample ? ['This sprint', 'Next up', 'Completed'] : ['To do', 'Later'];
   const groups: number[] = [];

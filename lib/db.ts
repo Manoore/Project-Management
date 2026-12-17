@@ -245,6 +245,18 @@ END $$;
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (
   SELECT 1 FROM wm_boards b JOIN wm_handoffs h ON h.board_id = b.id JOIN wm_users u ON u.id IN (h.from_user, h.to_user)
   WHERE b.workspace_id = w.id AND u.email LIKE '%@demo.loomwork.invalid');
+
+-- Deleted departments, projects, phases and tasks, kept for 30 days with every row they took with them.
+CREATE TABLE IF NOT EXISTS wm_trash (
+  id SERIAL PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
+  workspace_id INTEGER, board_id INTEGER,
+  deleted_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, deleted_by_name TEXT NOT NULL DEFAULT '',
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), data JSONB NOT NULL);
+-- Who deleted, restored or changed what. Never cascades, so it outlives what it describes.
+CREATE TABLE IF NOT EXISTS wm_audit (
+  id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, user_name TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL, detail TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS wm_audit_time ON wm_audit(created_at DESC);
 `;
 
 // Changes whenever SCHEMA does.

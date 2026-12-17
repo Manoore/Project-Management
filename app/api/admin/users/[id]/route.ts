@@ -1,5 +1,6 @@
 import { one, q } from '@/lib/db';
 import { body, id, json, requireAdmin, route, HttpError } from '@/lib/api';
+import { audit } from '@/lib/trash';
 
 async function adminCount() {
   return (await one<{ n: number }>("SELECT COUNT(*) AS n FROM wm_users WHERE role = 'admin'"))?.n ?? 0;
@@ -18,10 +19,14 @@ export const PATCH = route(async (req, user, p) => {
     role = r.base; customId = r.id;
   }
   if (!['admin', 'member', 'viewer'].includes(role)) throw new HttpError(400, 'Invalid role');
-  const target = await one<{ role: string; email: string }>('SELECT role, email FROM wm_users WHERE id = $1', [uid]);
+  const target = await one<{ role: string; email: string; name: string; custom_role_id: number | null }>('SELECT role, email, name, custom_role_id FROM wm_users WHERE id = $1', [uid]);
   if (!target) throw new HttpError(404, 'Person not found');
   if (target.role === 'admin' && role !== 'admin' && (await adminCount()) <= 1) throw new HttpError(400, 'Keep at least one admin');
   await q('UPDATE wm_users SET role = $1, custom_role_id = $2 WHERE id = $3', [role, customId, uid]);
+  if (target.role !== role || (target.custom_role_id ?? null) !== customId) {
+    const named = customId ? (await one<{ name: string }>('SELECT name FROM wm_roles WHERE id = $1', [customId]))?.name : null;
+    await audit(null, user, 'changed role', `${target.name} from ${target.role} to ${named ? `${named} (${role})` : role}`);
+  }
   return json({ ok: true });
 });
 
@@ -29,9 +34,10 @@ export const DELETE = route(async (_req, user, p) => {
   requireAdmin(user);
   const uid = id(p.id);
   if (uid === user.id) throw new HttpError(400, "You can't remove yourself");
-  const target = await one<{ role: string; email: string }>('SELECT role, email FROM wm_users WHERE id = $1', [uid]);
+  const target = await one<{ role: string; email: string; name: string }>('SELECT role, email, name FROM wm_users WHERE id = $1', [uid]);
   if (!target) throw new HttpError(404, 'Person not found');
   if (target.role === 'admin' && (await adminCount()) <= 1) throw new HttpError(400, 'Keep at least one admin');
+  await audit(null, user, 'removed person', `${target.name} (${target.email})`);
   // Remove them from every Person column, then delete the account (their updates stay, unattributed).
   await q(`UPDATE wm_items SET values = (
              SELECT jsonb_object_agg(k, CASE WHEN jsonb_typeof(v) = 'array' THEN COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements(v) x WHERE x <> to_jsonb($1::int)), '[]'::jsonb) ELSE v END)

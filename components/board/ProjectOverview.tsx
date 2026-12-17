@@ -7,6 +7,7 @@ import { hasFeature } from '@/lib/features';
 import { MEASURE_SOURCES } from '@/lib/types';
 import type { Measure, MeasureFrequency, MeasureSource, Overview } from '@/lib/types';
 import { HEALTH, itemState, projectHealth } from '@/lib/health';
+import { canManageProject } from '@/lib/permissions';
 import { Avatar, InlineText } from '../cells';
 import { Icon } from '../Icon';
 import { Modal } from '../Popover';
@@ -43,7 +44,7 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
 
   const person = (key: 'owner_id', label: string) => (
     <label>{label}
-      <select value={ov[key] ?? ''} disabled={readOnly} onChange={(e) => save({ [key]: e.target.value ? Number(e.target.value) : null })}>
+      <select value={ov[key] ?? ''} disabled={readOnly || (!!ov.owner_id && !canManageProject(user, ov.owner_id))} title={ov.owner_id && !canManageProject(user, ov.owner_id) ? 'Only the project owner or an admin can hand the project on' : undefined} onChange={(e) => save({ [key]: e.target.value ? Number(e.target.value) : null })}>
         <option value="">Not set</option>
         {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
       </select>
@@ -138,10 +139,10 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
         )}
       </section>
       {editing && <MeasureDialog m={editing} hasClinics={ov.locations.length > 0} isNew={!ov.measures.some((x) => x.id === editing.id)} onSave={saveMeasure} onRemove={removeMeasure} onClose={() => setEditing(null)} />}
-      {!readOnly && (
+      {!readOnly && canManageProject(user, ov.owner_id) && (
         <section className="ov-card ov-danger">
           <div className="row gap"><div className="grow"><h3><Icon name="trash" size={15} />Delete project</h3>
-            <p className="muted small">Removes this project with all its tasks, phases and measures. This can&apos;t be undone.</p></div>
+            <p className="muted small">Removes this project with all its tasks, phases and measures. It goes to the trash, where an admin can restore it for 30 days.</p></div>
             <button className="btn danger" onClick={onDelete}>Delete project</button>
           </div>
         </section>
