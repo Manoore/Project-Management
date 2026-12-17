@@ -666,6 +666,21 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-card tr', { hasText: 'Clinics live' })).toContainText('2 of 2');
   await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
+
+  // One workbook, one project per tab; a tab with no project (Lists) is skipped
+  await page.locator('.sidebar .new-project').click();
+  const many = page.getByRole('dialog', { name: 'New project' });
+  await many.getByRole('button', { name: 'Import from Excel' }).click();
+  await many.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-projects.xlsx');
+  await expect(many.getByText('2 projects in this file')).toBeVisible();
+  await expect(many.getByText('skipped tab with no project: Lists')).toBeVisible();
+  await expect(many.getByLabel('What will be created: Second clinic rollout')).toContainText('2 phases, 6 tasks and 2 subtasks');
+  await expect(many.getByLabel('Department for Imported clinic rollout')).toBeVisible();
+  await many.getByRole('button', { name: 'Create 2 projects' }).click();
+  await expect(many.getByText('2 projects created.')).toBeVisible();
+  await many.getByRole('link', { name: 'Second clinic rollout' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  await expect(page.locator('.table-view')).toContainText('Order posters');
 });
 
 test('reporting line, company goal owners, phase owners and My org', async ({ page }) => {
