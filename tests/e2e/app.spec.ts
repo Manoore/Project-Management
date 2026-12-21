@@ -800,3 +800,51 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.getByText('Project owner')).toBeVisible();
   await expect(page.getByText('Sponsor', { exact: true })).toHaveCount(0);
 });
+
+test('watch a project without owning it, and keep watching after handing it over', async ({ browser }) => {
+  const owner = await browser.newPage();
+  await signUp(owner, 'Olive Owner', `olive-${stamp}@example.com`);
+  const watcher = await browser.newPage();
+  await signUp(watcher, 'Wes Watcher', `wes-${stamp}@example.com`);
+  const me = async (p: Page) => (await (await p.request.get('/api/me')).json()) as { user: { id: number }; workspaces: { id: number }[] };
+  const olive = await me(owner);
+  const wes = (await me(watcher)).user.id;
+
+  // Olive owns a project with one task
+  const { id: boardId } = await (await owner.request.post('/api/boards', { data: { workspace_id: olive.workspaces[0].id, name: `Watched ${stamp}` } })).json();
+  await owner.request.patch(`/api/boards/${boardId}`, { data: { overview: { owner_id: olive.user.id } } });
+  const data = await (await owner.request.get(`/api/boards/${boardId}`)).json();
+  const status = data.board.columns.find((c: { type: string }) => c.type === 'status');
+  const doneLabel = status.labels.find((l: { done?: boolean }) => l.done).id;
+  const task = await (await owner.request.post('/api/items', { data: { board_id: boardId, group_id: data.groups[0].id, name: 'Order the signs' } })).json();
+
+  // Wes watches it: it shows on his My projects, under Watching
+  await watcher.goto(`/boards/${boardId}`);
+  await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(watcher.getByRole('button', { name: 'Watching / 1' })).toBeVisible();
+  await watcher.goto('/projects');
+  const row = watcher.locator('tr', { hasText: `Watched ${stamp}` });
+  await expect(row).toContainText('Watching');
+  await expect(watcher.locator('.co-stat', { hasText: 'Watching' }).locator('strong')).toHaveText('1');
+
+  // Updates and finished tasks reach him
+  await owner.request.post(`/api/items/${task.id}/updates`, { data: { body: 'Quote approved' } });
+  await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [status.id]: doneLabel } } });
+  const texts = async (p: Page) => ((await (await p.request.get('/api/notifications')).json()) as { text: string }[]).map((n) => n.text);
+  expect(await texts(watcher)).toEqual(expect.arrayContaining([
+    `Olive Owner posted an update on "Order the signs" in Watched ${stamp}`,
+    `Olive Owner finished "Order the signs" in Watched ${stamp}`,
+  ]));
+  expect((await texts(owner)).some((t) => t.includes('Order the signs'))).toBe(false);
+
+  // Olive hands the project to Wes: he is told, and she keeps watching it
+  await owner.request.patch(`/api/boards/${boardId}`, { data: { overview: { owner_id: wes } } });
+  expect(await texts(watcher)).toContain(`Olive Owner made you the owner of Watched ${stamp}`);
+  await owner.goto('/projects');
+  await expect(owner.locator('tr', { hasText: `Watched ${stamp}` })).toContainText('Watching');
+
+  // Wes stops watching
+  await watcher.goto(`/boards/${boardId}`);
+  await watcher.getByRole('button', { name: /^Watching/ }).click();
+  await expect(watcher.getByRole('button', { name: 'Watch / 1' })).toBeVisible();
+});

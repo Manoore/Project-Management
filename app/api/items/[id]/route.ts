@@ -1,5 +1,6 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
+import { notifyWatchersOfStatus } from '@/lib/watchers';
 import { cleanValue, describeValue, loadBoard, notifyNewAssignees, notifyUnblocked, runAutomations, syncDoneAt, userNames } from '@/lib/board-logic';
 import { afterStatusChange, cleanHandoffPlan } from '@/lib/handoffs';
 import { getSettings } from '@/lib/auth';
@@ -96,6 +97,7 @@ export const PATCH = route(async (req, user, p) => {
         await notifyNewAssignees(c, board, updated, col, before, after, user.id, user.name);
         await runAutomations(c, board, updated, { type: 'changed', columnId: colId, before, after }, user.id);
         await afterStatusChange(c, board, updated, colId, before, user.id, user.name);
+        await notifyWatchersOfStatus(c, board, updated, colId, before, user.id, user.name);
       }
       await syncDoneAt(c, board, [itemId]);
       if (!(cur as Item & { done_at?: string | null }).done_at) await notifyUnblocked(c, board, itemId, user.id);

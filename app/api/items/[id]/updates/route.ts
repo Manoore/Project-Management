@@ -1,6 +1,7 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { loadBoard } from '@/lib/board-logic';
+import { notifyWatchers } from '@/lib/watchers';
 import type { Item, Update } from '@/lib/types';
 
 export const POST = route(async (req, user, p) => {
@@ -19,6 +20,8 @@ export const POST = route(async (req, user, p) => {
     for (const uid of people) {
       await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1,$2,$3,$4)', [uid, itemId, board.id, `${user.name} posted an update on "${item.name}"`]);
     }
+    // People watching the project hear about it too, once.
+    await notifyWatchers(c, board.id, itemId, `${user.name} posted an update on "${item.name}" in ${board.name}`, [...people, user.id]);
     return u;
   });
   return json(update, 201);

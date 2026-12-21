@@ -55,6 +55,7 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
 .btn.primary:hover { background: var(--accent-2); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover, .btn.ghost.on { background: var(--accent-soft); color: var(--accent-2); }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-2); }
 .btn.danger { color: var(--danger); border-color: #f1c6ca; }
 .btn.danger:hover { background: #fdf0f1; }
 .btn.wide { width: 100%; justify-content: center; height: 40px; }
@@ -806,7 +807,7 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .sub-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 1px 7px; cursor: pointer; white-space: nowrap; }
 .sub-chip:hover { border-color: var(--accent); color: var(--accent-2); }
 .sub-chip.all { color: var(--accent-2); background: var(--accent-soft); border-color: transparent; }
-.my-stats { grid-template-columns: repeat(4, 1fr); }
+.my-stats { grid-template-columns: repeat(5, 1fr); }
 .my-stats .co-stat { font: inherit; cursor: pointer; }
 .empty-mine { padding: 20px; }
 .wrap { flex-wrap: wrap; }

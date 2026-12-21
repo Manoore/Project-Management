@@ -9,9 +9,9 @@ import { useApp } from './Shell';
 import { shortDate } from './util';
 import { myOrg } from '@/lib/org';
 
-type Show = 'all' | 'owned' | 'overdue' | 'attention';
+type Show = 'all' | 'owned' | 'watching' | 'overdue' | 'attention';
 
-/** The projects you own or have tasks in, laid out like Company view. Everyone sees this page. */
+/** The projects you own, have tasks in or watch, laid out like Company view. Everyone sees this page. */
 export function MyProjectsView() {
   const { user, users } = useApp();
   const [projects, setProjects] = useState<MyProject[] | null>(null);
@@ -30,10 +30,11 @@ export function MyProjectsView() {
 
   const sum = (f: (p: MyProject) => number) => projects.reduce((s, p) => s + f(p), 0);
   const needs = (p: MyProject) => p.health.status === 'behind' || p.health.status === 'at_risk';
-  const list = projects.filter((p) => show === 'all' || (show === 'owned' ? p.owned : show === 'overdue' ? p.mine.overdue > 0 : needs(p)));
+  const list = projects.filter((p) => show === 'all' || (show === 'owned' ? p.owned : show === 'watching' ? p.watching : show === 'overdue' ? p.mine.overdue > 0 : needs(p)));
   const stats: { id: Show; n: number; label: string; hint: string; warn?: boolean }[] = [
-    { id: 'all', n: projects.length, label: org ? 'My org\'s projects' : 'My projects', hint: org ? `You and ${orgSize} ${orgSize === 1 ? 'person' : 'people'} under you` : 'You own them or have tasks in them' },
+    { id: 'all', n: projects.length, label: org ? 'My org\'s projects' : 'My projects', hint: org ? `You and ${orgSize} ${orgSize === 1 ? 'person' : 'people'} under you` : 'You own, work on or watch them' },
     { id: 'owned', n: projects.filter((p) => p.owned).length, label: org ? 'Owned by my org' : 'I own', hint: org ? 'A project or a phase is owned by your org' : 'You own the project or a phase in it' },
+    { id: 'watching', n: projects.filter((p) => p.watching).length, label: 'Watching', hint: 'Projects you follow' },
     { id: 'overdue', n: sum((p) => p.mine.overdue), label: org ? 'Overdue in my org' : 'My overdue tasks', hint: `${sum((p) => p.mine.open)} open tasks on ${org ? 'your org' : 'me'}`, warn: sum((p) => p.mine.overdue) > 0 },
     { id: 'attention', n: projects.filter(needs).length, label: 'Need attention', hint: 'At risk or behind' },
   ];
@@ -48,7 +49,7 @@ export function MyProjectsView() {
           </div>
         )}
       </div>
-      <p className="muted co-intro">Hi {user.name.split(' ')[0]}. These are the projects you own or have tasks in. Status comes from the tasks.</p>
+      <p className="muted co-intro">Hi {user.name.split(' ')[0]}. These are the projects you own, have tasks in or watch. Status comes from the tasks.</p>
       <div className="co-stats my-stats">
         {stats.map((s) => (
           <button key={s.id} className={`co-stat ${show === s.id ? 'on' : ''}`} aria-pressed={show === s.id} onClick={() => setShow(show === s.id ? 'all' : s.id)}>
@@ -59,7 +60,7 @@ export function MyProjectsView() {
       {projects.length === 0 ? (
         <section className="co-goal empty-mine">
           <h2>No projects yet</h2>
-          <p className="muted">When someone makes you a project owner or gives you a task, the project shows up here.{user.role !== 'viewer' && ' You can also start one with New project in the sidebar.'}</p>
+          <p className="muted">When someone makes you a project owner or gives you a task, or you click Watch on a project, it shows up here.{user.role !== 'viewer' && ' You can also start one with New project in the sidebar.'}</p>
           <p><Link href="/help">How projects work →</Link></p>
         </section>
       ) : (
@@ -71,7 +72,7 @@ export function MyProjectsView() {
                 <tr key={p.id}>
                   <td>
                     <Link href={`/boards/${p.id}?view=overview`} className="co-name">{p.name}</Link>
-                    <span className="muted small">{[p.owned && !org ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.workspace, p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
+                    <span className="muted small">{[p.owned && !org ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.watching && !p.owned ? 'Watching' : '', p.workspace, p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
                   </td>
                   <td><HealthPill status={p.health.status} />{p.health.reasons[0] && <span className="muted small co-reason">{p.health.reasons[0]}</span>}</td>
                   <td>

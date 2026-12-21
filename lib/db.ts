@@ -183,6 +183,13 @@ CREATE TABLE IF NOT EXISTS wm_subtasks (
   assignee INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, due DATE,
   position DOUBLE PRECISION NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE INDEX IF NOT EXISTS wm_subtasks_item ON wm_subtasks(item_id);
+-- People who follow a project without owning it or having tasks in it: it shows on their My projects and they hear about its updates.
+CREATE TABLE IF NOT EXISTS wm_watchers (
+  board_id INTEGER NOT NULL REFERENCES wm_boards(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES wm_users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (board_id, user_id));
+CREATE INDEX IF NOT EXISTS wm_watchers_user ON wm_watchers(user_id);
 -- The earliest account is the admin when nobody else is.
 UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND NOT EXISTS (SELECT 1 FROM wm_users WHERE role = 'admin');
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);

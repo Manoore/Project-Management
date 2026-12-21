@@ -3,7 +3,7 @@ import { askConfirm, askText } from '../dialogs';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { Column, Item } from '@/lib/types';
-import { api, attempt } from '../api';
+import { api, attempt, toast } from '../api';
 import { Icon } from '../Icon';
 import { Popover } from '../Popover';
 import { Avatar, InlineText, LabelPill } from '../cells';
@@ -117,6 +117,7 @@ export function BoardView({ id }: { id: number }) {
         <div className="board-title-row">
           <h1><InlineText value={data.board.name} onSave={async (name) => { await b.saveBoard({ name }); reload(); }} /></h1>
           <div className="row gap">
+            <WatchButton boardId={id} watchers={data.watchers ?? []} />
             {user.role === 'admin' && <button className="btn" onClick={() => setShowAuto(true)}><Icon name="bolt" />Automate{data.automations.length ? ` / ${data.automations.length}` : ''}</button>}
             <button className="icon-btn" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="Board menu"><Icon name="dots" /></button>
           </div>
@@ -220,4 +221,28 @@ function exportCsv(columns: Column[], items: Item[], name: string, users: { id: 
   a.download = `${name.replace(/[^\w -]/g, '')}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/** Follow a project without owning it: it stays on My projects and its updates come to you. */
+function WatchButton({ boardId, watchers }: { boardId: number; watchers: number[] }) {
+  const { user, users } = useApp();
+  const [list, setList] = useState(watchers);
+  useEffect(() => setList(watchers), [watchers]);
+  const [busy, setBusy] = useState(false);
+  const on = list.includes(user.id);
+  const names = list.map((u) => (u === user.id ? 'You' : users.find((x) => x.id === u)?.name)).filter(Boolean).join(', ');
+  const toggle = async () => {
+    setBusy(true);
+    if (await attempt(api(`/boards/${boardId}/watch`, on ? 'DELETE' : 'POST'))) {
+      setList(on ? list.filter((u) => u !== user.id) : [...list, user.id]);
+      toast(on ? 'You stopped watching this project' : 'Watching: it stays on My projects and its updates come to you');
+    }
+    setBusy(false);
+  };
+  return (
+    <button className={`btn ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy} onClick={toggle}
+      title={list.length ? `Watching: ${names}` : 'Keep this project on My projects and get its updates, without owning it'}>
+      <Icon name="eye" />{on ? 'Watching' : 'Watch'}{list.length ? ` / ${list.length}` : ''}
+    </button>
+  );
 }

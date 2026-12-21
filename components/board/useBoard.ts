@@ -5,7 +5,7 @@ import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
-export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
+export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[]; watchers?: number[] }
 export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[] };
 
 const TITLES: Record<ColumnType, string> = {

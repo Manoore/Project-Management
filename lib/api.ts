@@ -25,8 +25,8 @@ export function route(fn: (req: Request, user: User, params: Record<string, stri
       try {
         const user = await currentUser();
         if (!user) res = json({ error: 'Please sign in' }, 401);
-        // Viewers can look at everything but change only their own account and notifications.
-        else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications|me)\//.test(new URL(req.url).pathname + '/')) {
+        // Viewers can look at everything but change only their own account, notifications and the projects they watch.
+        else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications|me)\/|^\/api\/boards\/\d+\/watch\/$/.test(new URL(req.url).pathname + '/')) {
           res = json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
         } else {
           res = await fn(req, user, (await ctx?.params) ?? {});

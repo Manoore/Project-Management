@@ -10,7 +10,7 @@ export interface CompanyProject {
   health: ProjectHealth; measure: (Measure & { stale: boolean }) | null; measureCount: number;
 }
 /** A project on My projects: one the person owns or has tasks in, with their own open and overdue counts. */
-export interface MyProject extends CompanyProject { owned: boolean; mine: { open: number; overdue: number } }
+export interface MyProject extends CompanyProject { owned: boolean; watching: boolean; mine: { open: number; overdue: number } }
 export interface Attention { board_id: number; kind: 'behind' | 'stuck' | 'stale' | 'no_measure' | 'handoff'; title: string; detail: string; href: string }
 export interface DepartmentRow { name: string; projects: number; open: number; overdue: number; stuck: number; behind: number }
 export interface CompanyData {
