@@ -92,7 +92,14 @@ export interface Item {
   handoff?: HandoffPlan | null;
   /** Tasks in the same project that must be done before this one can start. */
   depends_on?: number[];
+  /** A repeating task: when it is done, the next one is made with the next due date. */
+  repeat?: Repeat | null;
 }
+export type Repeat = 'daily' | 'weekly' | 'monthly' | 'quarterly';
+export const REPEATS: { id: Repeat; label: string; short: string }[] = [
+  { id: 'daily', label: 'Every day', short: 'Daily' }, { id: 'weekly', label: 'Every week', short: 'Weekly' },
+  { id: 'monthly', label: 'Every month', short: 'Monthly' }, { id: 'quarterly', label: 'Every quarter', short: 'Quarterly' },
+];
 /** Set on a task that needs another team to confirm it once it is done. */
 export interface HandoffPlan { to_user: number | null; to_team: string; ask: string; due_days: number }
 export type HandoffStatus = 'open' | 'confirmed' | 'not_right';

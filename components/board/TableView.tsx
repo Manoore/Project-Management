@@ -3,7 +3,7 @@ import { useApp } from '../Shell';
 import { askConfirm, askText } from '../dialogs';
 import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
-import { COLUMN_TYPES, PALETTE } from '@/lib/types';
+import { COLUMN_TYPES, PALETTE, REPEATS } from '@/lib/types';
 import { Icon } from '../Icon';
 import { Popover } from '../Popover';
 import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
@@ -97,6 +97,11 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
               <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
             </button>
+            {i.repeat && (
+              <button className="repeat-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} repeats ${REPEATS.find((r) => r.id === i.repeat)?.label.toLowerCase()}`} title="Repeats: the next one is made when this is done">
+                ↻ {REPEATS.find((r) => r.id === i.repeat)?.short}
+              </button>
+            )}
             {waiting(i) > 0 && (
               <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
                 <Icon name="link" size={13} />Waits on {waiting(i)}

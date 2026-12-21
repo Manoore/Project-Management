@@ -1,7 +1,8 @@
 'use client';
 import { askConfirm, askText } from '../dialogs';
 import { useCallback, useEffect, useState } from 'react';
-import type { Activity, HandoffPlan, Item, Update } from '@/lib/types';
+import type { Activity, HandoffPlan, Item, Repeat, Update } from '@/lib/types';
+import { REPEATS } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
@@ -112,6 +113,11 @@ export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: Boa
                   </span>
                 </div>
               ))}
+              <span className="info-label">Repeats</span>
+              <select aria-label="Repeats" value={item.repeat ?? ''} onChange={(e) => b.updateItem(item.id, { repeat: (e.target.value || null) as Repeat | null })}>
+                <option value="">Does not repeat</option>
+                {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
               <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>

@@ -648,7 +648,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await page.locator('.sidebar .new-project').click();
   const dlg = page.getByRole('dialog', { name: 'New project' });
   await dlg.getByRole('button', { name: 'Import from Excel' }).click();
-  await expect(dlg.getByRole('link', { name: 'Download sample Excel' })).toHaveAttribute('href', '/loomwork-project-sheet.xlsx');
+  await expect(dlg.getByRole('link', { name: 'Download sample Excel' })).toHaveAttribute('href', '/planascend-project-sheet.xlsx');
   await dlg.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-project.xlsx');
   const summary = dlg.getByLabel('What will be created');
   await expect(summary).toContainText('Imported clinic rollout');
@@ -681,6 +681,25 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await many.getByRole('link', { name: 'Second clinic rollout' }).click();
   await page.waitForURL(/\/boards\/\d+/);
   await expect(page.locator('.table-view')).toContainText('Order posters');
+  // The sample sheet itself imports: phases written once, a Notes column, repeating tasks
+  await page.locator('.sidebar .new-project').click();
+  const sample = page.getByRole('dialog', { name: 'New project' });
+  await sample.getByRole('button', { name: 'Import from Excel' }).click();
+  await sample.getByLabel('Project sheet (.xlsx)').setInputFiles('public/planascend-project-sheet.xlsx');
+  await expect(sample.getByLabel('What will be created')).toContainText('4 phases');
+  await sample.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  await expect(page.locator('.group-head', { hasText: '4 Keep it working' }).first()).toBeVisible();
+  await expect(page.locator('.table-view')).toContainText('Legal reviewed the opt-out line');
+  const weekly = page.locator('.grid-row.item', { hasText: 'Weekly report by clinic' });
+  await expect(weekly).toHaveCount(1);
+  await expect(weekly.locator('.repeat-chip')).toHaveText('↻ Weekly');
+  await weekly.locator('.cell-status').first().click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
+  // Done makes the next one, a week on, back at the start
+  await expect(weekly).toHaveCount(2);
+  await expect(weekly.filter({ hasNotText: 'Jan 8, 2027' })).toHaveCount(1);
 });
 
 test('reporting line, company goal owners, phase owners and My org', async ({ page }) => {

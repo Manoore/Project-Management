@@ -189,6 +189,10 @@ CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, re
 -- Tasks this task waits on (linked steps), all in the same project.
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS depends_on INTEGER[] NOT NULL DEFAULT '{}';
 
+-- Repeating tasks: how often, and the next task made when this one was done (so it is made once).
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeat TEXT;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeated_to INTEGER REFERENCES wm_items(id) ON DELETE SET NULL;
+
 -- When a task was marked done, for on-time scores.
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
 -- Tasks already done before this was tracked count as done when they were last changed.

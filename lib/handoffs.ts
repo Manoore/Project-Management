@@ -7,6 +7,7 @@ import { getSettings } from './auth';
 import { loadBoard, notifyUnblocked, syncDoneAt } from './board-logic';
 import { isBlockedLabel, itemState, todayISO } from './health';
 import { routeAllows } from './handoff-access';
+import { repeatTask } from './repeat';
 import type { Board, CellValue, Handoff, HandoffPlan, Item } from './types';
 
 export function cleanHandoffPlan(input: unknown): HandoffPlan | null {
@@ -53,6 +54,8 @@ export async function afterStatusChange(c: PoolClient, board: Board, item: Item,
   if (col?.type !== 'status' || board.columns.find((x) => x.type === 'status')?.id !== colId) return;
   const wasDone = !!col.labels?.find((l) => l.id === before)?.done;
   if (wasDone || !itemState(board.columns, item).done) return;
+  // A repeating task makes its next one.
+  await repeatTask(c, board, item.id, actorId);
 
   // A confirmation task was finished on the board: that confirms the handoff.
   const open = (await c.query<Handoff>("SELECT * FROM wm_handoffs WHERE confirm_item_id = $1 AND status = 'open'", [item.id])).rows[0];
