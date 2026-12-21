@@ -97,7 +97,9 @@ export const PATCH = route(async (req, user, p) => {
         await notifyNewAssignees(c, board, updated, col, before, after, user.id, user.name);
         await runAutomations(c, board, updated, { type: 'changed', columnId: colId, before, after }, user.id);
         await afterStatusChange(c, board, updated, colId, before, user.id, user.name);
-        await notifyWatchersOfStatus(c, board, updated, colId, before, user.id, user.name);
+        // Automations may have moved the status on: tell watchers about where the task ended up.
+        const final = (await c.query<Item>('SELECT * FROM wm_items WHERE id = $1', [itemId])).rows[0] ?? updated;
+        await notifyWatchersOfStatus(c, board, final, colId, before, user.id, user.name);
       }
       await syncDoneAt(c, board, [itemId]);
       if (!(cur as Item & { done_at?: string | null }).done_at) await notifyUnblocked(c, board, itemId, user.id);

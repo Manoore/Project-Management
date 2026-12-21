@@ -106,6 +106,8 @@ export function useBoard(boardId: number) {
     const b = await attempt(api<Board>(`/boards/${boardId}`, 'PATCH', { overview: patch }));
     if (seq !== overviewSeq.current) return b;
     if (b) patchLocal((d) => ({ ...d, board: { ...d.board, overview: b.overview } })); else load();
+    // Handing your project to someone else makes you a watcher on the server: pick that up for the Watch button.
+    if (b && 'owner_id' in patch) load();
     return b;
   }, [boardId, load]);
 

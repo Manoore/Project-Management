@@ -8,7 +8,7 @@ export async function addWatcher(c: PoolClient, boardId: number, userId: number)
 }
 
 /** Tells everyone watching a project about something on one of its tasks, except the person who did it and anyone already told. */
-export async function notifyWatchers(c: PoolClient, boardId: number, itemId: number | null, text: string, skip: Iterable<number> = []) {
+export async function notifyWatchers(c: PoolClient, boardId: number, itemId: number | null, text: string, skip: Iterable<number | null> = []) {
   const left = new Set(skip);
   const { rows } = await c.query<{ user_id: number }>('SELECT user_id FROM wm_watchers WHERE board_id = $1', [boardId]);
   for (const { user_id } of rows) {

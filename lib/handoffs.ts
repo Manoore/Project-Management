@@ -1,6 +1,7 @@
 import { sendInstantEmails } from './notify-email';
 // Handoffs between teams, and the company-wide rules that keep them moving.
 import type { PoolClient } from 'pg';
+import { notifyWatchers } from './watchers';
 import { one, q, tx } from './db';
 import { HttpError } from './api';
 import { getSettings } from './auth';
@@ -124,12 +125,14 @@ export async function answerHandoff(handoffId: number, answer: 'confirm' | 'not_
     if (h.confirm_item_id) await setStatus(c, board, h.confirm_item_id, 'done', userId);
     if (answer === 'confirm') {
       await notify(c, h.from_user, board, h.item_id, `${userName} confirmed: ${h.ask}`);
+      await notifyWatchers(c, board.id, h.item_id, `${userName} confirmed "${h.ask}" in ${board.name}`, [userId, h.from_user]);
     } else {
       // Send the original task back so the sending team can fix it and finish it again.
       await setStatus(c, board, h.item_id, 'stuck', userId);
       await c.query('INSERT INTO wm_updates (item_id, user_id, body) VALUES ($1, $2, $3)',
         [h.item_id, userId, `Not right yet${note ? `: ${note}` : ''}. Finish this task again once it is fixed and it goes back for confirmation.`]);
       await notify(c, h.from_user, board, h.item_id, `${userName} says "${h.ask}" is not right yet${note ? `: ${note}` : ''}`);
+      await notifyWatchers(c, board.id, h.item_id, `${userName} sent "${h.ask}" back as not right yet in ${board.name}`, [userId, h.from_user]);
     }
     return h.id;
   });
