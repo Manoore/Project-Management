@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { createBoardShell, defaultColumn, newId, syncDoneAt } from './board-logic';
 import { routeAllows } from './handoff-access';
 import { scopedLocations } from './scope';
+import { parseRepeat } from './repeat';
 import type { Column, HandoffPlan, Label, Measure, MeasureFrequency, MeasureSource, Overview, ProjectScope, Settings } from './types';
 import { EMPTY_OVERVIEW, PALETTE } from './types';
 
@@ -11,7 +12,7 @@ export type Cell = string | number | boolean | null;
 
 export interface SheetTask {
   row: number; phase: string; name: string; parent: string; owner: string; due: string; status: string; priority: string;
-  est: number | null; actual: number | null; checker: string; confirm: string; waits: string; marks: Record<string, string>;
+  est: number | null; actual: number | null; checker: string; confirm: string; waits: string; notes: string; repeat: string; marks: Record<string, string>;
 }
 export interface SheetMeasure { name: string; target: string; baseline: string; current: string; frequency: string; who: string; source: string }
 export interface SheetProject {
@@ -61,6 +62,7 @@ const TASK_COLS: Record<string, keyof SheetTask> = {
   phase: 'phase', stage: 'phase', task: 'name', step: 'name', 'subtask of': 'parent', owner: 'owner', 'who owns it': 'owner',
   'due date': 'due', status: 'status', priority: 'priority', 'est. hours': 'est', 'hours planned': 'est', 'actual hours': 'actual',
   'hours it took': 'actual', 'who checks it': 'checker', 'what they confirm': 'confirm', 'how we know it is done': 'confirm', 'waits on': 'waits',
+  notes: 'notes', note: 'notes', comments: 'notes', repeats: 'repeat', repeat: 'repeat',
 };
 const MEASURE_COLS: Record<string, keyof SheetMeasure> = {
   'what you will measure': 'name', 'what we measure': 'name', goal: 'target', target: 'target', 'where it started': 'baseline', today: 'baseline',
@@ -114,7 +116,7 @@ export function parseSheet(rows: Cell[][]): { project: SheetProject; errors: str
     }
     if (section === 'tasks') {
       const t: SheetTask = { row: i + 1, phase: '', name: '', parent: '', owner: '', due: '', status: '', priority: '', est: null, actual: null,
-        checker: '', confirm: '', waits: '', marks: {} };
+        checker: '', confirm: '', waits: '', notes: '', repeat: '', marks: {} };
       cols.forEach((c, j) => {
         if (!c) return;
         const f = TASK_COLS[c.toLowerCase()];
@@ -208,6 +210,7 @@ export function planImport(rows: Cell[][], people: Person[], settings: Settings,
     if (t.parent && !tops.has(key(t.parent))) { warnings.push(`Row ${t.row}: main task "${t.parent}" not found, so "${t.name}" is added as a task`); t.parent = ''; }
     names.add(key(t.name));
     who(t.owner); who(t.checker);
+    if (t.repeat && parseRepeat(t.repeat) === undefined) warnings.push(`Row ${t.row}: "${t.repeat}" is not a repeat we know (Daily, Weekly, Monthly or Quarterly), so "${t.name}" will not repeat`);
   }
   for (const t of p.tasks) {
     for (const w of list(t.waits)) if (!names.has(key(w))) warnings.push(`Row ${t.row}: "${t.name}" waits on "${w}", which is not a task in the sheet`);
@@ -248,6 +251,9 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
     columns.push(prio);
   }
   columns.push(est, act);
+  // Notes get their own column only when the sheet has some.
+  const notes = p.tasks.some((t) => t.notes) ? { ...defaultColumn('text', 'Notes'), width: 260 } : undefined;
+  if (notes) columns.push(notes);
   const boardId = await createBoardShell(c, workspaceId, p.name.slice(0, 80), columns, plan.overview, p.description);
 
   const label = (labels: Label[] | undefined, v: string, fallback: string | null) => {
@@ -280,6 +286,7 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
       [date.id]: t.due || null, [est.id]: t.est, [act.id]: t.actual,
     };
     if (prio) values[prio.id] = label(prio.labels, t.priority, null);
+    if (notes && t.notes) values[notes.id] = t.notes.slice(0, 2000);
     const checker = t.checker ? plan.people.get(t.checker) : null;
     let handoff: HandoffPlan | null = null;
     if (checker) {
@@ -290,8 +297,8 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
     }
     const groupId = groups.get(t.phase)!;
     const r = await c.query<{ id: number }>(
-      'INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
-      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, null, handoff ? JSON.stringify(handoff) : null]);
+      'INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, repeat) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id',
+      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, null, handoff ? JSON.stringify(handoff) : null, parseRepeat(t.repeat) ?? null]);
     const itemId = r.rows[0].id;
     all.push(itemId); rowIds.push(itemId);
     if (!ids.has(key(t.name))) ids.set(key(t.name), itemId);

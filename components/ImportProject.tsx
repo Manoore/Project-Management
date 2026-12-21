@@ -75,7 +75,7 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
         <label className="grow">Project sheet (.xlsx)
           <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => read(e.target.files?.[0])} />
         </label>
-        <a className="btn" href="/loomwork-project-sheet.xlsx" download="PlanAscend project sheet.xlsx"><Icon name="down" />Download sample Excel</a>
+        <a className="btn" href="/planascend-project-sheet.xlsx" download="PlanAscend project sheet.xlsx"><Icon name="down" />Download sample Excel</a>
       </div>
       {busy && !preview && <p className="muted small">Reading {file}…</p>}
       {preview && (
