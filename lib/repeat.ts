@@ -1,7 +1,7 @@
 // Repeating tasks: when one is done, the next one is made with the next due date.
 import type { PoolClient } from 'pg';
 import { HttpError } from './api';
-import { todayISO } from './health';
+import { hoursColumns, todayISO } from './health';
 import { REPEATS, type Board, type CellValue, type Item, type Repeat } from './types';
 
 export function cleanRepeat(v: unknown): Repeat | null {
@@ -38,7 +38,8 @@ function step(date: string, r: Repeat): string {
 export function nextDue(due: string | null, r: Repeat, today = todayISO()): string {
   let next = step(due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : today, r);
   for (let i = 0; next <= today && i < 400; i++) next = step(next, r);
-  return next;
+  // Long overdue: start again from today rather than stepping on for years.
+  return next <= today ? step(today, r) : next;
 }
 
 /**
@@ -51,10 +52,12 @@ export async function repeatTask(c: PoolClient, board: Board, itemId: number, ac
   if (!item?.repeat || item.repeated_to) return null;
   const status = board.columns.find((x) => x.type === 'status');
   const date = board.columns.find((x) => x.type === 'date');
+  const actual = hoursColumns(board.columns).actual;
   const fresh = (values: Record<string, CellValue>, due: string | null) => {
     const v: Record<string, CellValue> = { ...values };
     if (status) v[status.id] = status.labels?.find((l) => !l.done)?.id ?? null;
     for (const col of board.columns) if (col.role === 'actual') delete v[col.id];
+    if (actual) delete v[actual.id];
     if (date) v[date.id] = due;
     return v;
   };
