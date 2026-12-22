@@ -36,13 +36,18 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
     for (const l of cols) { const s = marks.get(`${id}|${l}`); if (s) done++; if (s === 'done') confirm++; }
     return { done, confirm };
   };
+  // When some tasks are marked "Track at each clinic", only those (and their subtasks) are clinic
+  // steps; the rest are corporate tasks. With none marked, every task is a clinic step.
+  const byId = new Map(data.items.map((i) => [i.id, i]));
+  const anyMarked = data.items.some((i) => i.per_clinic);
+  const clinicTask = (i: (typeof data.items)[number]) => !anyMarked || !!i.per_clinic || !!(i.parent_id && byId.get(i.parent_id)?.per_clinic);
   // Confirmation and training tasks are follow-ups, not rollout action items.
-  const shown = items.filter((i) => !/^(Confirm|Training): /.test(i.name) && (!onlyOpen || rowStats(i.id).done < cols.length));
+  const shown = items.filter((i) => clinicTask(i) && !/^(Confirm|Training): /.test(i.name) && (!onlyOpen || rowStats(i.id).done < cols.length));
 
   // Compliance: the share of action steps each clinic has done. A main task with subtasks is
   // counted through its subtasks, so a checklist isn't counted twice.
   // Scored from every task in the project, so a search or filter on the table doesn't change the score.
-  const steps = data.items.filter((i) => !/^(Confirm|Training): /.test(i.name) && !data.items.some((k) => k.parent_id === i.id));
+  const steps = data.items.filter((i) => clinicTask(i) && !/^(Confirm|Training): /.test(i.name) && !data.items.some((k) => k.parent_id === i.id));
   const goal = ov.compliance_goal || 90;
   const score = (l: string) => {
     if (!steps.length) return null;
@@ -136,6 +141,9 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
         </table>
       </div>
       <p className="muted small">Click a cell once when a location has done it, and again when its manager confirms it. A third click clears it. A clinic&apos;s compliance is the share of action steps it has done; the goal is set on the Overview.</p>
+      <p className="muted small">{anyMarked
+        ? 'Only tasks marked "Track at each clinic" are shown and scored here. The rest are corporate tasks and stay on the Table.'
+        : 'Every task shows here. To keep corporate tasks in the same project, open each clinic task and turn on "Track at each clinic"; then only those show here.'}</p>
     </div>
   );
 }

@@ -118,6 +118,11 @@ export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: Boa
                 <option value="">Does not repeat</option>
                 {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </select>
+              {(data.board.overview.scope || data.board.overview.locations.length > 0) && <>
+                <span className="info-label">Clinics</span>
+                <label className="row gap-s small"><input type="checkbox" checked={!!item.per_clinic} onChange={(e) => b.updateItem(item.id, { per_clinic: e.target.checked })} />
+                  Track at each clinic <span className="muted">(shows on the Rollout tab)</span></label>
+              </>}
               <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>

@@ -94,6 +94,8 @@ export interface Item {
   depends_on?: number[];
   /** A repeating task: when it is done, the next one is made with the next due date. */
   repeat?: Repeat | null;
+  /** A clinic task: done at each clinic the project reaches, so it shows on the Rollout grid. */
+  per_clinic?: boolean;
 }
 export type Repeat = 'daily' | 'weekly' | 'monthly' | 'quarterly';
 export const REPEATS: { id: Repeat; label: string; short: string }[] = [
