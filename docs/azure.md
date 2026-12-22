@@ -6,7 +6,7 @@ PlanAscend is one Next.js app, so the website and the API deploy together. Two c
 | --- | --- | --- |
 | Resource group | `PlanAscend-uat` | `PlanAscend-prod` |
 | Address | `https://uat.planascend.com` | `https://app.planascend.com` |
-| Web app (App Service, Linux, Node 22) | `planascend-uat` | `planascend-prod` |
+| Web app (App Service, Linux, Node 26) | `planascend-uat` | `planascend-prod` |
 | Database (PostgreSQL flexible server 17) | `planascend-uat-db`, database `planascend` | `planascend-prod-db`, database `planascend` |
 | Deploys | Every merge to main | When someone runs "Deploy to Azure" and picks production |
 
@@ -38,7 +38,7 @@ Azure Database for PostgreSQL flexible servers, Create:
 
 App Services, Create, Web App:
 
-- Resource group `PlanAscend-uat` (or `-prod`), name `planascend-uat` (or `planascend-prod`), Publish Code, Runtime Node 22 LTS, OS Linux, region East US.
+- Resource group `PlanAscend-uat` (or `-prod`), name `planascend-uat` (or `planascend-prod`), Publish Code, Runtime Node 26 LTS, OS Linux, region East US.
 - Plan: a new Basic B1 plan in each group.
 - Afterwards, Configuration, General settings: Startup command `node startup.js`, Always on: On, SCM Basic Auth Publishing Credentials: On. Save.
 

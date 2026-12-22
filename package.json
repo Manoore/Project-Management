@@ -10,7 +10,7 @@
     "test:e2e": "playwright test"
   },
   "engines": {
-    "node": ">=22.13.0 <23"
+    "node": ">=26 <27"
   },
   "dependencies": {
     "next": "16.3.4",
