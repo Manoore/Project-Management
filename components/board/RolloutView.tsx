@@ -41,7 +41,8 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
 
   // Compliance: the share of action steps each clinic has done. A main task with subtasks is
   // counted through its subtasks, so a checklist isn't counted twice.
-  const steps = items.filter((i) => !/^(Confirm|Training): /.test(i.name) && !items.some((k) => k.parent_id === i.id));
+  // Scored from every task in the project, so a search or filter on the table doesn't change the score.
+  const steps = data.items.filter((i) => !/^(Confirm|Training): /.test(i.name) && !data.items.some((k) => k.parent_id === i.id));
   const goal = ov.compliance_goal || 90;
   const score = (l: string) => {
     if (!steps.length) return null;
