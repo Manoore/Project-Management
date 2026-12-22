@@ -160,8 +160,9 @@ function ScopePicker({ b, readOnly, all, isAdmin }: { b: BoardApi; readOnly: boo
   const regions = [...new Set(all.map((l) => l.region || 'Other'))];
   const reach = ov.locations.length;
   const reachRegions = new Set(all.filter((l) => ov.locations.includes(l.name)).map((l) => l.region || 'Other')).size;
-  const pick = (next: 'company' | 'region' | 'clinic') => b.saveOverview({ scope: next });
-  const SCOPES = [{ id: 'company', label: 'Company-wide' }, { id: 'region', label: 'Regions' }, { id: 'clinic', label: 'Clinics' }] as const;
+  // Corporate projects reach no clinics: no clinic picks and no Rollout tab.
+  const pick = (next: '' | 'company' | 'region' | 'clinic') => b.saveOverview(next ? { scope: next } : { scope: '', regions: [], locations: [] });
+  const SCOPES = [{ id: '', label: 'Corporate' }, { id: 'company', label: 'Company-wide' }, { id: 'region', label: 'Regions' }, { id: 'clinic', label: 'Clinics' }] as const;
   return (
     <div className="ov-scope">
       <div className="row gap"><strong className="small">Reaches</strong>
@@ -170,9 +171,9 @@ function ScopePicker({ b, readOnly, all, isAdmin }: { b: BoardApi; readOnly: boo
             <button key={x.id} className={scope === x.id ? 'on' : ''} aria-pressed={scope === x.id} disabled={readOnly} onClick={() => pick(x.id)}>{x.label}</button>
           ))}
         </div>
-        <span className="muted small">{scope ? `${reach} ${reach === 1 ? 'clinic' : 'clinics'} in ${reachRegions} ${reachRegions === 1 ? 'region' : 'regions'}` : 'Not set'}</span>
+        <span className="muted small">{scope ? `${reach} ${reach === 1 ? 'clinic' : 'clinics'} in ${reachRegions} ${reachRegions === 1 ? 'region' : 'regions'}` : 'No clinics, so no Rollout tab'}</span>
       </div>
-      {all.length === 0 && <p className="muted small">{isAdmin ? <>Add your clinics and regions in <a href="/admin?tab=lists">Admin → Dropdown lists → Locations</a>.</> : 'Ask an admin to add the clinics and regions.'}</p>}
+      {scope !== '' && all.length === 0 && <p className="muted small">{isAdmin ? <>Add your clinics and regions in <a href="/admin?tab=lists">Admin → Dropdown lists → Locations</a>.</> : 'Ask an admin to add the clinics and regions.'}</p>}
       {scope === 'company' && all.length > 0 && <p className="muted small">Every clinic, including ones added later.</p>}
       {scope === 'region' && all.length > 0 && (
         <div className="ov-scope-regions">

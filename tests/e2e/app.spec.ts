@@ -97,6 +97,9 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await page.locator('.type-menu button', { hasText: 'Numbers' }).click();
   await expect(page.locator('.grid-row.head').first().locator('.col-head', { hasText: 'Numbers' })).toBeVisible();
 
+  // The sample project reaches no clinics, so it has no Rollout tab
+  await expect(page.getByRole('tab', { name: 'Rollout' })).toHaveCount(0);
+
   // Drag a column header to move the column
   const heads = page.locator('.grid-row.head').first().locator('.col-head');
   await expect(heads.first()).toContainText('Owner');
