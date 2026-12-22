@@ -96,7 +96,11 @@ export interface Item {
   repeat?: Repeat | null;
   /** A clinic task: done at each clinic the project reaches, so it shows on the Rollout grid. */
   per_clinic?: boolean;
+  /** Which of the project's clinics a clinic task is for. Unset: all of them. */
+  clinic_scope?: ClinicScope | null;
 }
+/** A clinic task's own reach: whole regions and/or single clinics, within the project's clinics. */
+export interface ClinicScope { regions: string[]; locations: string[] }
 export type Repeat = 'daily' | 'weekly' | 'monthly' | 'quarterly';
 export const REPEATS: { id: Repeat; label: string; short: string }[] = [
   { id: 'daily', label: 'Every day', short: 'Daily' }, { id: 'weekly', label: 'Every week', short: 'Weekly' },

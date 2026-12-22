@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { ClinicScope, Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
-export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[]; repeat?: Repeat | null; per_clinic?: boolean };
+export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[]; repeat?: Repeat | null; per_clinic?: boolean; clinic_scope?: ClinicScope | null };
 
 const TITLES: Record<ColumnType, string> = {
   status: 'Status', priority: 'Priority', person: 'Person', date: 'Date', timeline: 'Timeline',

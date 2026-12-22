@@ -835,6 +835,9 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .repeat-chip:hover { border-color: #12706f; }
 .clinic-chip { color: #5b4bb7; border-color: #d9d3f5; background: #f4f2fd; }
 .clinic-chip:hover { border-color: #5b4bb7; }
+.clinic-task { display: flex; flex-direction: column; gap: 6px; }
+.clinic-task-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; max-height: 180px; overflow: auto; }
+.rc.na { display: inline-block; width: 26px; height: 26px; border-color: transparent; border-radius: 6px; background: repeating-linear-gradient(45deg, #f1f2f5, #f1f2f5 3px, #fafbfc 3px, #fafbfc 6px); }
 .waits-on { grid-column: 1 / -1; }
 .dep-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .dep-list li { display: flex; align-items: center; gap: 6px; }

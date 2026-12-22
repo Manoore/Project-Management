@@ -9,7 +9,7 @@ import { cleanRepeat } from '@/lib/repeat';
 import { REPEATS } from '@/lib/types';
 import type { Activity, Item, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, repeat, per_clinic, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, repeat, per_clinic, clinic_scope, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
@@ -70,6 +70,14 @@ export const PATCH = route(async (req, user, p) => {
         await c.query('UPDATE wm_items SET per_clinic = $1, updated_at = NOW() WHERE id = $2', [on, itemId]);
         await log(on ? `${user.name} set this task to be tracked at each clinic` : `${user.name} stopped tracking this task at each clinic`);
       }
+    }
+    if (b.clinic_scope !== undefined) {
+      const list = (v: unknown, max: number) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim().slice(0, max)).filter(Boolean))].slice(0, 200);
+      const raw = (b.clinic_scope ?? {}) as { regions?: unknown; locations?: unknown };
+      const sc = { regions: list(raw.regions, 60), locations: list(raw.locations, 80) };
+      const next = sc.regions.length || sc.locations.length ? sc : null;
+      await c.query('UPDATE wm_items SET clinic_scope = $1, updated_at = NOW() WHERE id = $2', [next ? JSON.stringify(next) : null, itemId]);
+      await log(next ? `${user.name} set this task for ${[...sc.regions.map((r) => `${r} region`), ...sc.locations].join(', ')}` : `${user.name} set this task for every clinic in the project`);
     }
     if (b.depends_on !== undefined) {
       if (!Array.isArray(b.depends_on) || b.depends_on.length > 20) throw new HttpError(400, 'Up to 20 linked steps');
