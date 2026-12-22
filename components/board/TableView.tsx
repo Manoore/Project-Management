@@ -249,9 +249,23 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
     [next[i], next[j]] = [next[j], next[i]];
     b.setColumns(next);
   };
+  // Drag a header onto another to put the column there.
+  const [over, setOver] = useState(false);
+  const drop = (fromId: string) => {
+    const from = cols.findIndex((x) => x.id === fromId), to = cols.findIndex((x) => x.id === col.id);
+    if (from < 0 || from === to) return;
+    const next = [...cols];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    b.setColumns(next);
+  };
   return (
-    <span className="cell col-head">
-      <InlineText value={col.title} onSave={(title) => save({ ...col, title })} />
+    <span className={`cell col-head${over ? ' drop-target' : ''}`} draggable title="Drag to move this column"
+      onDragStart={(e) => { e.dataTransfer.setData('application/x-column', col.id); e.dataTransfer.effectAllowed = 'move'; }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-column')) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('application/x-column'); if (id) drop(id); }}>
+      <InlineText value={col.title} onSave={(title) => { if (title !== col.title) save({ ...col, title }); }} />
       {sort?.col === col.id && <span className="muted">{sort.dir === 1 ? '↑' : '↓'}</span>}
       <button className="icon-btn col-menu" onClick={(e) => setEl(e.currentTarget)} aria-label={`${col.title} column menu`}><Icon name="dots" size={14} /></button>
       {el && (

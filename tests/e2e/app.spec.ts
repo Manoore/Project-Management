@@ -97,6 +97,13 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await page.locator('.type-menu button', { hasText: 'Numbers' }).click();
   await expect(page.locator('.grid-row.head').first().locator('.col-head', { hasText: 'Numbers' })).toBeVisible();
 
+  // Drag a column header to move the column
+  const heads = page.locator('.grid-row.head').first().locator('.col-head');
+  await expect(heads.first()).toContainText('Owner');
+  await heads.filter({ hasText: 'Status' }).dragTo(heads.first());
+  await expect(heads.first()).toContainText('Status');
+  await expect(heads.nth(1)).toContainText('Owner');
+
   // Other views render
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(page.locator('.lane', { hasText: 'Done' }).locator('.card', { hasText: 'Record demo video' })).toBeVisible();
@@ -640,6 +647,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-scope').getByLabel(/^North East/)).toBeChecked();
   await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
+
+  // Paste many clinics at once; one already in the list just takes the new region
+  await page.goto('/admin?tab=lists');
+  await page.getByText('Paste a list of clinics').click();
+  await page.getByLabel('Clinics to paste').fill('Berea, Cleveland\nEuclid, Cleveland\nLakeside, Cleveland');
+  await page.getByRole('button', { name: 'Add 3 clinics' }).click();
+  await expect(page.getByLabel('Region for Berea')).toHaveValue('Cleveland');
+  await expect(page.getByLabel('Region for Lakeside')).toHaveValue('Cleveland');
 });
 
 test('import a project from an Excel project sheet', async ({ page }) => {

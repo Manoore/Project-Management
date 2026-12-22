@@ -547,6 +547,22 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
     onSave([...items, { name: n, region: region.trim() }]);
     setName('');
   };
+  // Paste many at once, one clinic per line: "Clinic, Region" (or two cells copied from Excel).
+  // A clinic already in the list keeps its place and takes the pasted region.
+  const [paste, setPaste] = useState('');
+  const pasted = paste.split(/\r?\n/).map((line) => {
+    const [n = '', ...rest] = line.includes('\t') ? line.split('\t') : line.split(',');
+    return { name: n.trim(), region: rest.join(',').trim() };
+  }).filter((l) => l.name);
+  const addPasted = () => {
+    const next = [...items];
+    for (const l of pasted) {
+      const i = next.findIndex((x) => x.name === l.name);
+      if (i < 0) next.push(l); else if (l.region) next[i] = { ...next[i], region: l.region };
+    }
+    onSave(next);
+    setPaste('');
+  };
   const regionNames = [...new Set(items.map((l) => l.region).filter(Boolean))];
   const regions = [...new Set(items.map((l) => l.region || 'Other'))];
   const move = async (l: Location, to: string) => {
@@ -596,6 +612,12 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
         <datalist id="loc-regions">{regionNames.map((r) => <option key={r} value={r} />)}</datalist>
         <button className="btn">Add</button>
       </form>
+      <details className="loc-paste">
+        <summary className="small">Paste a list of clinics</summary>
+        <p className="muted small">One clinic per line, with its region after a comma, for example <code>Berea, Cleveland</code>. Two columns copied from Excel work too.</p>
+        <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="Clinics to paste" placeholder={'Berea, Cleveland\nAkron, Akron'} />
+        <button className="btn" disabled={!pasted.length} onClick={addPasted}>Add {pasted.length || ''} {pasted.length === 1 ? 'clinic' : 'clinics'}</button>
+      </details>
     </div>
   );
 }
