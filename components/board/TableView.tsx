@@ -29,7 +29,8 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const [sort, setSort] = useState<Sort>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const grid = `6px 36px minmax(260px, 1fr) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px`;
+  // The task name takes what it needs up to 380px; spare width goes to the end of the row, not the name.
+  const grid = `6px 36px minmax(240px, 380px) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px 1fr`;
   const style = { '--grid': grid } as CSSProperties;
 
   const sorted = useMemo(() => {

@@ -524,8 +524,12 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
+  // Each clinic's compliance: the share of action steps it has done
+  await expect(page.getByLabel('Clinic compliance')).toContainText('% compliance across 12 clinics');
+  await expect(page.getByLabel('Elm Grove compliance 0%')).toBeVisible();
   await cell.click();
   await expect(cell).toHaveAttribute('aria-label', /done, waiting to confirm/);
+  await expect(page.getByLabel('Elm Grove compliance 10%')).toBeVisible();
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();
