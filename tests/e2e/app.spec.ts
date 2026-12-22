@@ -559,6 +559,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByLabel('Flyers with 5 community partners at Lakeside: not for this clinic')).toBeVisible();
   await expect(page.locator('.rollout-summary')).toContainText('some only at certain clinics');
   await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
+  // A whole phase at once: select it on the Table, then Track at each clinic
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await page.getByLabel('Select all').first().check();
+  await page.getByRole('button', { name: 'Track at each clinic…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('.bulk-bar')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.locator('.rollout-summary')).not.toContainText(' 1 action step');
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();

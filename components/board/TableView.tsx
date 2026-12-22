@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
 import { COLUMN_TYPES, PALETTE, REPEATS } from '@/lib/types';
 import { Icon } from '../Icon';
-import { Popover } from '../Popover';
+import { Modal, Popover } from '../Popover';
 import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
@@ -29,6 +29,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const [sort, setSort] = useState<Sort>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [clinicDlg, setClinicDlg] = useState(false);
   // The task name takes what it needs up to 380px; spare width goes to the end of the row, not the name.
   const grid = `6px 36px minmax(240px, 380px) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px 1fr`;
   const style = { '--grid': grid } as CSSProperties;
@@ -182,11 +183,61 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
+          {(data.board.overview.scope || data.board.overview.locations.length > 0) && (
+            <button className="btn" onClick={() => setClinicDlg(true)}>Track at each clinic…</button>
+          )}
           <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete tasks', message: `Delete ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}?` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
+      {clinicDlg && <BulkClinicDialog b={b} ids={selected} onClose={() => setClinicDlg(false)} onDone={() => { setClinicDlg(false); setSelected([]); }} />}
     </div>
+  );
+}
+
+/** Sets "Track at each clinic", and which clinics, on many tasks at once (for example a whole phase). */
+function BulkClinicDialog({ b, ids, onClose, onDone }: { b: ViewProps['b']; ids: number[]; onClose: () => void; onDone: () => void }) {
+  const { locations: all } = useApp();
+  const projectClinics = b.data!.board.overview.locations;
+  const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
+  const regions = [...new Set(projectClinics.map((l) => regionOf.get(l) || 'Other'))];
+  const [mode, setMode] = useState<'all' | 'regions' | 'clinics'>('all');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const toggle = (v: string, on: boolean) => setPicked((p) => (on ? [...p, v] : p.filter((x) => x !== v)));
+  const choose = (m: typeof mode) => { setMode(m); setPicked([]); };
+  // Subtasks follow their main task, so only main tasks need the setting. A selected subtask
+  // that has its own setting has it cleared, so it follows its main task again.
+  const items = b.data!.items;
+  const underSelected = (id: number) => { const i = items.find((x) => x.id === id); return !!(i?.parent_id && ids.includes(i.parent_id)); };
+  const targets = ids.filter((id) => !underSelected(id));
+  const overrides = ids.filter((id) => underSelected(id) && items.find((x) => x.id === id)?.per_clinic);
+  const apply = async (on: boolean) => {
+    setBusy(true);
+    const scope = !on || mode === 'all' || !picked.length ? null : mode === 'regions' ? { regions: picked, locations: [] } : { regions: [], locations: picked };
+    for (const id of targets) await b.updateItem(id, on ? { per_clinic: true, clinic_scope: scope } : { per_clinic: false, clinic_scope: null });
+    for (const id of overrides) await b.updateItem(id, { per_clinic: false, clinic_scope: null });
+    setBusy(false);
+    onDone();
+  };
+  return (
+    <Modal title={`Track ${targets.length} ${targets.length === 1 ? 'task' : 'tasks'} at each clinic`} onClose={onClose}>
+      <div className="clinic-task">
+        <p className="muted small">These tasks show on the Rollout tab, with a cell for each clinic they are for. Their subtasks come along.</p>
+        <div className="seg small" role="group" aria-label="Tasks are for">
+          {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
+            <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => choose(id)}>{label}</button>
+          ))}
+        </div>
+        {mode !== 'all' && <div className="clinic-task-list">
+          {(mode === 'regions' ? regions : projectClinics).map((v) => <label key={v} className="row gap-s small"><input type="checkbox" checked={picked.includes(v)} onChange={(e) => toggle(v, e.target.checked)} />{v}</label>)}
+        </div>}
+        <div className="row gap">
+          <button className="btn primary" disabled={busy || (mode !== 'all' && !picked.length)} onClick={() => apply(true)}>{busy ? 'Saving…' : 'Apply'}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => apply(false)}>Stop tracking these at clinics</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
