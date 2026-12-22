@@ -540,6 +540,25 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await cell.click();
   await expect(cell).toHaveAttribute('aria-label', /done, waiting to confirm/);
   await expect(page.getByLabel('Elm Grove compliance 10%')).toBeVisible();
+  // Mark one task "Track at each clinic": only it shows and counts, the rest are corporate tasks
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await page.getByLabel('Open Flyers with 5 community partners').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByLabel('Track at each clinic').check();
+  await page.getByLabel('Close panel').click();
+  await expect(page.getByRole('button', { name: 'Flyers with 5 community partners is tracked at each clinic' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
+  await expect(page.locator('.rollout-summary')).toContainText('1 action step each');
+  // A clinic task can be for only some of the project's clinics
+  await page.getByRole('button', { name: /^Flyers with 5 community partners$/ }).click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByRole('group', { name: 'Task is for' }).getByRole('button', { name: 'Some clinics' }).click();
+  await page.locator('.clinic-task-list').getByLabel('Elm Grove').check();
+  await page.getByLabel('Close panel').click();
+  await expect(page.getByLabel('Flyers with 5 community partners at Lakeside: not for this clinic')).toBeVisible();
+  await expect(page.locator('.rollout-summary')).toContainText('some only at certain clinics');
+  await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();

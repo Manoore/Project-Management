@@ -192,6 +192,8 @@ ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS depends_on INTEGER[] NOT NULL DEFA
 -- Repeating tasks: how often, and the next task made when this one was done (so it is made once).
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeat TEXT;
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeated_to INTEGER REFERENCES wm_items(id) ON DELETE SET NULL;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS per_clinic BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS clinic_scope JSONB;
 
 -- When a task was marked done, for on-time scores.
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;

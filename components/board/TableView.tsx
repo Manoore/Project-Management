@@ -103,6 +103,11 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                 ↻ {REPEATS.find((r) => r.id === i.repeat)?.short}
               </button>
             )}
+            {i.per_clinic && (
+              <button className="repeat-chip clinic-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} is tracked at each clinic`} title="Tracked at each clinic on the Rollout tab">
+                Each clinic
+              </button>
+            )}
             {waiting(i) > 0 && (
               <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
                 <Icon name="link" size={13} />Waits on {waiting(i)}

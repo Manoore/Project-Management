@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { RolloutState } from '@/lib/types';
 import { dueDate, itemState, todayISO } from '@/lib/health';
+import { clinicTaskRules } from '@/lib/clinic-task';
 import { AvatarStack } from '../cells';
 import { FilterBar, locationMatches, useFilters } from '../Filters';
 import { Icon } from '../Icon';
@@ -33,22 +34,29 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
 
   const rowStats = (id: number) => {
     let done = 0, confirm = 0;
-    for (const l of cols) { const s = marks.get(`${id}|${l}`); if (s) done++; if (s === 'done') confirm++; }
-    return { done, confirm };
+    const item = data.items.find((x) => x.id === id)!;
+    let total = 0;
+    for (const l of cols) { if (!appliesAt(item, l)) continue; total++; const s = marks.get(`${id}|${l}`); if (s) done++; if (s === 'done') confirm++; }
+    return { done, confirm, total };
   };
+  // When some tasks are marked "Track at each clinic", only those (and their subtasks) are clinic
+  // steps, each at the clinics it is set for; the rest are corporate tasks. With none marked,
+  // every task is a clinic step at every clinic.
+  const { anyMarked, isClinicTask: clinicTask, appliesAt } = clinicTaskRules(data.items, regionOf);
   // Confirmation and training tasks are follow-ups, not rollout action items.
-  const shown = items.filter((i) => !/^(Confirm|Training): /.test(i.name) && (!onlyOpen || rowStats(i.id).done < cols.length));
+  const shown = items.filter((i) => clinicTask(i) && !/^(Confirm|Training): /.test(i.name) && (!onlyOpen || rowStats(i.id).done < rowStats(i.id).total));
 
   // Compliance: the share of action steps each clinic has done. A main task with subtasks is
   // counted through its subtasks, so a checklist isn't counted twice.
   // Scored from every task in the project, so a search or filter on the table doesn't change the score.
-  const steps = data.items.filter((i) => !/^(Confirm|Training): /.test(i.name) && !data.items.some((k) => k.parent_id === i.id));
+  const steps = data.items.filter((i) => clinicTask(i) && !/^(Confirm|Training): /.test(i.name) && !data.items.some((k) => k.parent_id === i.id));
   const goal = ov.compliance_goal || 90;
   const score = (l: string) => {
-    if (!steps.length) return null;
+    const mine = steps.filter((i) => appliesAt(i, l));
+    if (!mine.length) return null;
     let done = 0, confirmed = 0;
-    for (const i of steps) { const s = marks.get(`${i.id}|${l}`); if (s) done++; if (s === 'confirmed') confirmed++; }
-    return { pct: Math.round((done / steps.length) * 100), done, confirmed };
+    for (const i of mine) { const s = marks.get(`${i.id}|${l}`); if (s) done++; if (s === 'confirmed') confirmed++; }
+    return { pct: Math.round((done / mine.length) * 100), done, confirmed, total: mine.length };
   };
   const scores = new Map(cols.map((l) => [l, score(l)]));
   const band = (pct: number) => (pct >= goal ? 'ok' : pct >= goal - 20 ? 'warn' : 'bad');
@@ -71,7 +79,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
       </div>
       {overall !== null && cols.length > 0 && (
         <p className="rollout-summary" aria-label="Clinic compliance">
-          <strong className={band(overall)}>{overall}% compliance</strong> across {cols.length} {cols.length === 1 ? 'clinic' : 'clinics'} · {atGoal} of {cols.length} at the {goal}% goal · {steps.length} action {steps.length === 1 ? 'step' : 'steps'} each
+          <strong className={band(overall)}>{overall}% compliance</strong> across {cols.length} {cols.length === 1 ? 'clinic' : 'clinics'} · {atGoal} of {cols.length} at the {goal}% goal · {steps.length} action {steps.length === 1 ? 'step' : 'steps'}{steps.some((i) => cols.some((l) => !appliesAt(i, l))) ? ' (some only at certain clinics)' : ' each'}
         </p>
       )}
       {cols.length === 0 && <p className="muted">None of this project&apos;s locations match the region or clinic filter. <button className="link-btn" onClick={clearPlaces}>Clear filters</button></p>}
@@ -98,8 +106,9 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
                       <td className="sticky"><button className="link-plain" onClick={() => openItem(i.id)}>{i.name}</button></td>
                       <td>{personCol && <AvatarStack ids={(i.values[personCol.id] as number[] | null) ?? []} size={22} />}</td>
                       <td className={`small ${late ? 'overdue' : 'muted'}`}>{due ? shortDate(due) : ''}</td>
-                      <td className="small nowrap"><strong>{st.done} of {cols.length}</strong>{st.confirm > 0 && <span className="muted block">{st.confirm} to confirm</span>}</td>
+                      <td className="small nowrap"><strong>{st.done} of {st.total}</strong>{st.confirm > 0 && <span className="muted block">{st.confirm} to confirm</span>}</td>
                       {cols.map((l) => {
+                        if (!appliesAt(i, l)) return <td key={l} className="center"><span className="rc na" aria-label={`${i.name} at ${l}: not for this clinic`} title="Not for this clinic" /></td>;
                         const s = marks.get(`${i.id}|${l}`) ?? 'none';
                         const cls = s === 'none' ? (late ? 'late' : '') : s;
                         const label = `${i.name} at ${l}: ${s === 'none' ? (late ? 'past due' : 'not done') : s === 'done' ? 'done, waiting to confirm' : 'confirmed'}`;
@@ -123,10 +132,11 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
               <tr className="rollout-score">
                 <td className="sticky">Compliance at each clinic</td><td /><td /><td className="small nowrap"><strong>{overall}%</strong></td>
                 {cols.map((l) => {
-                  const sc = scores.get(l)!;
+                  const sc = scores.get(l);
+                  if (!sc) return <td key={l} className="center muted">–</td>;
                   return (
                     <td key={l} className="center">
-                      <span className={`pct ${band(sc.pct)}`} title={`${l}: ${sc.done} of ${steps.length} steps done, ${sc.confirmed} confirmed`} aria-label={`${l} compliance ${sc.pct}%`}>{sc.pct}</span>
+                      <span className={`pct ${band(sc.pct)}`} title={`${l}: ${sc.done} of ${sc.total} steps done, ${sc.confirmed} confirmed`} aria-label={`${l} compliance ${sc.pct}%`}>{sc.pct}</span>
                     </td>
                   );
                 })}
@@ -136,6 +146,9 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
         </table>
       </div>
       <p className="muted small">Click a cell once when a location has done it, and again when its manager confirms it. A third click clears it. A clinic&apos;s compliance is the share of action steps it has done; the goal is set on the Overview.</p>
+      <p className="muted small">{anyMarked
+        ? 'Only tasks marked "Track at each clinic" are shown and scored here. The rest are corporate tasks and stay on the Table.'
+        : 'Every task shows here. To keep corporate tasks in the same project, open each clinic task and turn on "Track at each clinic"; then only those show here.'}</p>
     </div>
   );
 }
