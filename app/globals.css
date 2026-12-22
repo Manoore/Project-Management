@@ -230,6 +230,9 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
 .open-btn:hover { background: var(--accent-soft); color: var(--accent-2); }
 .add-row .cell.name input { border: 0; width: 100%; padding: 6px 0; box-shadow: none; background: transparent; }
 .add-row .cell { border-bottom: 1px solid var(--line); }
+.grid-row.add-row.child .cell.name { grid-column: 3 / -1; }
+.cell.col-head[draggable] { cursor: grab; }
+.cell.col-head.drop-target { box-shadow: inset 3px 0 0 var(--accent); background: var(--bg-2); }
 .add-row .cell.chk { border-right: 1px solid var(--line); }
 .grid-row.summary > .cell { border: 0; padding: 6px 6px; }
 .grid-row.summary > .cell:nth-child(n+4) { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -637,6 +640,14 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .nowrap { white-space: nowrap; }
 .link-plain { text-align: left; font-weight: 500; color: var(--ink); }
 .link-plain:hover { color: var(--accent); }
+.rollout-summary { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+.rollout-summary strong { font-size: 15px; }
+.rollout-summary .ok, .rollout-score .pct.ok { color: #1f9d6b; }
+.rollout-summary .warn, .rollout-score .pct.warn { color: #b7791f; }
+.rollout-summary .bad, .rollout-score .pct.bad { color: #e0505b; }
+.rollout-score td { border-top: 2px solid var(--line); font-weight: 600; background: var(--bg-2); }
+.rollout-score .sticky { background: var(--bg-2); }
+.rollout-score .pct { font-size: 12px; font-weight: 700; }
 .rc { width: 26px; height: 26px; border-radius: 6px; display: inline-grid; place-items: center; font-weight: 700; color: #b0b8c2; border: 1px solid var(--line); background: #fff; }
 .rc:not(:disabled):hover { border-color: var(--accent); }
 .rc.done { color: #1f9d6b; border: 2px solid #1f9d6b; background: #fff; }
@@ -770,6 +781,9 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .loc-region { margin-bottom: 10px; }
 .loc-table td { padding: 4px 8px; }
 .loc-table select { max-width: 200px; }
+.loc-paste { margin-top: 12px; }
+.loc-paste summary { cursor: pointer; color: var(--accent); }
+.loc-paste textarea { width: 100%; margin: 6px 0; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .help { max-width: 860px; }
 .help-search { max-width: 460px; margin: 14px 0; height: 38px; }
 .help-search input { width: 100%; }

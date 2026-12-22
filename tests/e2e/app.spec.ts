@@ -97,6 +97,16 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await page.locator('.type-menu button', { hasText: 'Numbers' }).click();
   await expect(page.locator('.grid-row.head').first().locator('.col-head', { hasText: 'Numbers' })).toBeVisible();
 
+  // The sample project reaches no clinics, so it has no Rollout tab
+  await expect(page.getByRole('tab', { name: 'Rollout' })).toHaveCount(0);
+
+  // Drag a column header to move the column
+  const heads = page.locator('.grid-row.head').first().locator('.col-head');
+  await expect(heads.first()).toContainText('Owner');
+  await heads.filter({ hasText: 'Status' }).dragTo(heads.first());
+  await expect(heads.first()).toContainText('Status');
+  await expect(heads.nth(1)).toContainText('Owner');
+
   // Other views render
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(page.locator('.lane', { hasText: 'Done' }).locator('.card', { hasText: 'Record demo video' })).toBeVisible();
@@ -524,8 +534,12 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
+  // Each clinic's compliance: the share of action steps it has done
+  await expect(page.getByLabel('Clinic compliance')).toContainText('% compliance across 12 clinics');
+  await expect(page.getByLabel('Elm Grove compliance 0%')).toBeVisible();
   await cell.click();
   await expect(cell).toHaveAttribute('aria-label', /done, waiting to confirm/);
+  await expect(page.getByLabel('Elm Grove compliance 10%')).toBeVisible();
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();
@@ -636,6 +650,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-scope').getByLabel(/^North East/)).toBeChecked();
   await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
+
+  // Paste many clinics at once; one already in the list just takes the new region
+  await page.goto('/admin?tab=lists');
+  await page.getByText('Paste a list of clinics').click();
+  await page.getByLabel('Clinics to paste').fill('Berea, Cleveland\nEuclid, Cleveland\nLakeside, Cleveland');
+  await page.getByRole('button', { name: 'Add 3 clinics' }).click();
+  await expect(page.getByLabel('Region for Berea')).toHaveValue('Cleveland');
+  await expect(page.getByLabel('Region for Lakeside')).toHaveValue('Cleveland');
 });
 
 test('import a project from an Excel project sheet', async ({ page }) => {
