@@ -206,13 +206,17 @@ function BulkClinicDialog({ b, ids, onClose, onDone }: { b: ViewProps['b']; ids:
   const [busy, setBusy] = useState(false);
   const toggle = (v: string, on: boolean) => setPicked((p) => (on ? [...p, v] : p.filter((x) => x !== v)));
   const choose = (m: typeof mode) => { setMode(m); setPicked([]); };
-  // Subtasks follow their main task, so only main tasks need the setting.
+  // Subtasks follow their main task, so only main tasks need the setting. A selected subtask
+  // that has its own setting has it cleared, so it follows its main task again.
   const items = b.data!.items;
-  const targets = ids.filter((id) => { const i = items.find((x) => x.id === id); return i && !(i.parent_id && ids.includes(i.parent_id)); });
+  const underSelected = (id: number) => { const i = items.find((x) => x.id === id); return !!(i?.parent_id && ids.includes(i.parent_id)); };
+  const targets = ids.filter((id) => !underSelected(id));
+  const overrides = ids.filter((id) => underSelected(id) && items.find((x) => x.id === id)?.per_clinic);
   const apply = async (on: boolean) => {
     setBusy(true);
     const scope = !on || mode === 'all' || !picked.length ? null : mode === 'regions' ? { regions: picked, locations: [] } : { regions: [], locations: picked };
     for (const id of targets) await b.updateItem(id, on ? { per_clinic: true, clinic_scope: scope } : { per_clinic: false, clinic_scope: null });
+    for (const id of overrides) await b.updateItem(id, { per_clinic: false, clinic_scope: null });
     setBusy(false);
     onDone();
   };
