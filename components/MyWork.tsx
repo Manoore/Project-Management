@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Column, Handoff, Item } from '@/lib/types';
+import type { ClinicProject } from '@/lib/clinic-week';
 import { hoursColumns, isBlockedLabel } from '@/lib/health';
 import { HoursPrompt } from './HoursPrompt';
 import { api, attempt, toast } from './api';
@@ -22,8 +23,9 @@ export function MyWork() {
   const [askHours, setAskHours] = useState<Row | null>(null);
   const [confirm, setConfirm] = useState<Handoff[]>([]);
   const [answering, setAnswering] = useState<Handoff | null>(null);
-  const load = () => api<{ items: Row[]; confirm: Handoff[] }>('/my-work')
-    .then((r) => { setRows(r.items); setConfirm(r.confirm); }).catch(() => setRows([]));
+  const [clinics, setClinics] = useState<ClinicProject[]>([]);
+  const load = () => api<{ items: Row[]; confirm: Handoff[]; clinics?: ClinicProject[] }>('/my-work')
+    .then((r) => { setRows(r.items); setConfirm(r.confirm); setClinics(r.clinics ?? []); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   const confirmIds = new Set(confirm.map((h) => h.confirm_item_id));
 
@@ -88,14 +90,15 @@ export function MyWork() {
           </ul>
         </section>
       )}
+      {clinics.map((p) => <ClinicWork key={p.board_id} p={p} onChange={load} />)}
       {answering && <NotRightDialog h={answering} onClose={() => setAnswering(null)} onDone={() => { setAnswering(null); load(); }} />}
-      {!rows ? <div className="spinner" /> : !visible.length ? (
+      {!rows ? <div className="spinner" /> : !visible.length ? (clinics.length ? null : (
         <div className="empty-view">
           <Icon name="check" size={32} />
           <p>Nothing assigned to you{showDone ? '' : ' right now'}. Assign yourself in a Person column and it shows up here.</p>
           {boards[0] && <Link className="btn primary" href={`/boards/${boards[0].id}`}>Open {boards[0].name}</Link>}
         </div>
-      ) : buckets.map((bk) => {
+      )) : buckets.map((bk) => {
         const list = visible.filter((r) => bk.test(itemDue(r, r.columns)));
         if (!list.length) return null;
         return (
@@ -170,5 +173,56 @@ function NotRightDialog({ h, onClose, onDone }: { h: Handoff; onClose: () => voi
         <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Send back</button></div>
       </form>
     </Modal>
+  );
+}
+
+/** A regional manager's or clinic lead's clinic checklist for one project, one block per clinic. */
+function ClinicWork({ p, onChange }: { p: ClinicProject; onChange: () => void }) {
+  const today = todayStr();
+  const [busy, setBusy] = useState('');
+  const act = async (itemId: number, clinic: string, state: 'done' | 'confirmed', name: string) => {
+    setBusy(`${itemId}|${clinic}`);
+    if (await attempt(api(`/items/${itemId}/rollout`, 'POST', { location: clinic, state }))) {
+      toast(`${name}: ${state === 'done' ? 'marked done' : 'confirmed'} at ${clinic}`);
+      onChange();
+    }
+    setBusy('');
+  };
+  const daysLate = (d: string) => Math.round((parseDate(today).getTime() - parseDate(d).getTime()) / 86400000);
+  const openClinics = p.clinics.filter((c) => c.steps.length);
+  const clear = p.clinics.filter((c) => !c.steps.length);
+  return (
+    <section className="mw-section mw-clinics" aria-label={`Clinic items, ${p.board_name}`}>
+      <h2>Clinic items · {p.board_name} <span className="muted small">{p.role} · {p.clinics.length} {p.clinics.length === 1 ? 'clinic' : 'clinics'}</span></h2>
+      <p className="row gap small mw-clinic-sum">
+        <span><strong>{p.open} open</strong> across {openClinics.length} {openClinics.length === 1 ? 'clinic' : 'clinics'}{p.late ? <> · <strong className="overdue">{p.late} late</strong></> : ''}</span>
+        <Link className="link-btn push" href={`/boards/${p.board_id}?view=rollout`}>Open the region grid</Link>
+      </p>
+      {openClinics.map((c, n) => (
+        <details key={c.name} className="mw-clinic" open={n < 2}>
+          <summary><strong>{c.name}</strong><span className="muted small">{c.done} of {c.total} done · {c.steps.length} waiting on you</span></summary>
+          <ul>
+            {c.steps.map((st) => (
+              <li key={st.item_id} className="mw-row mw-clinic-row">
+                <span className="gbar" style={{ background: 'var(--accent)' }} />
+                <Link href={`/boards/${p.board_id}?item=${st.item_id}`} className="mw-name">{st.name}</Link>
+                <span className="muted small mw-where">{st.phase}</span>
+                <span />
+                <span className={`small mw-date ${st.late ? 'overdue' : 'muted'}`}>
+                  {st.action === 'confirm' ? 'Lead marked done' : st.late && st.due ? `${daysLate(st.due)} ${daysLate(st.due) === 1 ? 'day' : 'days'} late` : st.due ? `due ${shortDate(st.due)}` : ''}
+                </span>
+                <span className="mw-actions">
+                  <button className="btn" disabled={busy === `${st.item_id}|${c.name}`} aria-label={`${st.action === 'mark' ? 'Mark done' : 'Confirm'}: ${st.name} at ${c.name}`}
+                    onClick={() => act(st.item_id, c.name, st.action === 'mark' ? 'done' : 'confirmed', st.name)}>
+                    <Icon name="check" size={14} />{st.action === 'mark' ? 'Mark done' : 'Confirm'}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+      {clear.length > 0 && <p className="muted small">Nothing waiting on you at {clear.map((c) => `${c.name} (${c.done} of ${c.total})`).join(', ')}.</p>}
+    </section>
   );
 }

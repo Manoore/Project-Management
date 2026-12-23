@@ -99,11 +99,14 @@ export interface Item {
   /** A repeating task: when it is done, the next one is made with the next due date. */
   repeat?: Repeat | null;
   /** A clinic task: done at each clinic the project reaches, so it shows on the Rollout grid. */
+  /** Who marks a clinic task done at each clinic: the region's manager (null) or the clinic's lead, with the manager confirming. */
+  clinic_marker?: ClinicMarker | null;
   per_clinic?: boolean;
   /** Which of the project's clinics a clinic task is for. Unset: all of them. */
   clinic_scope?: ClinicScope | null;
 }
 /** A clinic task's own reach: whole regions and/or single clinics, within the project's clinics. */
+export type ClinicMarker = 'lead';
 export interface ClinicScope { regions: string[]; locations: string[] }
 export type Repeat = 'daily' | 'weekly' | 'monthly' | 'quarterly';
 export const REPEATS: { id: Repeat; label: string; short: string }[] = [

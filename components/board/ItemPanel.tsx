@@ -239,6 +239,13 @@ function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
       <label className="row gap-s small"><input type="checkbox" checked={!!item.per_clinic} onChange={(e) => b.updateItem(item.id, { per_clinic: e.target.checked })} />
         Track at each clinic <span className="muted">(shows on the Rollout tab)</span></label>
       {item.per_clinic && <>
+        <div className="seg small" role="group" aria-label="Who marks each clinic done">
+          {([[null, 'Regional manager'], ['lead', 'Clinic lead']] as const).map(([id, label]) => (
+            <button key={label} type="button" className={(item.clinic_marker ?? null) === id ? 'on' : ''} aria-pressed={(item.clinic_marker ?? null) === id}
+              onClick={() => b.updateItem(item.id, { clinic_marker: id })}>{label}</button>
+          ))}
+        </div>
+        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My week, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My week."} Set both in Admin, under Clinics.</p>
         <div className="seg small" role="group" aria-label="Task is for">
           {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
             <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => pickMode(id)}>{label}</button>

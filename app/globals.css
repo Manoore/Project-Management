@@ -881,3 +881,14 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .email-log .nowrap, .nowrap { white-space: nowrap; }
 .import-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .import-created { margin: 0; padding-left: 18px; }
+.mw-clinic-sum { margin: 0 0 8px; align-items: center; }
+.mw-clinic { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; background: var(--bg); }
+.mw-clinic > summary { cursor: pointer; padding: 10px 14px; display: flex; gap: 12px; align-items: baseline; list-style: none; }
+.mw-clinic > summary::-webkit-details-marker { display: none; }
+.mw-clinic > summary::before { content: '›'; color: var(--muted); transition: transform .15s; display: inline-block; }
+.mw-clinic[open] > summary::before { transform: rotate(90deg); }
+.mw-clinic ul { margin: 0; padding: 0 8px 8px; }
+.loc-table { table-layout: fixed; width: 100%; }
+.loc-table td:nth-child(2), .loc-table td:nth-child(3) { width: 200px; }
+.loc-table td:last-child { width: 44px; }
+.loc-table select { width: 100%; }

@@ -18,5 +18,7 @@ export function clinicTaskRules(items: Item[], regionOf: Map<string, string>) {
     if (!sc || (!sc.regions.length && !sc.locations.length)) return true;
     return sc.locations.includes(clinic) || sc.regions.includes(regionOf.get(clinic) || 'Other');
   };
-  return { anyMarked, isClinicTask, appliesAt };
+  /** Whether clinic leads mark this task done (with regional managers confirming), not regional managers. */
+  const byLead = (i: Item) => owner(i)?.clinic_marker === 'lead';
+  return { anyMarked, isClinicTask, appliesAt, byLead };
 }
