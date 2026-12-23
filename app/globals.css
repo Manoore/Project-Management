@@ -878,3 +878,6 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .email-log .nowrap, .nowrap { white-space: nowrap; }
 .import-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .import-created { margin: 0; padding-left: 18px; }
+.clinic-count { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cc-bar { display: inline-block; width: 34px; height: 5px; border-radius: 3px; background: #e2def7; overflow: hidden; }
+.cc-bar > span { display: block; height: 100%; background: #5b4bb7; border-radius: 3px; }

@@ -1,4 +1,5 @@
 'use client';
+import { clinicTaskRules } from '@/lib/clinic-task';
 import { useApp } from '../Shell';
 import { askConfirm, askText } from '../dialogs';
 import { Fragment, useMemo, useState, type CSSProperties } from 'react';
@@ -19,9 +20,29 @@ export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
 type Sort = { col: string; dir: 1 | -1 } | null;
 
 export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps) {
-  const { user } = useApp();
+  const { user, locations: allPlaces } = useApp();
   const data = b.data!;
   const cols = data.board.columns;
+  // Clinic tasks show how many of their clinics are done, from the Rollout grid.
+  const clinics = data.board.overview.locations;
+  const regionOf = useMemo(() => new Map(allPlaces.map((l) => [l.name, l.region || 'Other'])), [allPlaces]);
+  const clinicRules = useMemo(() => clinicTaskRules(data.items, regionOf), [data.items, regionOf]);
+  const marked = useMemo(() => new Set(data.rollout.map((r) => `${r.item_id}|${r.location}`)), [data.rollout]);
+  const clinicCount = (i: Item) => {
+    if (!clinics.length || !clinicRules.anyMarked || !clinicRules.isClinicTask(i)) return null;
+    const by = new Map<string, { done: number; total: number }>();
+    let done = 0, total = 0;
+    for (const l of clinics) {
+      if (!clinicRules.appliesAt(i, l)) continue;
+      const r = regionOf.get(l) || 'Other';
+      const x = by.get(r) ?? { done: 0, total: 0 };
+      const d = marked.has(`${i.id}|${l}`);
+      x.total++; total++; if (d) { x.done++; done++; }
+      by.set(r, x);
+    }
+    const regions = [...by.entries()].map(([r, x]) => `${r} ${x.done} of ${x.total}`).join(' · ');
+    return { done, total, regions };
+  };
   const waiting = (i: Item) => openSteps(i, data.items, cols);
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<number[]>([]);
@@ -104,11 +125,23 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                 ↻ {REPEATS.find((r) => r.id === i.repeat)?.short}
               </button>
             )}
-            {i.per_clinic && (
-              <button className="repeat-chip clinic-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} is tracked at each clinic`} title="Tracked at each clinic on the Rollout tab">
-                Each clinic
-              </button>
-            )}
+            {(() => {
+              const cc = clinicCount(i);
+              if (!cc) return i.per_clinic ? (
+                <button className="repeat-chip clinic-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} is tracked at each clinic`} title="Tracked at each clinic on the Rollout tab">
+                  Each clinic
+                </button>
+              ) : null;
+              const pct = cc.total ? Math.round((cc.done / cc.total) * 100) : 0;
+              return (
+                <button className="repeat-chip clinic-chip clinic-count" onClick={() => openItem(i.id, 'info')}
+                  aria-label={`${i.name} is tracked at each clinic: ${cc.done} of ${cc.total} clinics done`}
+                  title={`${cc.done} of ${cc.total} clinics done${cc.regions ? `\n${cc.regions}` : ''}\nMark clinics done on the Rollout tab`}>
+                  <span className="cc-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                  {cc.done}/{cc.total} clinics
+                </button>
+              );
+            })()}
             {waiting(i) > 0 && (
               <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
                 <Icon name="link" size={13} />Waits on {waiting(i)}
