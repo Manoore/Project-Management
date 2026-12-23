@@ -97,6 +97,16 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await page.locator('.type-menu button', { hasText: 'Numbers' }).click();
   await expect(page.locator('.grid-row.head').first().locator('.col-head', { hasText: 'Numbers' })).toBeVisible();
 
+  // The sample project reaches no clinics, so it has no Rollout tab
+  await expect(page.getByRole('tab', { name: 'Rollout' })).toHaveCount(0);
+
+  // Drag a column header to move the column
+  const heads = page.locator('.grid-row.head').first().locator('.col-head');
+  await expect(heads.first()).toContainText('Owner');
+  await heads.filter({ hasText: 'Status' }).dragTo(heads.first());
+  await expect(heads.first()).toContainText('Status');
+  await expect(heads.nth(1)).toContainText('Owner');
+
   // Other views render
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(page.locator('.lane', { hasText: 'Done' }).locator('.card', { hasText: 'Record demo video' })).toBeVisible();
@@ -182,6 +192,9 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
   await expect(page.getByLabel('Clinic manager can open Scorecards & reviews')).not.toBeChecked();
   await page.getByLabel('Clinic manager can open Ideas').uncheck();
   await expect(page.getByLabel('Clinic manager can open Ideas')).not.toBeChecked();
+  // Clinic managers see only their own org on Company view and Workload
+  await page.getByLabel('Clinic manager can open All projects, not just their org').uncheck();
+  await expect(page.getByLabel('Clinic manager can open All projects, not just their org')).not.toBeChecked();
   await page.getByRole('button', { name: 'Members' }).click();
   await page.getByLabel('Role for Ben Teammate').selectOption({ label: 'Clinic manager' });
   await expect(page.locator('.toast', { hasText: 'Ben Teammate is now Clinic manager' })).toBeVisible();
@@ -518,11 +531,81 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Rollout grid on a demo project
   await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
   await page.getByRole('tab', { name: 'Rollout' }).click();
+  // All regions: one row per region, then one region's grid, or every clinic at once
+  const byRegion = page.getByRole('table', { name: 'Clinic progress by region' });
+  await expect(byRegion).toContainText('North');
+  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
+  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Elm Grove' })).toBeVisible();
+  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' }).click();
+  await page.getByRole('button', { name: /show all 12 clinics in one grid/ }).click();
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
+  // Each clinic's compliance: the share of action steps it has done
+  await expect(page.getByLabel('Clinic compliance')).toContainText('% compliance across 12 clinics');
+  await expect(page.getByLabel('Elm Grove compliance 0%')).toBeVisible();
   await cell.click();
   await expect(cell).toHaveAttribute('aria-label', /done, waiting to confirm/);
+  await expect(page.getByLabel('Elm Grove compliance 10%')).toBeVisible();
+  // Mark one task "Track at each clinic": only it shows and counts, the rest are corporate tasks
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await page.getByLabel('Open Flyers with 5 community partners').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByLabel('Track at each clinic').check();
+  await page.getByLabel('Close panel').click();
+  await expect(page.getByRole('button', { name: 'Flyers with 5 community partners is tracked at each clinic' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
+  await expect(page.locator('.rollout-summary')).toContainText('1 action step each');
+  // A clinic task can be for only some of the project's clinics
+  await page.getByRole('button', { name: /^Flyers with 5 community partners$/ }).click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByRole('group', { name: 'Task is for' }).getByRole('button', { name: 'Some clinics' }).click();
+  await page.locator('.clinic-task-list').getByLabel('Elm Grove').check();
+  await page.getByLabel('Close panel').click();
+  await expect(page.getByLabel('Flyers with 5 community partners at Lakeside: not for this clinic')).toBeVisible();
+  await expect(page.locator('.rollout-summary')).toContainText('some only at certain clinics');
+  await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
+  // A whole phase at once: select it on the Table, then Track at each clinic
+  await page.getByRole('tab', { name: 'Table' }).click();
+  // The Table shows how many of its clinics are done
+  await expect(page.getByRole('button', { name: 'Flyers with 5 community partners is tracked at each clinic: 1 of 1 clinics done' })).toContainText('1/1 clinics');
+  await page.getByLabel('Select all').first().check();
+  await page.getByRole('button', { name: 'Track at each clinic…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('.bulk-bar')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.locator('.rollout-summary')).not.toContainText(' 1 action step');
+  // One task is marked done by each clinic's lead, and confirmed by the regional manager
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await page.getByLabel('Open Order validated BP monitors and 3 cuff sizes').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' }).click();
+  await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Close panel').click();
+  // A regional manager gets their clinics' items in My week, grouped by clinic
+  await page.goto('/admin?tab=lists');
+  await page.getByLabel('Regional manager for West', { exact: true }).selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Elm Grove').selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.goto('/');
+  const week = page.getByRole('region', { name: 'Clinic items, Free blood pressure checks' });
+  await expect(week).toContainText('Regional manager, West');
+  await week.locator('.mw-clinic > summary', { hasText: 'Elm Grove' }).click();
+  const markApprove = week.getByRole('button', { name: 'Mark done: Approve program name and scope at Elm Grove' });
+  await markApprove.click();
+  await expect(markApprove).toHaveCount(0);
+  await week.getByRole('button', { name: 'Mark done: Order validated BP monitors and 3 cuff sizes at Elm Grove' }).click();
+  const confirmStep = week.getByRole('button', { name: 'Confirm: Order validated BP monitors and 3 cuff sizes at Elm Grove' });
+  await confirmStep.click();
+  await expect(confirmStep).toHaveCount(0);
+  await page.goto('/admin?tab=lists');
+  await page.getByLabel('Regional manager for West', { exact: true }).selectOption('');
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Elm Grove').selectOption('');
+  await expect(page.getByLabel('Clinic lead for Elm Grove')).toHaveValue('');
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();
@@ -622,17 +705,172 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await scope.getByRole('button', { name: 'Regions' }).click();
   await expect(scope).toContainText('3 clinics in 1 region');
   await page.goto('/admin?tab=lists');
-  await page.locator('.loc-region > p').getByText('North', { exact: true }).click();
+  // Each region has a manager, and each clinic can have a lead; a rename keeps the manager
+  await page.getByLabel('Regional manager for North', { exact: true }).selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Lakeside').selectOption({ label: 'Ada Owner' });
+  await expect(page.getByLabel('Clinic lead for Lakeside')).not.toHaveValue('');
+  await page.locator('.loc-region-head > p').getByText('North', { exact: true }).click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('North East');
   await page.keyboard.press('Enter');
   await expect(page.locator('.toast', { hasText: 'Region renamed everywhere' })).toBeVisible();
+  await expect(page.getByLabel('Regional manager for North East')).not.toHaveValue('');
+  await page.reload();
+  await expect(page.getByLabel('Regional manager for North East')).not.toHaveValue('');
+  await expect(page.getByLabel('Clinic lead for Lakeside')).not.toHaveValue('');
   await page.getByLabel('Region for Lakeside').selectOption('South');
   await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
   await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-scope').getByLabel(/^North East/)).toBeChecked();
   await expect(page.locator('.ov-scope')).toContainText('2 clinics in 1 region');
+
+  // Paste many clinics at once; one already in the list just takes the new region
+  await page.goto('/admin?tab=lists');
+  await page.getByText('Paste a list of clinics').click();
+  await page.getByLabel('Clinics to paste').fill('Berea, Cleveland\nEuclid, Cleveland\nLakeside, Cleveland');
+  await page.getByRole('button', { name: 'Add 3 clinics' }).click();
+  await expect(page.getByLabel('Region for Berea')).toHaveValue('Cleveland');
+  await expect(page.getByLabel('Region for Lakeside')).toHaveValue('Cleveland');
+});
+
+test('import a project from an Excel project sheet', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  await page.locator('.sidebar .new-project').click();
+  const dlg = page.getByRole('dialog', { name: 'New project' });
+  await dlg.getByRole('button', { name: 'Import from Excel' }).click();
+  await expect(dlg.getByRole('link', { name: 'Download sample Excel' })).toHaveAttribute('href', '/planascend-project-sheet.xlsx');
+  await dlg.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-project.xlsx');
+  const summary = dlg.getByLabel('What will be created');
+  await expect(summary).toContainText('Imported clinic rollout');
+  await expect(summary).toContainText('2 phases, 6 tasks and 2 subtasks');
+  await expect(summary).toContainText('2 success measures, 1 scorecard questions');
+  await expect(summary).toContainText('2 clinics, 3 clinic boxes already marked');
+  await expect(summary).toContainText('1 task is tracked at each clinic, 1 marked done by clinic leads');
+  await expect(dlg.locator('.import-warnings')).toContainText('Zed Unknown');
+  await expect(dlg.locator('.import-warnings')).toContainText('Nowhere');
+  await dlg.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  const table = page.locator('.table-view');
+  await expect(table).toContainText('Order posters');
+  await expect(table).toContainText('Go-live call');
+  await expect(page.locator('.group-head', { hasText: '1 Get ready' }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page.locator('.ov-card tr', { hasText: 'Clinics live' })).toContainText('2 of 2');
+  await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
+  // "Each clinic: Yes" made Order posters the one clinic task, marked by clinic leads
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await page.getByRole('button', { name: /show all 2 clinics in one grid/ }).click();
+  await expect(page.locator('.rollout-grid')).toContainText('Order posters');
+  await expect(page.locator('.rollout-grid')).not.toContainText('Go-live call');
+  await page.getByRole('button', { name: /^Order posters$/ }).click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Close panel').click();
+
+  // One workbook, one project per tab; a tab with no project (Lists) is skipped
+  await page.locator('.sidebar .new-project').click();
+  const many = page.getByRole('dialog', { name: 'New project' });
+  await many.getByRole('button', { name: 'Import from Excel' }).click();
+  await many.getByLabel('Project sheet (.xlsx)').setInputFiles('tests/fixtures/import-projects.xlsx');
+  await expect(many.getByText('2 projects in this file')).toBeVisible();
+  await expect(many.getByText('skipped tab with no project: Lists')).toBeVisible();
+  await expect(many.getByLabel('What will be created: Second clinic rollout')).toContainText('2 phases, 6 tasks and 2 subtasks');
+  await expect(many.getByLabel('Department for Imported clinic rollout')).toBeVisible();
+  await many.getByRole('button', { name: 'Create 2 projects' }).click();
+  await expect(many.getByText('2 projects created.')).toBeVisible();
+  await many.getByRole('link', { name: 'Second clinic rollout' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  await expect(page.locator('.table-view')).toContainText('Order posters');
+  // The sample sheet itself imports: phases written once, a Notes column, repeating tasks
+  await page.locator('.sidebar .new-project').click();
+  const sample = page.getByRole('dialog', { name: 'New project' });
+  await sample.getByRole('button', { name: 'Import from Excel' }).click();
+  await sample.getByLabel('Project sheet (.xlsx)').setInputFiles('public/planascend-project-sheet.xlsx');
+  await expect(sample.getByLabel('What will be created')).toContainText('4 phases');
+  await sample.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/boards\/\d+/);
+  await expect(page.locator('.group-head', { hasText: '4 Keep it working' }).first()).toBeVisible();
+  await expect(page.locator('.table-view')).toContainText('Legal reviewed the opt-out line');
+  const weekly = page.locator('.grid-row.item', { hasText: 'Weekly report by clinic' });
+  await expect(weekly).toHaveCount(1);
+  await expect(weekly.locator('.repeat-chip')).toHaveText('↻ Weekly');
+  await weekly.locator('.cell-status').first().click();
+  await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
+  // Done makes the next one, a week on, back at the start
+  await expect(weekly).toHaveCount(2);
+  await expect(weekly.filter({ hasNotText: 'Jan 8, 2027' })).toHaveCount(1);
+});
+
+test('reporting line, company goal owners, phase owners and My org', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+
+  // Admin sets who reports to whom; the demo's COO now reports to Ada
+  await page.goto('/admin');
+  // Notification emails: a company default and a log of what was sent
+  await page.goto('/admin?tab=access');
+  await page.getByLabel('Default notification emails').selectOption('daily');
+  await expect(page.getByLabel('Default notification emails')).toHaveValue('daily');
+  await page.getByRole('button', { name: 'Show email log' }).click();
+  await expect(page.getByText('No emails sent yet.')).toBeVisible();
+  await page.getByLabel('Default notification emails').selectOption('off');
+  await expect(page.getByLabel('Default notification emails')).toHaveValue('off');
+  await page.goto('/admin');
+  await page.getByLabel('Maya Torres reports to').selectOption({ label: 'Ada Owner' });
+  await expect(page.getByLabel('Maya Torres reports to')).toHaveValue(/\d+/);
+  // A loop is refused
+  await page.getByLabel('Ada Owner reports to').selectOption({ label: 'Chris Doyle' });
+  await expect(page.locator('.toast').last()).toContainText('loop');
+
+  // Company view: goal owner, measure and the roll-up of its projects
+  await page.goto('/company');
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
+  const goal = page.getByLabel('Patient experience summary');
+  await expect(goal).toContainText('Maya Torres');
+  await expect(goal).toContainText('Clinics at 90%+ compliance');
+  await page.locator('.co-goal', { hasText: 'Patient experience' }).getByRole('button', { name: 'Edit goal' }).click();
+  const gd = page.getByRole('dialog', { name: 'Patient experience' });
+  await gd.getByLabel('Where it is now').fill('61%');
+  await gd.getByRole('button', { name: 'Save' }).click();
+  await expect(goal).toContainText('now 61%');
+  // My org narrows to work owned by Ada or anyone under her
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  // One person: only the projects Priya owns or works on
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'Everyone' }).click();
+  const allCount = await page.locator('.co-name').count();
+  await page.getByLabel('Filter by person').selectOption({ label: 'Priya Nair' });
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  expect(await page.locator('.co-name').count()).toBeLessThan(allCount);
+  await page.getByLabel('Filter by person').selectOption('');
+
+  // A director owns one phase of a project
+  await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
+  await page.getByRole('button', { name: 'Set an owner for Monthly checks' }).click();
+  await page.locator('.menu button', { hasText: 'Priya Nair' }).click();
+  await expect(page.getByRole('button', { name: 'Monthly checks is owned by Priya Nair' })).toBeVisible();
+
+  // My projects can widen to the whole org
+  await page.getByRole('link', { name: 'My projects' }).click();
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: /My org/ }).click();
+  await expect(page.locator('.co-stat', { hasText: "My org's projects" })).toBeVisible();
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+
+  // Workload has a My org tab across departments
+  await page.getByRole('link', { name: 'Workload' }).click();
+  await page.getByRole('tab', { name: 'My org' }).click();
+  await expect(page.locator('.page-pad')).toContainText('Priya Nair');
 });
 
 test('viewers can look but not change', async ({ page }) => {
@@ -647,6 +885,15 @@ test('viewers can look but not change', async ({ page }) => {
   // Ben's Clinic manager role leaves out Scorecards: no menu link, a notice on the page, and no data
   await expect(page.getByRole('link', { name: 'Scorecards' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Company view' })).toBeVisible();
+  // Without "All projects", Company view holds only projects Ben (or people under him) work on, with no switch
+  const me = (await (await page.request.get('/api/me')).json()).user.id;
+  const co = await (await page.request.get('/api/company')).json();
+  const shown = co.goals.flatMap((g: { projects: { people: number[] }[] }) => g.projects);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.every((p: { people: number[] }) => p.people.includes(me))).toBe(true);
+  await page.goto('/company');
+  await expect(page.locator('.co-intro')).toContainText('Every project in your org');
+  await expect(page.getByRole('group', { name: 'Whose projects' })).toHaveCount(0);
   await page.goto('/scorecards');
   await expect(page.locator('.page-pad')).toContainText("doesn't include Scorecards & reviews");
   // The report is still in the role (hidden from the menu for now), so it opens by its address

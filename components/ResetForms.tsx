@@ -9,7 +9,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   return (
     <div className="center-screen">
       <div className="auth-card">
-        <div className="brand"><Logo size={34} /><span>Loomwork</span></div>
+        <div className="brand"><Logo size={34} /><span>PlanAscend</span></div>
         <h1>{title}</h1>
         {children}
       </div>

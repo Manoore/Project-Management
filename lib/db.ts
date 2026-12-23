@@ -149,6 +149,21 @@ ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS custom_role_id INTEGER REFERENCES 
 ALTER TABLE wm_workspaces ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS department TEXT NOT NULL DEFAULT '';
 ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS hours_per_week REAL NOT NULL DEFAULT 6;
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS manager_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
+-- Microsoft Entra ID sign-in: tenant id and object id of the person, as tid:oid.
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS sso_subject TEXT;
+-- Notification emails: the person's choice (instant, daily, off) or NULL for the company default.
+ALTER TABLE wm_users ADD COLUMN IF NOT EXISTS email_pref TEXT;
+ALTER TABLE wm_notifications ADD COLUMN IF NOT EXISTS emailed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS wm_notifications_unemailed ON wm_notifications (user_id, created_at) WHERE emailed_at IS NULL;
+CREATE TABLE IF NOT EXISTS wm_email_log (
+  id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  email TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS wm_email_log_created ON wm_email_log (created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS wm_users_sso_subject ON wm_users (sso_subject) WHERE sso_subject IS NOT NULL;
+ALTER TABLE wm_groups ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL;
 CREATE TABLE IF NOT EXISTS wm_rollout (
   item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, location TEXT NOT NULL,
   state TEXT NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
@@ -173,6 +188,13 @@ UPDATE wm_users SET role = 'admin' WHERE id = (SELECT MIN(id) FROM wm_users) AND
 CREATE INDEX IF NOT EXISTS wm_notifications_user ON wm_notifications(user_id, read);
 -- Tasks this task waits on (linked steps), all in the same project.
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS depends_on INTEGER[] NOT NULL DEFAULT '{}';
+
+-- Repeating tasks: how often, and the next task made when this one was done (so it is made once).
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeat TEXT;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS repeated_to INTEGER REFERENCES wm_items(id) ON DELETE SET NULL;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS per_clinic BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS clinic_scope JSONB;
+ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS clinic_marker TEXT;
 
 -- When a task was marked done, for on-time scores.
 ALTER TABLE wm_items ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
@@ -217,6 +239,14 @@ WITH moved AS (
   FROM moved RETURNING 1
 )
 DELETE FROM wm_subtasks WHERE id IN (SELECT sid FROM moved);
+
+-- Roles made before "All projects, not just their org" existed keep seeing every project. Runs once.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM wm_settings WHERE key = 'migrated_everyone') THEN
+    UPDATE wm_roles SET features = features || '["everyone"]'::jsonb WHERE NOT features ? 'everyone';
+    INSERT INTO wm_settings (key, value) VALUES ('migrated_everyone', 'true');
+  END IF;
+END $$;
 
 -- Demo data loaded before the is_demo flag existed: adopt it only when its handoffs involve the demo people, never by name alone.
 UPDATE wm_workspaces w SET is_demo = TRUE WHERE NOT w.is_demo AND w.name = 'Demo company' AND EXISTS (

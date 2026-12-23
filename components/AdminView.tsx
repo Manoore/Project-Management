@@ -3,7 +3,7 @@ import { askConfirm, askText } from './dialogs';
 import Link from 'next/link';
 import { useBoard } from './board/useBoard';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, Board, CustomRole, Group, HandoffAccess, HandoffRoute, Label, Location, Role, Settings, User } from '@/lib/types';
+import { EMAIL_PREFS, type Automation, type Board, type CustomRole, type Group, type HandoffAccess, type HandoffRoute, type Label, type Location, type Role, type Settings, type User } from '@/lib/types';
 import { api, attempt, toast } from './api';
 import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
@@ -60,8 +60,9 @@ export function AdminView() {
     if (s) { setData({ ...data, settings: s }); toast('Settings saved'); reload(); }
   };
   const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
-    const r = await attempt(api<{ locations: Location[] }>('/admin/locations', 'POST', { kind, from, to }));
-    if (r) { setData({ ...data, settings: { ...data.settings, locations: r.locations } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
+    const r = await attempt(api<{ locations: Location[]; regionManagers: Record<string, number> }>('/admin/locations', 'POST', { kind, from, to }));
+    if (r) {
+      setData({ ...data, settings: { ...data.settings, locations: r.locations, regionManagers: r.regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
   };
 
   return (
@@ -108,6 +109,13 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
     const r = await attempt(api<{ url: string }>('/auth/reset-link', 'POST', { user_id: u.id }));
     if (r) setLinks({ ...links, [u.id]: r.url });
   };
+  const setManager = async (u: AdminUser, value: string) => {
+    if (await attempt(api(`/people/${u.id}`, 'PATCH', { manager_id: value ? Number(value) : null }))) {
+      await reload(); reloadApp();
+      const m = data.users.find((x) => x.id === Number(value));
+      toast(m ? `${u.name} now reports to ${m.name}` : `${u.name} reports to nobody`);
+    }
+  };
   const list = data.users.filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <section>
@@ -115,9 +123,9 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         <h2>{data.users.length} members</h2>
         <div className="search"><Icon name="search" size={15} /><input placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
-      <p className="muted small">People join by signing up at <code>/signup</code>, subject to the rules under Sign-up &amp; access. {Object.entries(ROLE_HELP).map(([r, h]) => <span key={r}><strong>{r}</strong>: {h}. </span>)}</p>
+      <p className="muted small">People join by signing up at <code>/signup</code>, subject to the rules under Sign-up &amp; access. Reports to sets the chain from the CEO down, so managers can see their whole org with the My org filter. {Object.entries(ROLE_HELP).map(([r, h]) => <span key={r}><strong>{r}</strong>: {h}. </span>)}</p>
       <table className="admin-table">
-        <thead><tr><th>Person</th><th>Role</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
+        <thead><tr><th>Person</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
         <tbody>
           {list.map((u) => (
             <>
@@ -129,6 +137,12 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                     {data.roles.length > 0 && <optgroup label="Your roles">{data.roles.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>}
                   </select>
                 </td>
+                <td>
+                  <select value={u.manager_id ?? ''} onChange={(e) => setManager(u, e.target.value)} aria-label={`${u.name} reports to`}>
+                    <option value="">Nobody (top)</option>
+                    {data.users.filter((x) => x.id !== u.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </td>
                 <td className="muted small">{new Date(u.created_at).toLocaleDateString()}</td>
                 <td className="muted small">{u.last_sign_in ? relTime(u.last_sign_in) : 'Never'}</td>
                 <td className="right">
@@ -137,7 +151,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                 </td>
               </tr>
               {links[u.id] && (
-                <tr key={`l${u.id}`}><td colSpan={5}>
+                <tr key={`l${u.id}`}><td colSpan={6}>
                   <div className="reset-link">
                     <input readOnly value={links[u.id]} onFocus={(e) => e.target.select()} aria-label={`Reset link for ${u.name}`} />
                     <button className="btn" onClick={async () => { await navigator.clipboard.writeText(links[u.id]); toast('Link copied'); }}>Copy</button>
@@ -181,10 +195,17 @@ function Access({ data, save }: { data: Data; save: (p: Partial<Settings>) => vo
         </select>
       </div>
       <div className="admin-card">
-        <h3>Password emails</h3>
+        <h3>Emails</h3>
         <p className="muted small">
-          {data.mail ? 'Forgot-password emails are on.' : 'Forgot-password emails are off, so people can\'t reset passwords themselves. Admins can still make reset links under Members. To turn emails on, set RESEND_API_KEY and EMAIL_FROM on the server.'}
+          {data.mail ? 'Emails are on: password resets and notification emails can be sent.' : 'Emails are off, so people can\'t reset passwords themselves and no notification emails go out. Admins can still make reset links under Members. To turn emails on, set AZURE_COMMUNICATION_CONNECTION_STRING (or RESEND_API_KEY) and EMAIL_FROM on the server.'}
         </p>
+        <label className="small">Notification emails for people who haven&apos;t chosen
+          <select value={s.emailDefault} onChange={(e) => save({ emailDefault: e.target.value as Settings['emailDefault'] })} aria-label="Default notification emails">
+            {EMAIL_PREFS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+        <p className="muted small">Each person can change their own choice from their name at the bottom left.</p>
+        <EmailLog />
       </div>
     </section>
   );
@@ -363,7 +384,7 @@ function DemoCard() {
   return (
     <div className="admin-card">
       <h3>Demo company</h3>
-      <p className="muted small">Fills Loomwork with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
+      <p className="muted small">Fills PlanAscend with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
       <div className="row gap">
         <button className="btn primary" disabled={busy} onClick={() => run('POST')}>{has ? 'Reload demo data' : 'Load demo data'}</button>
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
@@ -380,7 +401,7 @@ function PagesOff({ data, save }: { data: Data; save: (p: Partial<Settings>) => 
       <h2>Pages for everyone</h2>
       <p className="muted small">Untick a page to turn it off for everyone, admins included, for example during a pilot. It leaves the sidebar, and its link says it is turned off.</p>
       <div className="row gap wrap">
-        {FEATURES.map((f) => (
+        {FEATURES.filter((f) => f.id !== 'everyone').map((f) => (
           <label key={f.id} className="row gap-s">
             <input type="checkbox" aria-label={`Show ${f.name}`} checked={!off.includes(f.id)}
               onChange={(e) => save({ pagesOff: e.target.checked ? off.filter((x) => x !== f.id) : [...off, f.id] })} />{f.name}
@@ -545,12 +566,13 @@ function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Setting
 function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>) => void; rename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
   return (
     <section className="admin-cards">
-      <p className="muted small">Every choice list people pick from across Loomwork. Changes apply right away.</p>
+      <p className="muted small">Every choice list people pick from across PlanAscend. Changes apply right away.</p>
       <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The departments that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
-      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename} />
+      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename}
+        users={data.users} managers={data.settings.regionManagers ?? {}} onManagers={(regionManagers) => save({ regionManagers })} />
       <LabelsCard title="Status options for new projects" hint="New projects start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing projects keep their own, which you can edit from a column's menu."
         items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
       <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
@@ -588,7 +610,16 @@ function LabelsCard({ title, hint, items, withDone, onSave }: { title: string; h
   );
 }
 
-function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave: (v: Location[]) => void; onRename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
+function LocationsCard({ items, onSave, onRename, users, managers, onManagers }: {
+  items: Location[]; onSave: (v: Location[]) => void; onRename: (kind: 'clinic' | 'region', from: string, to: string) => void;
+  users: AdminUser[]; managers: Record<string, number>; onManagers: (v: Record<string, number>) => void;
+}) {
+  const people = [...users].sort((a, b) => a.name.localeCompare(b.name));
+  const setManager = (r: string, id: string) => {
+    const { [r]: _old, ...rest } = managers;
+    onManagers(id ? { ...rest, [r]: Number(id) } : rest);
+  };
+  const setLead = (l: Location, id: string) => onSave(items.map((x) => (x.name === l.name ? { ...x, lead_id: id ? Number(id) : null } : x)));
   const [name, setName] = useState('');
   const [region, setRegion] = useState('');
   const add = () => {
@@ -596,6 +627,22 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
     if (!n || items.some((l) => l.name === n)) return;
     onSave([...items, { name: n, region: region.trim() }]);
     setName('');
+  };
+  // Paste many at once, one clinic per line: "Clinic, Region" (or two cells copied from Excel).
+  // A clinic already in the list keeps its place and takes the pasted region.
+  const [paste, setPaste] = useState('');
+  const pasted = paste.split(/\r?\n/).map((line) => {
+    const [n = '', ...rest] = line.includes('\t') ? line.split('\t') : line.split(',');
+    return { name: n.trim(), region: rest.join(',').trim() };
+  }).filter((l) => l.name);
+  const addPasted = () => {
+    const next = [...items];
+    for (const l of pasted) {
+      const i = next.findIndex((x) => x.name === l.name);
+      if (i < 0) next.push(l); else if (l.region) next[i] = { ...next[i], region: l.region };
+    }
+    onSave(next);
+    setPaste('');
   };
   const regionNames = [...new Set(items.map((l) => l.region).filter(Boolean))];
   const regions = [...new Set(items.map((l) => l.region || 'Other'))];
@@ -616,16 +663,32 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
   return (
     <div className="admin-card span-all">
       <h3>Clinics</h3>
-      <p className="muted small">Your clinics and the regions they belong to. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
+      <p className="muted small">Your clinics, the regions they belong to, and who runs each. A region's manager gets its clinic tasks in My week; a clinic lead can mark them done when a task says so. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
       <p className="small muted">{items.length} {items.length === 1 ? 'location' : 'locations'} in {regions.length} {regions.length === 1 ? 'region' : 'regions'}</p>
       {regions.map((r) => (
         <div key={r} className="loc-region">
-          <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
+          <div className="row between loc-region-head">
+            <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
+            {!(r === 'Other' && !regionNames.includes('Other')) && (
+              <label className="small row gap-s"><span className="muted">Regional manager</span>
+                <select value={managers[r] ?? ''} aria-label={`Regional manager for ${r}`} onChange={(e) => setManager(r, e.target.value)}>
+                  <option value="">Not set</option>
+                  {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
           <table className="admin-table loc-table">
             <tbody>
               {items.filter((l) => (l.region || 'Other') === r).map((l) => (
                 <tr key={l.name}>
                   <td><InlineText value={l.name} onSave={(v) => v.trim() && v.trim() !== l.name && onRename('clinic', l.name, v.trim())} /></td>
+                  <td className="right">
+                    <select value={l.lead_id ?? ''} aria-label={`Clinic lead for ${l.name}`} onChange={(e) => setLead(l, e.target.value)}>
+                      <option value="">No clinic lead</option>
+                      {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </td>
                   <td className="right">
                     <select value={l.region} aria-label={`Region for ${l.name}`} onChange={(e) => move(l, e.target.value)}>
                       <option value="">No region</option>
@@ -646,6 +709,12 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
         <datalist id="loc-regions">{regionNames.map((r) => <option key={r} value={r} />)}</datalist>
         <button className="btn">Add</button>
       </form>
+      <details className="loc-paste">
+        <summary className="small">Paste a list of clinics</summary>
+        <p className="muted small">One clinic per line, with its region after a comma, for example <code>Berea, Cleveland</code>. Two columns copied from Excel work too.</p>
+        <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="Clinics to paste" placeholder={'Berea, Cleveland\nAkron, Akron'} />
+        <button className="btn" disabled={!pasted.length} onClick={addPasted}>Add {pasted.length || ''} {pasted.length === 1 ? 'clinic' : 'clinics'}</button>
+      </details>
     </div>
   );
 }
@@ -666,6 +735,37 @@ function ListCard({ title, hint, items, placeholder, onSave }: { title: string; 
         <input className="grow" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} aria-label={`New ${title.toLowerCase()}`} />
         <button className="btn">Add</button>
       </form>
+    </div>
+  );
+}
+
+type EmailLogRow = { id: number; email: string; name: string | null; kind: string; subject: string; status: string; detail: string; created_at: string };
+
+/** The latest emails sent or tried, so admins can see who got what and whether it went out. */
+function EmailLog() {
+  const [rows, setRows] = useState<EmailLogRow[] | null>(null);
+  const load = async () => { const r = await attempt(api<EmailLogRow[]>('/admin/email-log')); if (r) setRows(r); };
+  if (!rows) return <button type="button" className="btn" onClick={load}>Show email log</button>;
+  return (
+    <div className="email-log">
+      <div className="row gap"><strong className="small">Email log</strong><span className="muted small">latest {rows.length}</span>
+        <button type="button" className="btn" onClick={load}>Refresh</button><button type="button" className="btn" onClick={() => setRows(null)}>Hide</button></div>
+      {rows.length === 0 ? <p className="muted small">No emails sent yet.</p> : (
+        <table className="admin-table" aria-label="Email log">
+          <thead><tr><th>When</th><th>To</th><th>Type</th><th>Subject</th><th>Result</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="nowrap">{new Date(r.created_at).toLocaleString()}</td>
+                <td>{r.name ? <>{r.name}<span className="muted small block">{r.email}</span></> : r.email}</td>
+                <td>{r.kind}</td>
+                <td>{r.subject}</td>
+                <td>{r.status === 'sent' ? 'Sent' : <span className="form-error" title={r.detail}>Failed{r.detail ? `: ${r.detail}` : ''}</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

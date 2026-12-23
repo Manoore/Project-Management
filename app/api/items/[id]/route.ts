@@ -6,9 +6,11 @@ import { getSettings } from '@/lib/auth';
 import { routeAllows } from '@/lib/handoff-access';
 import { trashItems } from '@/lib/trash';
 import { refreshAutoMeasures } from '@/lib/scorecards';
+import { cleanRepeat } from '@/lib/repeat';
+import { REPEATS } from '@/lib/types';
 import type { Activity, Item, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, repeat, per_clinic, clinic_scope, clinic_marker, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
@@ -55,6 +57,35 @@ export const PATCH = route(async (req, user, p) => {
       }
       await c.query('UPDATE wm_items SET handoff = $1 WHERE id = $2', [plan ? JSON.stringify(plan) : null, itemId]);
       await log(plan ? `${user.name} set this task to need confirmation: ${plan.ask}` : `${user.name} removed the confirmation step`);
+    }
+    if (b.repeat !== undefined) {
+      const r = cleanRepeat(b.repeat);
+      if (r !== (cur.repeat ?? null)) {
+        await c.query('UPDATE wm_items SET repeat = $1, updated_at = NOW() WHERE id = $2', [r, itemId]);
+        await log(r ? `${user.name} set this task to repeat ${REPEATS.find((x) => x.id === r)!.label.toLowerCase()}` : `${user.name} stopped this task repeating`);
+      }
+    }
+    if (b.per_clinic !== undefined) {
+      const on = b.per_clinic === true;
+      if (on !== !!cur.per_clinic) {
+        await c.query('UPDATE wm_items SET per_clinic = $1, updated_at = NOW() WHERE id = $2', [on, itemId]);
+        await log(on ? `${user.name} set this task to be tracked at each clinic` : `${user.name} stopped tracking this task at each clinic`);
+      }
+    }
+    if (b.clinic_marker !== undefined) {
+      const m = b.clinic_marker === 'lead' ? 'lead' : null;
+      if (m !== (cur.clinic_marker ?? null)) {
+        await c.query('UPDATE wm_items SET clinic_marker = $1, updated_at = NOW() WHERE id = $2', [m, itemId]);
+        await log(m ? `${user.name} set clinic leads to mark this task done, with regional managers confirming` : `${user.name} set regional managers to mark this task done`);
+      }
+    }
+    if (b.clinic_scope !== undefined) {
+      const list = (v: unknown, max: number) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x ?? '').trim().slice(0, max)).filter(Boolean))].slice(0, 200);
+      const raw = (b.clinic_scope ?? {}) as { regions?: unknown; locations?: unknown };
+      const sc = { regions: list(raw.regions, 60), locations: list(raw.locations, 80) };
+      const next = sc.regions.length || sc.locations.length ? sc : null;
+      await c.query('UPDATE wm_items SET clinic_scope = $1, updated_at = NOW() WHERE id = $2', [next ? JSON.stringify(next) : null, itemId]);
+      await log(next ? `${user.name} set this task for ${[...sc.regions.map((r) => `${r} region`), ...sc.locations].join(', ')}` : `${user.name} set this task for every clinic in the project`);
     }
     if (b.depends_on !== undefined) {
       if (!Array.isArray(b.depends_on) || b.depends_on.length > 20) throw new HttpError(400, 'Up to 20 linked steps');

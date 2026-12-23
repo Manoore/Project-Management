@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { one, q } from './db';
@@ -41,7 +41,7 @@ export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
   const user = await one<User & { off: unknown }>(
-    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week,
+    `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id, u.email_pref,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
             (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
@@ -109,16 +109,78 @@ export async function useResetToken(token: string, password: string): Promise<nu
 
 
 
-export function mailReady() { return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM); }
+/** Azure Communication Services: "endpoint=https://x.communication.azure.com/;accesskey=..." */
+function acsConfig(): { endpoint: string; key: string } | null {
+  const cs = process.env.AZURE_COMMUNICATION_CONNECTION_STRING;
+  if (!cs) return null;
+  const parts = Object.fromEntries(cs.split(';').filter(Boolean).map(p => {
+    const i = p.indexOf('=');
+    return [p.slice(0, i).trim().toLowerCase(), p.slice(i + 1).trim()];
+  }));
+  if (!parts.endpoint || !parts.accesskey) return null;
+  return { endpoint: parts.endpoint.replace(/\/$/, ''), key: parts.accesskey };
+}
 
-export async function sendMail(to: string, subject: string, text: string) {
+export function mailReady() {
+  return Boolean(process.env.EMAIL_FROM && (acsConfig() || process.env.RESEND_API_KEY));
+}
+
+async function sendWithAzure(cfg: { endpoint: string; key: string }, to: string, subject: string, text: string) {
+  const url = new URL(`${cfg.endpoint}/emails:send?api-version=2025-09-01`);
+  const body = JSON.stringify({
+    senderAddress: process.env.EMAIL_FROM,
+    content: { subject, plainText: text },
+    recipients: { to: [{ address: to }] },
+    userEngagementTrackingDisabled: true,
+  });
+  // Signed as Azure's HMAC-SHA256 scheme describes: verb, path and query, then date;host;content hash.
+  const date = new Date().toUTCString();
+  const contentHash = createHash('sha256').update(body, 'utf8').digest('base64');
+  const toSign = `POST\n${url.pathname}${url.search}\n${date};${url.host};${contentHash}`;
+  const signature = createHmac('sha256', Buffer.from(cfg.key, 'base64')).update(toSign, 'utf8').digest('base64');
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-ms-date': date,
+      'x-ms-content-sha256': contentHash,
+      authorization: `HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=${signature}`,
+    },
+    body,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (r.status !== 202 && !r.ok) throw new MailError(r.status);
+}
+
+/** An email the provider refused, with its HTTP status (429 means slow down and try later). */
+export class MailError extends Error {
+  constructor(public status: number) { super(`Email provider rejected delivery (${status})`); }
+}
+
+async function deliver(to: string, subject: string, text: string) {
+  const azure = acsConfig();
+  if (azure) return sendWithAzure(azure, to, subject, text);
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }),
     signal: AbortSignal.timeout(10000),
   });
-  if (!r.ok) throw new Error(`Email provider rejected delivery (${r.status})`);
+  if (!r.ok) throw new MailError(r.status);
+}
+
+/** Sends one email and records it in the email log admins can see. */
+export async function sendMail(to: string, subject: string, text: string, log: { userId?: number | null; kind: string } = { kind: 'other' }) {
+  const record = (status: string, detail = '') => q(
+    'INSERT INTO wm_email_log (user_id, email, kind, subject, status, detail) VALUES ($1, $2, $3, $4, $5, $6)',
+    [log.userId ?? null, to, log.kind, subject.slice(0, 200), status, detail.slice(0, 200)]).catch(() => {});
+  try {
+    await deliver(to, subject, text);
+  } catch (e) {
+    await record('failed', (e as Error).message);
+    throw e;
+  }
+  await record('sent');
 }
 
 export function siteOrigin(_req?: Request): string | null {

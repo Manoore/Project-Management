@@ -10,13 +10,14 @@
     "test:e2e": "playwright test"
   },
   "engines": {
-    "node": ">=22.13.0 <23"
+    "node": ">=26 <27"
   },
   "dependencies": {
     "next": "16.3.4",
     "pg": "^8.16.3",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "read-excel-file": "^9.3.28"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

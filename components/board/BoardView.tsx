@@ -44,7 +44,7 @@ export function BoardView({ id }: { id: number }) {
   const router = useRouter();
   const params = useSearchParams();
   const { reload, users, user } = useApp();
-  const view = (params.get('view') as ViewId) || 'table';
+  const asked = (params.get('view') as ViewId) || 'table';
   const openId = Number(params.get('item')) || null;
   const [search, setSearch] = useState('');
   const [people, setPeople] = useState<number[]>([]);
@@ -73,6 +73,10 @@ export function BoardView({ id }: { id: number }) {
   };
 
   const data = b.data;
+  // Corporate projects (no clinics picked or scoped) have no Rollout tab.
+  const clinicProject = !!data && (!!data.board.overview.scope || data.board.overview.locations.length > 0);
+  const views = VIEWS.filter((v) => v.id !== 'rollout' || clinicProject);
+  const view: ViewId = asked === 'rollout' && data && !clinicProject ? 'table' : asked;
   const statusCol = data?.board.columns.find((c) => c.type === 'status');
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -124,7 +128,7 @@ export function BoardView({ id }: { id: number }) {
         </div>
         <InlineText className="board-desc" value={data.board.description} placeholder="Add a project description" onSave={(description) => b.saveBoard({ description })} />
         <div className="tabs" role="tablist">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'tab active' : 'tab'} onClick={() => setParam('view', v.id === 'table' ? null : v.id)}>
               <Icon name={v.icon} size={15} />{v.name}
             </button>

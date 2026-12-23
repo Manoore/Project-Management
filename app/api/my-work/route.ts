@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { q } from '@/lib/db';
 import { json, route } from '@/lib/api';
 import { HANDOFF_SELECT, runTimedRules } from '@/lib/handoffs';
+import { clinicWeek } from '@/lib/clinic-week';
 import type { Column, Handoff, Item } from '@/lib/types';
 
 export const GET = route(async (_req, user) => {
@@ -13,6 +14,9 @@ export const GET = route(async (_req, user) => {
      ORDER BY i.updated_at DESC LIMIT 500`, [user.id]);
   // Alerts run after the response is sent, so a page never waits on them.
   after(() => runTimedRules());
-  const confirm = await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' AND h.to_user = $1 ORDER BY h.due NULLS LAST`, [user.id]);
-  return json({ items, confirm });
+  const [confirm, clinics] = await Promise.all([
+    q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' AND h.to_user = $1 ORDER BY h.due NULLS LAST`, [user.id]),
+    clinicWeek(user.id),
+  ]);
+  return json({ items, confirm, clinics });
 });

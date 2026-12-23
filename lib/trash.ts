@@ -20,7 +20,7 @@ export type Bundle = Partial<Record<Table, Row[]>> & {
 
 /** Columns that point at a person, cleared on restore when that person has since been removed. */
 const PEOPLE: Partial<Record<Table, string[]>> = {
-  wm_items: ['created_by'], wm_updates: ['user_id'], wm_activity: ['user_id'],
+  wm_groups: ['owner_id'], wm_items: ['created_by'], wm_updates: ['user_id'], wm_activity: ['user_id'],
   wm_handoffs: ['from_user', 'to_user', 'resolved_by'], wm_rollout: ['updated_by'], wm_scores: ['updated_by'], wm_reviews: ['decided_by'],
 };
 
@@ -193,6 +193,7 @@ export async function restoreTrash(trashId: number, user: User) {
     const people = new Set((await c.query<{ id: number }>('SELECT id FROM wm_users')).rows.map((r) => r.id));
     const allItems = new Set([...(data.wm_items ?? []).map((i) => i.id as number)]);
     const liveConfirm = await exists('wm_items', (data.wm_handoffs ?? []).map((h) => h.confirm_item_id).filter(Boolean));
+    const liveRepeats = await exists('wm_items', (data.wm_items ?? []).map((i) => i.repeated_to).filter(Boolean));
     for (const table of ORDER) {
       const list = data[table];
       if (!list?.length) continue;
@@ -204,11 +205,18 @@ export async function restoreTrash(trashId: number, user: User) {
             if (Array.isArray(v) && v.every((x) => typeof x === 'number')) (r.values as Record<string, unknown>)[k] = v.filter((x) => people.has(x));
           }
         }
+        // A repeating task's link to its next copy is dropped when that copy is gone.
+        if (table === 'wm_items' && r.repeated_to && !allItems.has(r.repeated_to as number) && !liveRepeats.has(r.repeated_to as number)) r.repeated_to = null;
         if (table === 'wm_handoffs' && r.confirm_item_id && !allItems.has(r.confirm_item_id as number) && !liveConfirm.has(r.confirm_item_id as number)) r.confirm_item_id = null;
       }
       // Parents before their subtasks.
       const sorted = table === 'wm_items' ? [...list].sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)) : list;
-      await c.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(sorted)]);
+      // Only the columns the entry has: a column added since the delete takes its default.
+      const have = new Set(sorted.flatMap((r) => Object.keys(r)));
+      const cols = (await c.query<{ column_name: string }>(
+        'SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1', [table])).rows
+        .map((r) => r.column_name).filter((n) => have.has(n)).map((n) => `"${n}"`).join(', ');
+      await c.query(`INSERT INTO ${table} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(sorted)]);
     }
     // Handoffs that stayed behind get their confirmation task back, so finishing it closes them again.
     for (const l of data.confirm_links ?? []) {

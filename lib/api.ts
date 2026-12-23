@@ -1,5 +1,6 @@
 import { hasFeature, type Feature } from './features';
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { sendInstantEmails } from './notify-email';
 import { currentUser } from './auth';
 import { dbTiming } from './db';
 import type { User } from './types';
@@ -25,9 +26,13 @@ export function route(fn: (req: Request, user: User, params: Record<string, stri
         const user = await currentUser();
         if (!user) res = json({ error: 'Please sign in' }, 401);
         // Viewers can look at everything but change only their own account and notifications.
-        else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications)\//.test(new URL(req.url).pathname + '/')) {
+        else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications|me)\//.test(new URL(req.url).pathname + '/')) {
           res = json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
-        } else res = await fn(req, user, (await ctx?.params) ?? {});
+        } else {
+          res = await fn(req, user, (await ctx?.params) ?? {});
+          // A change may have made notifications: email them after the response is sent.
+          if (req.method !== 'GET') after(() => sendInstantEmails());
+        }
       } catch (e) {
         res = errorResponse(e);
       }

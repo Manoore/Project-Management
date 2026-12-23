@@ -1,7 +1,8 @@
 'use client';
 import { askConfirm, askText } from '../dialogs';
 import { useCallback, useEffect, useState } from 'react';
-import type { Activity, HandoffPlan, Item, Update } from '@/lib/types';
+import type { Activity, HandoffPlan, Item, Repeat, Update } from '@/lib/types';
+import { REPEATS } from '@/lib/types';
 import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Avatar, Cell, InlineText } from '../cells';
@@ -112,6 +113,12 @@ export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: Boa
                   </span>
                 </div>
               ))}
+              <span className="info-label">Repeats</span>
+              <select aria-label="Repeats" value={item.repeat ?? ''} onChange={(e) => b.updateItem(item.id, { repeat: (e.target.value || null) as Repeat | null })}>
+                <option value="">Does not repeat</option>
+                {REPEATS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
+              {(data.board.overview.scope || data.board.overview.locations.length > 0) && <ClinicTaskEditor b={b} item={item} />}
               <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>
@@ -213,4 +220,47 @@ function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
       )}
     </div>
   );
+}
+
+/** "Track at each clinic", and which of the project's clinics the task is for. */
+function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
+  const { locations: all } = useApp();
+  const projectClinics = b.data!.board.overview.locations;
+  const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
+  const regions = [...new Set(projectClinics.map((l) => regionOf.get(l) || 'Other'))];
+  const sc = item.clinic_scope ?? null;
+  const [mode, setMode] = useState<'all' | 'regions' | 'clinics'>(sc?.regions.length ? 'regions' : sc?.locations.length ? 'clinics' : 'all');
+  const save = (next: { regions: string[]; locations: string[] } | null) => b.updateItem(item.id, { clinic_scope: next });
+  const toggle = (list: string[], v: string, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
+  const pickMode = (m: typeof mode) => { setMode(m); if (m === 'all' || sc) save(null); };
+  return <>
+    <span className="info-label">Clinics</span>
+    <div className="clinic-task">
+      <label className="row gap-s small"><input type="checkbox" checked={!!item.per_clinic} onChange={(e) => b.updateItem(item.id, { per_clinic: e.target.checked })} />
+        Track at each clinic <span className="muted">(shows on the Rollout tab)</span></label>
+      {item.per_clinic && <>
+        <div className="seg small" role="group" aria-label="Who marks each clinic done">
+          {([[null, 'Regional manager'], ['lead', 'Clinic lead']] as const).map(([id, label]) => (
+            <button key={label} type="button" className={(item.clinic_marker ?? null) === id ? 'on' : ''} aria-pressed={(item.clinic_marker ?? null) === id}
+              onClick={() => b.updateItem(item.id, { clinic_marker: id })}>{label}</button>
+          ))}
+        </div>
+        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My week, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My week."} Set both in Admin, under Clinics.</p>
+        <div className="seg small" role="group" aria-label="Task is for">
+          {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
+            <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => pickMode(id)}>{label}</button>
+          ))}
+        </div>
+        {mode === 'regions' && <div className="clinic-task-list">
+          {regions.map((r) => <label key={r} className="row gap-s small"><input type="checkbox" checked={!!sc?.regions.includes(r)}
+            onChange={(e) => { const rs = toggle(sc?.regions ?? [], r, e.target.checked); save(rs.length ? { regions: rs, locations: [] } : null); }} />{r}</label>)}
+        </div>}
+        {mode === 'clinics' && <div className="clinic-task-list">
+          {projectClinics.map((l) => <label key={l} className="row gap-s small"><input type="checkbox" checked={!!sc?.locations.includes(l)}
+            onChange={(e) => { const ls = toggle(sc?.locations ?? [], l, e.target.checked); save(ls.length ? { regions: [], locations: ls } : null); }} />{l}</label>)}
+        </div>}
+        {mode !== 'all' && !sc && <p className="muted small">Tick at least one; until then the task is for every clinic in the project.</p>}
+      </>}
+    </div>
+  </>;
 }

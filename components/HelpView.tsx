@@ -12,7 +12,7 @@ const SECTIONS: Section[] = [
     id: 'start', title: 'Getting started', intro: 'The few things to set up first, in order.',
     entries: [
       {
-        q: 'How do I start using Loomwork?',
+        q: 'How do I start using PlanAscend?',
         a: ['Set up the lists people pick from, create a project, then add its tasks. Everything else (health, Company view, reports) fills in from the tasks.'],
         steps: [
           'An admin opens Admin → Dropdown lists and adds the company goals, departments and clinics with their regions.',
@@ -21,6 +21,11 @@ const SECTIONS: Section[] = [
           'Add at least one success measure so everyone knows what done looks like.',
           'Open the Table tab and add a task per row, with a person, status, due date and estimated hours.',
         ],
+      },
+      {
+        q: 'Can I create a project from Excel?',
+        a: ['Yes. Click New project, choose Import from Excel and pick a filled-in project sheet. Use Download sample Excel, right beside the file picker, to see the layout.',
+          'The sheet has four parts: the project, its success measures, its scorecard questions, and its phases and tasks. Before anything is created you see what will be made and what will be left out, such as names that are not people in PlanAscend yet or clinics that are not in Admin.'],
       },
       {
         q: 'Can I try it with sample data first?',
@@ -66,6 +71,9 @@ const SECTIONS: Section[] = [
     entries: [
       { q: 'How do I add and update tasks?', a: ['On the Table tab, type in the "Add task" row of a phase and press Enter. Click any cell to change the person, status, dates, priority or hours. Open a task to write updates and see its activity log.'] },
       { q: 'How do I add subtasks?', a: ['In the Table, click the small arrow beside a task name and type in "+ Add subtask", or open the task and use its Subtasks tab. A subtask is a full task: it has its own status, owner, due date, hours and updates, and it shows as an indented row under its parent. Subtasks count in My week, Workload, overdue counts and the scorecards like any other task. The "1/3" counter on the parent shows how many are done.'] },
+      { q: 'Can a task repeat?', a: ['Yes. Open the task, go to its Details tab and pick Repeats: every day, week, month or quarter. When it is marked done, the next one appears in the same phase with the same owner and the next due date, back at the start. Its subtasks come along too. A ↻ tag on the row shows it repeats. In the Excel sheet, put Daily, Weekly, Monthly or Quarterly in the Repeats column.'] },
+      { q: 'Can one project have corporate tasks and clinic tasks?', a: ['Yes. On the Overview, set Reaches to Company-wide, Regions or Clinics. Then open each task that every clinic must do, go to its Details tab and tick Track at each clinic. Only those tasks, and their subtasks, show on the Rollout tab and count toward each clinic\'s compliance. The rest are corporate tasks and stay on the Table. Under the tick you can also say which clinics a task is for: all of the project\'s clinics, some regions, or some clinics. At other clinics its cell is greyed out and it doesn\'t count toward their score. To set a whole phase at once, tick the box in the phase\'s header row to select its tasks, then click Track at each clinic in the bar at the bottom. A project for head office only can use Reaches: Corporate, which has no Rollout tab.'] },
+      { q: 'Who marks clinic tasks done, and where do they see them?', a: ['In Admin, under Dropdown lists then Clinics, pick a Regional manager for each region and, if you like, a Clinic lead for each clinic. A regional manager sees their clinics\' open clinic tasks in My week, one block per clinic, with a Mark done button. On a clinic task\'s Details tab, Who marks each clinic done can be Regional manager or Clinic lead. With Clinic lead, the lead marks it done in My week and the regional manager gets a Confirm button. A clinic with no lead falls back to its regional manager. On the Rollout tab, All regions shows one row per region; pick a region to mark its clinics. In the Excel sheet, put Yes in the Each clinic column and Regional manager or Clinic lead in Marked by.'] },
       { q: 'What do the different views do?', a: ['Table is the full list. Kanban shows cards by status, and dragging a card changes its status. Calendar places tasks on their due dates. Timeline shows tasks with a start and end as bars. Rollout is the clinic grid.'] },
       { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview and Workload, so you can see where estimates were off. You can skip it.'] },
       { q: 'What is My projects?', a: ['The first page everyone sees: the projects you own or have tasks in, with each one\'s status, progress, your own open and overdue tasks, and the next date. Click a number to open those tasks.'] },
@@ -113,7 +121,7 @@ export function HelpView() {
   return (
     <div className="page-pad help">
       <h1>Help &amp; questions</h1>
-      <p className="muted">How Loomwork works, page by page. Click a question to open its answer.</p>
+      <p className="muted">How PlanAscend works, page by page. Click a question to open its answer.</p>
       <div className="help-search search"><Icon name="search" size={15} />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search help, e.g. phases, region, admin" aria-label="Search help" />
       </div>

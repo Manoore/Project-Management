@@ -11,6 +11,10 @@ export const PATCH = route(async (req, user) => {
   const b = await body(req);
   const patch: Record<string, unknown> = {};
   if (b.orgName !== undefined) patch.orgName = String(b.orgName).trim().slice(0, 60);
+  if (b.emailDefault !== undefined) {
+    if (!['instant', 'daily', 'off'].includes(String(b.emailDefault))) throw new HttpError(400, 'Choose right away, daily or off');
+    patch.emailDefault = b.emailDefault;
+  }
   if (b.allowSignup !== undefined) patch.allowSignup = b.allowSignup === true;
   if (b.defaultRole !== undefined) {
     if (b.defaultRole !== 'member' && b.defaultRole !== 'viewer') throw new HttpError(400, 'Invalid role');
@@ -35,9 +39,17 @@ export const PATCH = route(async (req, user) => {
   if (b.locations !== undefined) {
     if (!Array.isArray(b.locations)) throw new HttpError(400, 'Invalid locations');
     const seen = new Set<string>();
-    patch.locations = (b.locations as { name?: unknown; region?: unknown }[]).map((l) => ({
+    patch.locations = (b.locations as { name?: unknown; region?: unknown; lead_id?: unknown }[]).map((l) => ({
       name: String(l?.name ?? '').trim().slice(0, 80), region: String(l?.region ?? '').trim().slice(0, 60),
+      lead_id: Number.isInteger(l?.lead_id) && (l.lead_id as number) > 0 ? l.lead_id as number : null,
     })).filter((l) => l.name && !seen.has(l.name) && seen.add(l.name)).slice(0, 200);
+  }
+  if (b.regionManagers !== undefined) {
+    const m = b.regionManagers;
+    if (!m || typeof m !== 'object' || Array.isArray(m)) throw new HttpError(400, 'Invalid regional managers');
+    patch.regionManagers = Object.fromEntries(Object.entries(m as Record<string, unknown>)
+      .map(([r, id]) => [r.trim().slice(0, 60), id] as const)
+      .filter(([r, id]) => r && Number.isInteger(id) && (id as number) > 0).slice(0, 100));
   }
   if (b.pagesOff !== undefined) patch.pagesOff = cleanFeatures(b.pagesOff);
   if (b.handoffAccess !== undefined) patch.handoffAccess = cleanHandoffAccess(b.handoffAccess, (await getSettings()).handoffAccess);

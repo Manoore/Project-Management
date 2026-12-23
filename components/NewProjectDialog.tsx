@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { api } from './api';
+import { ImportProject } from './ImportProject';
 import { Modal } from './Popover';
 import type { Workspace } from '@/lib/types';
 
@@ -13,6 +14,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
   const [wsName, setWsName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'blank' | 'import'>('blank');
   // A workspace made on an earlier try is reused, so a failed project save never leaves duplicates.
   const made = useRef<{ name: string; id: number } | null>(null);
   const submit = async (e: React.FormEvent) => {
@@ -32,6 +34,11 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
   };
   return (
     <Modal title="New project" onClose={onClose}>
+      <div className="seg new-mode" role="group" aria-label="How to start">
+        <button type="button" className={mode === 'blank' ? 'on' : ''} aria-pressed={mode === 'blank'} onClick={() => setMode('blank')}>Start blank</button>
+        <button type="button" className={mode === 'import' ? 'on' : ''} aria-pressed={mode === 'import'} onClick={() => setMode('import')}>Import from Excel</button>
+      </div>
+      {mode === 'import' ? <ImportProject workspaces={workspaces} defaultWs={defaultWs} onCreated={onCreated} /> : (
       <form className="form-stack-auth" onSubmit={submit}>
         <label>Project name
           <input autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Open the Elm Grove clinic" />
@@ -51,6 +58,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy || !name.trim()}>{busy ? 'Creating…' : 'Create project'}</button>
       </form>
+      )}
     </Modal>
   );
 }

@@ -3,7 +3,7 @@ import { askConfirm, askText, DialogHost } from './dialogs';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
+import type { EmailPref, HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
 import { canOpenHandoffs } from '@/lib/handoff-access';
 import { hasFeature } from '@/lib/features';
 import { api, attempt } from './api';
@@ -11,11 +11,11 @@ import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
 import { Avatar } from './cells';
 import { relTime } from './util';
-import { ChangePasswordDialog, ClaimAdminDialog } from './AccountDialogs';
+import { ChangePasswordDialog, ClaimAdminDialog, EmailPrefDialog } from './AccountDialogs';
 import { NewProjectDialog } from './NewProjectDialog';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean;
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -25,7 +25,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -57,7 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Sidebar() {
   const { user, workspaces, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
-  const [dialog, setDialog] = useState<'password' | 'admin' | null>(null);
+  const [dialog, setDialog] = useState<'password' | 'admin' | 'email' | null>(null);
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -90,7 +90,7 @@ function Sidebar() {
   const f = filter.trim().toLowerCase();
   return (
     <aside className="sidebar">
-      <div className="brand"><Logo /><span>Loomwork{orgName && <span className="org-name">{orgName}</span>}</span></div>
+      <div className="brand"><Logo /><span>PlanAscend{orgName && <span className="org-name">{orgName}</span>}</span></div>
       {user.role !== 'viewer' && <button className="btn primary new-project" onClick={() => setNewIn(currentWs ?? 'any')}><Icon name="plus" />New project</button>}
       <nav className="side-nav">
         <Link href="/projects" className={path === '/projects' ? 'active' : ''}><Icon name="board" />My projects</Link>
@@ -159,12 +159,14 @@ function Sidebar() {
           <div className="menu">
             <div className="menu-note">{user.email}</div>
             <button onClick={() => { setUserEl(null); setDialog('password'); }}><Icon name="user" />Change password</button>
+            <button onClick={() => { setUserEl(null); setDialog('email'); }}><Icon name="bell" />Email notifications</button>
             {adminSetup && <button onClick={() => { setUserEl(null); setDialog('admin'); }}><Icon name="filter" />Become admin</button>}
             <button onClick={async () => { await api('/auth/signout', 'POST'); window.location.href = '/signin'; }}><Icon name="logout" />Sign out</button>
           </div>
         </Popover>
       )}
       {dialog === 'password' && <ChangePasswordDialog onClose={() => setDialog(null)} />}
+      {dialog === 'email' && <EmailPrefDialog onClose={() => setDialog(null)} />}
       {newIn !== null && <NewProjectDialog workspaces={workspaces} defaultWs={newIn === 'any' ? undefined : newIn} onClose={() => setNewIn(null)}
         onCreated={async (id) => { setNewIn(null); await reload(); router.push(`/boards/${id}`); }} />}
       {dialog === 'admin' && <ClaimAdminDialog onClose={() => setDialog(null)} onDone={reload} />}

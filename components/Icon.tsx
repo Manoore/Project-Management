@@ -45,8 +45,9 @@ export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="9" fill="#0d6e6a" />
-      <path d="M8 11c5 0 5 10 10 10s4-10 6-10" stroke="#f5c76b" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d="M8 21c5 0 5-10 10-10s4 10 6 10" stroke="#ffffff" strokeWidth="3" fill="none" strokeLinecap="round" />
+      {/* PlanAscend: steps rising toward a goal */}
+      <path d="M7 24.5H12.5V19H18V13.5H23.5" stroke="#ffffff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="24" cy="8" r="3" fill="#f5c76b" />
     </svg>
   );
 }

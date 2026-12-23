@@ -1,13 +1,14 @@
 'use client';
+import { clinicTaskRules } from '@/lib/clinic-task';
 import { useApp } from '../Shell';
 import { BULK_DELETE_LIMIT, canManageProject } from '@/lib/permissions';
 import { askConfirm, askText } from '../dialogs';
 import { Fragment, useMemo, useState, type CSSProperties } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
-import { COLUMN_TYPES, PALETTE } from '@/lib/types';
+import { COLUMN_TYPES, PALETTE, REPEATS } from '@/lib/types';
 import { Icon } from '../Icon';
-import { Popover } from '../Popover';
-import { AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
+import { Modal, Popover } from '../Popover';
+import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
 import { openSteps } from './WaitsOn';
@@ -20,9 +21,29 @@ export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
 type Sort = { col: string; dir: 1 | -1 } | null;
 
 export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps) {
-  const { user } = useApp();
+  const { user, locations: allPlaces } = useApp();
   const data = b.data!;
   const cols = data.board.columns;
+  // Clinic tasks show how many of their clinics are done, from the Rollout grid.
+  const clinics = data.board.overview.locations;
+  const regionOf = useMemo(() => new Map(allPlaces.map((l) => [l.name, l.region || 'Other'])), [allPlaces]);
+  const clinicRules = useMemo(() => clinicTaskRules(data.items, regionOf), [data.items, regionOf]);
+  const marked = useMemo(() => new Set(data.rollout.map((r) => `${r.item_id}|${r.location}`)), [data.rollout]);
+  const clinicCount = (i: Item) => {
+    if (!clinics.length || !clinicRules.anyMarked || !clinicRules.isClinicTask(i)) return null;
+    const by = new Map<string, { done: number; total: number }>();
+    let done = 0, total = 0;
+    for (const l of clinics) {
+      if (!clinicRules.appliesAt(i, l)) continue;
+      const r = regionOf.get(l) || 'Other';
+      const x = by.get(r) ?? { done: 0, total: 0 };
+      const d = marked.has(`${i.id}|${l}`);
+      x.total++; total++; if (d) { x.done++; done++; }
+      by.set(r, x);
+    }
+    const regions = [...by.entries()].map(([r, x]) => `${r} ${x.done} of ${x.total}`).join(' · ');
+    return { done, total, regions };
+  };
   const waiting = (i: Item) => openSteps(i, data.items, cols);
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<number[]>([]);
@@ -30,7 +51,9 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const [sort, setSort] = useState<Sort>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const grid = `6px 36px minmax(260px, 1fr) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px`;
+  const [clinicDlg, setClinicDlg] = useState(false);
+  // The task name takes what it needs up to 380px; spare width goes to the end of the row, not the name.
+  const grid = `6px 36px minmax(240px, 380px) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px 1fr`;
   const style = { '--grid': grid } as CSSProperties;
 
   const sorted = useMemo(() => {
@@ -98,6 +121,28 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
               <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
             </button>
+            {i.repeat && (
+              <button className="repeat-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} repeats ${REPEATS.find((r) => r.id === i.repeat)?.label.toLowerCase()}`} title="Repeats: the next one is made when this is done">
+                ↻ {REPEATS.find((r) => r.id === i.repeat)?.short}
+              </button>
+            )}
+            {(() => {
+              const cc = clinicCount(i);
+              if (!cc) return i.per_clinic ? (
+                <button className="repeat-chip clinic-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} is tracked at each clinic`} title="Tracked at each clinic on the Rollout tab">
+                  Each clinic
+                </button>
+              ) : null;
+              const pct = cc.total ? Math.round((cc.done / cc.total) * 100) : 0;
+              return (
+                <button className="repeat-chip clinic-chip clinic-count" onClick={() => openItem(i.id, 'info')}
+                  aria-label={`${i.name} is tracked at each clinic: ${cc.done} of ${cc.total} clinics done`}
+                  title={`${cc.done} of ${cc.total} clinics done${cc.regions ? `\n${cc.regions}` : ''}\nMark clinics done on the Rollout tab`}>
+                  <span className="cc-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                  {cc.done}/{cc.total} clinics
+                </button>
+              );
+            })()}
             {waiting(i) > 0 && (
               <button className="dep-chip" onClick={() => openItem(i.id, 'info')} aria-label={`${i.name} waits on ${waiting(i)} ${waiting(i) === 1 ? 'step' : 'steps'}`} title="Waits on steps that are not done yet">
                 <Icon name="link" size={13} />Waits on {waiting(i)}
@@ -172,11 +217,61 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
+          {(data.board.overview.scope || data.board.overview.locations.length > 0) && (
+            <button className="btn" onClick={() => setClinicDlg(true)}>Track at each clinic…</button>
+          )}
           {(selected.length <= BULK_DELETE_LIMIT || canManageProject(user, data.board.overview?.owner_id)) && <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete tasks', message: `Delete ${selected.length} ${selected.length === 1 ? 'task' : 'tasks'}? They go to the trash, where an admin can restore them for 30 days.` })) { b.deleteItems(selected); setSelected([]); } }}><Icon name="trash" />Delete</button>}
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
+      {clinicDlg && <BulkClinicDialog b={b} ids={selected} onClose={() => setClinicDlg(false)} onDone={() => { setClinicDlg(false); setSelected([]); }} />}
     </div>
+  );
+}
+
+/** Sets "Track at each clinic", and which clinics, on many tasks at once (for example a whole phase). */
+function BulkClinicDialog({ b, ids, onClose, onDone }: { b: ViewProps['b']; ids: number[]; onClose: () => void; onDone: () => void }) {
+  const { locations: all } = useApp();
+  const projectClinics = b.data!.board.overview.locations;
+  const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
+  const regions = [...new Set(projectClinics.map((l) => regionOf.get(l) || 'Other'))];
+  const [mode, setMode] = useState<'all' | 'regions' | 'clinics'>('all');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const toggle = (v: string, on: boolean) => setPicked((p) => (on ? [...p, v] : p.filter((x) => x !== v)));
+  const choose = (m: typeof mode) => { setMode(m); setPicked([]); };
+  // Subtasks follow their main task, so only main tasks need the setting. A selected subtask
+  // that has its own setting has it cleared, so it follows its main task again.
+  const items = b.data!.items;
+  const underSelected = (id: number) => { const i = items.find((x) => x.id === id); return !!(i?.parent_id && ids.includes(i.parent_id)); };
+  const targets = ids.filter((id) => !underSelected(id));
+  const overrides = ids.filter((id) => underSelected(id) && items.find((x) => x.id === id)?.per_clinic);
+  const apply = async (on: boolean) => {
+    setBusy(true);
+    const scope = !on || mode === 'all' || !picked.length ? null : mode === 'regions' ? { regions: picked, locations: [] } : { regions: [], locations: picked };
+    for (const id of targets) await b.updateItem(id, on ? { per_clinic: true, clinic_scope: scope } : { per_clinic: false, clinic_scope: null });
+    for (const id of overrides) await b.updateItem(id, { per_clinic: false, clinic_scope: null });
+    setBusy(false);
+    onDone();
+  };
+  return (
+    <Modal title={`Track ${targets.length} ${targets.length === 1 ? 'task' : 'tasks'} at each clinic`} onClose={onClose}>
+      <div className="clinic-task">
+        <p className="muted small">These tasks show on the Rollout tab, with a cell for each clinic they are for. Their subtasks come along.</p>
+        <div className="seg small" role="group" aria-label="Tasks are for">
+          {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
+            <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => choose(id)}>{label}</button>
+          ))}
+        </div>
+        {mode !== 'all' && <div className="clinic-task-list">
+          {(mode === 'regions' ? regions : projectClinics).map((v) => <label key={v} className="row gap-s small"><input type="checkbox" checked={picked.includes(v)} onChange={(e) => toggle(v, e.target.checked)} />{v}</label>)}
+        </div>}
+        <div className="row gap">
+          <button className="btn primary" disabled={busy || (mode !== 'all' && !picked.length)} onClick={() => apply(true)}>{busy ? 'Saving…' : 'Apply'}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => apply(false)}>Stop tracking these at clinics</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -191,6 +286,7 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
       </button>
       <h3 style={{ color: g.color }}><InlineText value={g.title} onSave={(title) => b.updateGroup(g.id, { title })} /></h3>
       <span className="muted small">{count} {count === 1 ? 'task' : 'tasks'}</span>
+      <PhaseOwner g={g} b={b} />
       <button className="icon-btn group-menu" onClick={(e) => setEl(e.currentTarget)} aria-label="Group menu"><Icon name="dots" /></button>
       {el && (
         <Popover anchor={el} onClose={() => setEl(null)} width={220}>
@@ -204,6 +300,31 @@ function GroupHeader({ g, b, count, collapsed, onToggle }: { g: Group; b: ViewPr
         </Popover>
       )}
     </div>
+  );
+}
+
+/** Who owns this phase: shown beside the phase name, and picked from the list of people. */
+function PhaseOwner({ g, b }: { g: Group; b: ViewProps['b'] }) {
+  const { users, userById, user } = useApp();
+  const owner = g.owner_id ? userById.get(g.owner_id) : undefined;
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const readOnly = user.role === 'viewer';
+  return (
+    <>
+      <button className={`phase-owner ${owner ? '' : 'empty'}`} disabled={readOnly} onClick={(e) => setEl(e.currentTarget)}
+        aria-label={owner ? `${g.title} is owned by ${owner.name}` : `Set an owner for ${g.title}`} title="Phase owner">
+        {owner ? <><Avatar user={owner} size={20} /><span>{owner.name}</span></> : !readOnly && <span>+ Phase owner</span>}
+      </button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={240}>
+          <div className="menu">
+            <p className="muted small" style={{ margin: '4px 8px' }}>Who answers for this phase</p>
+            {owner && <button onClick={() => { b.updateGroup(g.id, { owner_id: null }); setEl(null); }}>No owner</button>}
+            {users.map((u) => <button key={u.id} onClick={() => { b.updateGroup(g.id, { owner_id: u.id }); setEl(null); }}><Avatar user={u} size={20} />{u.name}</button>)}
+          </div>
+        </Popover>
+      )}
+    </>
   );
 }
 
@@ -222,9 +343,23 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
     [next[i], next[j]] = [next[j], next[i]];
     b.setColumns(next);
   };
+  // Drag a header onto another to put the column there.
+  const [over, setOver] = useState(false);
+  const drop = (fromId: string) => {
+    const from = cols.findIndex((x) => x.id === fromId), to = cols.findIndex((x) => x.id === col.id);
+    if (from < 0 || from === to) return;
+    const next = [...cols];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    b.setColumns(next);
+  };
   return (
-    <span className="cell col-head">
-      <InlineText value={col.title} onSave={(title) => save({ ...col, title })} />
+    <span className={`cell col-head${over ? ' drop-target' : ''}`} draggable title="Drag to move this column"
+      onDragStart={(e) => { e.dataTransfer.setData('application/x-column', col.id); e.dataTransfer.effectAllowed = 'move'; }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-column')) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('application/x-column'); if (id) drop(id); }}>
+      <InlineText value={col.title} onSave={(title) => { if (title !== col.title) save({ ...col, title }); }} />
       {sort?.col === col.id && <span className="muted">{sort.dir === 1 ? '↑' : '↓'}</span>}
       <button className="icon-btn col-menu" onClick={(e) => setEl(e.currentTarget)} aria-label={`${col.title} column menu`}><Icon name="dots" size={14} /></button>
       {el && (

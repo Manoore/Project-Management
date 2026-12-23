@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { ClinicMarker, ClinicScope, Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
-export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[] };
+export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[]; repeat?: Repeat | null; per_clinic?: boolean; clinic_scope?: ClinicScope | null; clinic_marker?: ClinicMarker | null };
 
 const TITLES: Record<ColumnType, string> = {
   status: 'Status', priority: 'Priority', person: 'Person', date: 'Date', timeline: 'Timeline',
@@ -61,8 +61,8 @@ export function useBoard(boardId: number) {
       const status = cols.find((c) => c.type === 'status');
       const actual = hoursColumns(cols).actual;
       const finished = !!(status && patch.values && status.id in patch.values && status.labels?.find((l) => l.id === patch.values![status.id])?.done);
-      // Finishing a handed-off task (or a confirmation) adds or changes other tasks on the board.
-      if (finished && (item.handoff || before?.name.startsWith('Confirm: '))) load();
+      // Finishing a handed-off or repeating task (or a confirmation) adds or changes other tasks on the board.
+      if (finished && (item.handoff || item.repeat || before?.name.startsWith('Confirm: '))) load();
       if (status && actual && patch.values && status.id in patch.values && item.values[actual.id] == null
         && status.labels?.find((l) => l.id === patch.values![status.id])?.done) setAskHours(id);
       return item;

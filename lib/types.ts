@@ -21,6 +21,10 @@ export type CellValue = string | number | boolean | number[] | Timeline | null;
 export type Role = 'admin' | 'member' | 'viewer';
 export interface User {
   id: number; name: string; email: string; color: string; role: Role; department: string; hours_per_week: number;
+  /** Who this person reports to: builds the CEO → VP → director → team chain. */
+  manager_id?: number | null;
+  /** Notification emails: their own choice, or null to follow the company default. */
+  email_pref?: EmailPref | null;
   /** A named role an admin made, which limits the features this person can open. */
   custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
   /** Pages an admin turned off for everyone. */
@@ -29,17 +33,33 @@ export interface User {
 /** A role an admin names, such as Clinic manager: whether its people can edit, and which features they can open. */
 export interface CustomRole { id: number; name: string; base: 'member' | 'viewer'; features: Feature[]; people?: number }
 export interface Settings {
-  orgName: string; allowSignup: boolean; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
+  orgName: string; allowSignup: boolean;
+  /** How people get notifications by email unless they choose otherwise. */
+  emailDefault: EmailPref; allowedDomains: string[]; defaultRole: 'member' | 'viewer';
   goals: string[]; departments: string[]; rules: CompanyRules; locations: Location[];
   statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
   /** Pages turned off for everyone, admins included, such as during a pilot. */
   pagesOff: Feature[];
+  /** Per company goal (priority): who owns it and the one number it is measured by. */
+  goalDetails: Record<string, GoalDetail>;
+  /** Region name to the person who runs it. Clinic tasks land in their My week. */
+  regionManagers: Record<string, number>;
 }
+/** A company goal used as a CEO-level priority: its owner and its measure. */
+export interface GoalDetail { owner_id: number | null; measure: string; target: string; current: string; updated_at: string | null }
 /** A clinic, store or site that rollout projects reach. */
-export interface Location { name: string; region: string }
+export interface Location { name: string; region: string;
+  /** The clinic's lead, who can mark its clinic tasks done when a task says so. */
+  lead_id?: number | null }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
-export const DEFAULT_SETTINGS: Settings = { orgName: '', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export type EmailPref = 'instant' | 'daily' | 'off';
+export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
+  { id: 'instant', label: 'Right away' },
+  { id: 'daily', label: 'Once a day, as a summary' },
+  { id: 'off', label: 'Off' },
+];
+export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, regionManagers: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
@@ -67,7 +87,7 @@ export interface Overview {
 }
 export type ProjectScope = '' | 'company' | 'region' | 'clinic';
 export const EMPTY_OVERVIEW: Overview = { goal: '', department: '', owner_id: null, sponsor_id: null, start: '', go_live: '', measures: [], locations: [], score_items: [], scope: '', regions: [], compliance_goal: 90 };
-export interface Group { id: number; board_id: number; title: string; color: string; position: number }
+export interface Group { id: number; board_id: number; title: string; color: string; position: number; owner_id?: number | null }
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
@@ -76,7 +96,23 @@ export interface Item {
   handoff?: HandoffPlan | null;
   /** Tasks in the same project that must be done before this one can start. */
   depends_on?: number[];
+  /** A repeating task: when it is done, the next one is made with the next due date. */
+  repeat?: Repeat | null;
+  /** A clinic task: done at each clinic the project reaches, so it shows on the Rollout grid. */
+  /** Who marks a clinic task done at each clinic: the region's manager (null) or the clinic's lead, with the manager confirming. */
+  clinic_marker?: ClinicMarker | null;
+  per_clinic?: boolean;
+  /** Which of the project's clinics a clinic task is for. Unset: all of them. */
+  clinic_scope?: ClinicScope | null;
 }
+/** A clinic task's own reach: whole regions and/or single clinics, within the project's clinics. */
+export type ClinicMarker = 'lead';
+export interface ClinicScope { regions: string[]; locations: string[] }
+export type Repeat = 'daily' | 'weekly' | 'monthly' | 'quarterly';
+export const REPEATS: { id: Repeat; label: string; short: string }[] = [
+  { id: 'daily', label: 'Every day', short: 'Daily' }, { id: 'weekly', label: 'Every week', short: 'Weekly' },
+  { id: 'monthly', label: 'Every month', short: 'Monthly' }, { id: 'quarterly', label: 'Every quarter', short: 'Quarterly' },
+];
 /** Set on a task that needs another team to confirm it once it is done. */
 export interface HandoffPlan { to_user: number | null; to_team: string; ask: string; due_days: number }
 export type HandoffStatus = 'open' | 'confirmed' | 'not_right';

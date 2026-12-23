@@ -244,6 +244,15 @@ function addDays(n: number) {
 }
 
 /** Creates a board with sensible default columns and two groups. */
+/** Adds an empty project with the given columns and details, at the end of its department. */
+export async function createBoardShell(c: PoolClient, workspaceId: number, name: string, columns: Column[], overview: Overview, description = '') {
+  const pos = await c.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM wm_boards WHERE workspace_id = $1', [workspaceId]);
+  const b = await c.query<{ id: number }>(
+    'INSERT INTO wm_boards (workspace_id, name, description, columns, position, overview) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+    [workspaceId, name, description.slice(0, 2000), JSON.stringify(columns), pos.rows[0].p, JSON.stringify(cleanOverview(overview))]);
+  return b.rows[0].id;
+}
+
 export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false) {
   const status = defaultColumn('status');
   if (!sample) {

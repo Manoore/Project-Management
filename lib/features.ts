@@ -9,6 +9,8 @@ export const FEATURES = [
   { id: 'report', name: 'CEO / COO report', href: '/report' },
   { id: 'ideas', name: 'Ideas', href: '/ideas' },
   { id: 'dashboards', name: 'Dashboards', href: '/dashboards' },
+  // Not a page: without it, Company view and Workload show only the person's own org (them and everyone under them).
+  { id: 'everyone', name: 'All projects, not just their org', href: '/company' },
 ] as const;
 export type Feature = (typeof FEATURES)[number]['id'];
 export const FEATURE_IDS = FEATURES.map((f) => f.id) as Feature[];
