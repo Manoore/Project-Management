@@ -59,17 +59,23 @@ export function CompanyView() {
   const everyone = hasFeature(user, 'everyone');
   const hasOrg = org.size > 1 && everyone;
   const [orgOnly, setOrgOnly] = useState(false);
+  // One person: projects they own, or have a phase or task in.
+  const [person, setPerson] = useState<number | null>(null);
   const [editGoal, setEditGoal] = useState<{ name: string; detail: GoalDetail } | null>(null);
 
   if (error) return <div className="page-pad"><p className="form-error">{error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
   // Goal, team, region and clinic narrow every number on the page, not just the list.
   const fits = (p: CompanyProject) => projectMatches({ ...p, goal: p.goal === NO_GOAL ? '' : p.goal }, places, regionOf)
-    && (!orgOnly || p.people.some((id) => org.has(id)));
+    && (!orgOnly || p.people.some((id) => org.has(id)))
+    && (person === null || p.people.includes(person));
+  // People who own or work on at least one project, for the person filter.
+  const involved = new Set(data.goals.flatMap((g) => g.projects.flatMap((p) => p.people)));
+  const inProjects = users.filter((u) => involved.has(u.id)).sort((a, b) => a.name.localeCompare(b.name));
   const goals = data.goals.map((g) => ({ ...g, projects: g.projects.filter(fits) })).filter((g) => g.projects.length);
   const all = goals.flatMap((g) => g.projects);
   const ids = new Set(all.map((p) => p.id));
-  const narrowed = [filterSummary(places, ['goal', 'department', 'region', 'location']), orgOnly ? 'My org' : ''].filter(Boolean).join(', ');
+  const narrowed = [filterSummary(places, ['goal', 'department', 'region', 'location']), orgOnly ? 'My org' : '', person !== null ? userById.get(person)?.name ?? '' : ''].filter(Boolean).join(', ');
   const t = narrowed
     ? { ...totalsOf(all, goals.filter((g) => g.name !== NO_GOAL).length), handoffs: data.handoffBoards.filter((id) => ids.has(id)).length }
     : data.totals;
@@ -109,6 +115,10 @@ export function CompanyView() {
               <button className={orgOnly ? 'on' : ''} aria-pressed={orgOnly} onClick={() => setOrgOnly(true)}>My org</button>
             </div>
           )}
+          <select className="co-person" value={person ?? ''} onChange={(e) => setPerson(e.target.value ? Number(e.target.value) : null)} aria-label="Filter by person">
+            <option value="">Anyone</option>
+            {inProjects.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
           <span className="muted small">Group by</span>
           <div className="seg" role="group" aria-label="Group projects by">
             <button className={groupBy === 'workspace' ? 'on' : ''} aria-pressed={groupBy === 'workspace'} onClick={() => pickGroup('workspace')}>Department</button>

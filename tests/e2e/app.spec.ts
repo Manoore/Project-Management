@@ -561,6 +561,8 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
   // A whole phase at once: select it on the Table, then Track at each clinic
   await page.getByRole('tab', { name: 'Table' }).click();
+  // The Table shows how many of its clinics are done
+  await expect(page.getByRole('button', { name: 'Flyers with 5 community partners is tracked at each clinic: 1 of 1 clinics done' })).toContainText('1/1 clinics');
   await page.getByLabel('Select all').first().check();
   await page.getByRole('button', { name: 'Track at each clinic…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
@@ -827,6 +829,13 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   // My org narrows to work owned by Ada or anyone under her
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  // One person: only the projects Priya owns or works on
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'Everyone' }).click();
+  const allCount = await page.locator('.co-name').count();
+  await page.getByLabel('Filter by person').selectOption({ label: 'Priya Nair' });
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  expect(await page.locator('.co-name').count()).toBeLessThan(allCount);
+  await page.getByLabel('Filter by person').selectOption('');
 
   // A director owns one phase of a project
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
