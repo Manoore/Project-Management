@@ -668,11 +668,20 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await scope.getByRole('button', { name: 'Regions' }).click();
   await expect(scope).toContainText('3 clinics in 1 region');
   await page.goto('/admin?tab=lists');
-  await page.locator('.loc-region > p').getByText('North', { exact: true }).click();
+  // Each region has a manager, and each clinic can have a lead; a rename keeps the manager
+  await page.getByLabel('Regional manager for North', { exact: true }).selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Lakeside').selectOption({ label: 'Ada Owner' });
+  await expect(page.getByLabel('Clinic lead for Lakeside')).not.toHaveValue('');
+  await page.locator('.loc-region-head > p').getByText('North', { exact: true }).click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('North East');
   await page.keyboard.press('Enter');
   await expect(page.locator('.toast', { hasText: 'Region renamed everywhere' })).toBeVisible();
+  await expect(page.getByLabel('Regional manager for North East')).not.toHaveValue('');
+  await page.reload();
+  await expect(page.getByLabel('Regional manager for North East')).not.toHaveValue('');
+  await expect(page.getByLabel('Clinic lead for Lakeside')).not.toHaveValue('');
   await page.getByLabel('Region for Lakeside').selectOption('South');
   await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
   await page.locator('.ws-items a', { hasText: 'More patient surveys completed' }).click();
