@@ -4,6 +4,7 @@ import { cleanLabels, getSettings } from '@/lib/auth';
 import { cleanHandoffAccess } from '@/lib/handoff-access';
 import { resyncScopes } from '@/lib/scope';
 import { cleanFeatures } from '@/lib/features';
+import { validTimeZone } from '@/lib/health';
 import type { Location } from '@/lib/types';
 
 export const PATCH = route(async (req, user) => {
@@ -50,6 +51,10 @@ export const PATCH = route(async (req, user) => {
     patch.regionManagers = Object.fromEntries(Object.entries(m as Record<string, unknown>)
       .map(([r, id]) => [r.trim().slice(0, 60), id] as const)
       .filter(([r, id]) => r && Number.isInteger(id) && (id as number) > 0).slice(0, 100));
+  }
+  if (b.timeZone !== undefined) {
+    if (b.timeZone !== '' && !validTimeZone(b.timeZone)) throw new HttpError(400, 'Pick a time zone from the list');
+    patch.timeZone = b.timeZone;
   }
   if (b.pagesOff !== undefined) patch.pagesOff = cleanFeatures(b.pagesOff);
   if (b.handoffAccess !== undefined) patch.handoffAccess = cleanHandoffAccess(b.handoffAccess, (await getSettings()).handoffAccess);

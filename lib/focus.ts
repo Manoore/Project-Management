@@ -1,7 +1,7 @@
 // "Focus" narrows a project's task views to the tasks behind one number on its Overview,
 // such as the overdue count or one phase's progress. It lives in the URL as ?only=<focus>.
 import type { Column, Item } from './types';
-import { dueDate, hoursColumns, itemState, todayISO } from './health';
+import { dueDate, hoursColumns, itemState, rolledState, todayISO } from './health';
 
 export type Focus = 'overdue' | 'stuck' | 'open' | 'done' | 'upcoming' | 'hours' | `phase:${number}`;
 
@@ -24,10 +24,15 @@ export function focusLabel(f: Focus, phaseTitle?: string) {
   return focusPhase(f) !== null ? `Phase: ${phaseTitle ?? 'removed'}` : LABELS[f];
 }
 
-export function matchesFocus(f: Focus, columns: Column[], item: Item, today = todayISO()): boolean {
+/** kids: the item's subtasks, so a task counted as overdue or stuck because of a subtask shows up too. */
+export function matchesFocus(f: Focus, columns: Column[], item: Item, today = todayISO(), kids: Item[] = []): boolean {
   const phase = focusPhase(f);
   if (phase !== null) return item.group_id === phase;
   const s = itemState(columns, item);
+  if (!item.parent_id && kids.length && (f === 'stuck' || f === 'overdue')) {
+    const r = rolledState(columns, item, kids, today);
+    return f === 'stuck' ? r.blocked : r.overdue;
+  }
   if (f === 'done') return s.done;
   if (f === 'hours') {
     const h = hoursColumns(columns);

@@ -10,11 +10,12 @@ import { Icon } from './Icon';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
 import { relTime, shortDate, todayStr } from './util';
+import { todayISO } from '@/lib/health';
 
 type Project = { id: number; name: string; questions: number; locations: number; owner_id: number | null; sponsor_id: number | null; goal: string; department: string; places: string[] };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
-const lastMonths = () => Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
+const lastMonths = () => Array.from({ length: 6 }, (_, i) => { const [y, m] = todayISO().split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - i, 1)); return d.toISOString().slice(0, 7); });
 const bandFor = (goal: number, coach: number) => (s: number | null) => (s === null ? '' : s >= goal ? 'band-goal' : s >= coach ? 'band-coach' : 'band-low');
 const DECISIONS: { id: ReviewDecision; label: string }[] = [
   { id: 'continue', label: 'Continue as planned' }, { id: 'adjust', label: 'Adjust the plan' }, { id: 'pause', label: 'Pause or stop' },

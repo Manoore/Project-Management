@@ -12,6 +12,7 @@ import { Popover } from './Popover';
 import { Avatar } from './cells';
 import { relTime } from './util';
 import { ChangePasswordDialog, ClaimAdminDialog, EmailPrefDialog } from './AccountDialogs';
+import { setCompanyTimeZone } from '@/lib/health';
 import { NewProjectDialog } from './NewProjectDialog';
 
 interface AppState {
@@ -25,13 +26,18 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; timeZone: string; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState('');
   const reload = useCallback(async () => {
-    try { setMe(await api<Me>('/me')); setError(''); } catch (e) { setError((e as Error).message); }
+    try {
+      const m = await api<Me>('/me');
+      // Due dates and overdue counts worked out in the browser use the company's day too.
+      setCompanyTimeZone(m.timeZone);
+      setMe(m); setError('');
+    } catch (e) { setError((e as Error).message); }
   }, []);
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { const t = setInterval(reload, 60000); return () => clearInterval(t); }, [reload]);

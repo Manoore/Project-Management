@@ -1,7 +1,7 @@
 // Repeating tasks: when one is done, the next one is made with the next due date.
 import type { PoolClient } from 'pg';
 import { HttpError } from './api';
-import { hoursColumns, todayISO } from './health';
+import { dueColumn, hoursColumns, todayISO } from './health';
 import { REPEATS, type Board, type CellValue, type Item, type Repeat } from './types';
 
 export function cleanRepeat(v: unknown): Repeat | null {
@@ -51,7 +51,7 @@ export async function repeatTask(c: PoolClient, board: Board, itemId: number, ac
   const item = (await c.query<Item & { repeated_to: number | null }>('SELECT * FROM wm_items WHERE id = $1', [itemId])).rows[0];
   if (!item?.repeat || item.repeated_to) return null;
   const status = board.columns.find((x) => x.type === 'status');
-  const date = board.columns.find((x) => x.type === 'date');
+  const date = dueColumn(board.columns);
   const actual = hoursColumns(board.columns).actual;
   const fresh = (values: Record<string, CellValue>, due: string | null) => {
     const v: Record<string, CellValue> = { ...values };
