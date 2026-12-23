@@ -122,7 +122,7 @@ export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: Boa
               <WaitsOn b={b} item={item} />
               <HandoffEditor b={b} itemId={item.id} />
               <span className="info-label">Created</span><span className="muted">{new Date(item.created_at).toLocaleString()}</span>
-              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete task', message: kids.length ? `Delete "${item.name}" and its ${kids.length} ${kids.length === 1 ? 'subtask' : 'subtasks'}?` : `Delete "${item.name}"?` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete task</button>
+              <button className="btn danger" onClick={async () => { if (await askConfirm({ title: 'Delete task', message: kids.length ? `Delete "${item.name}" and its ${kids.length} ${kids.length === 1 ? 'subtask' : 'subtasks'}? They go to the trash, where an admin can restore them for 30 days.` : `Delete "${item.name}"? It goes to the trash, where an admin can restore it for 30 days.` })) { onClose(); b.deleteItems([item.id]); } }}><Icon name="trash" />Delete task</button>
             </div>
           )}
           {tab === 'activity' && (

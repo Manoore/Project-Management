@@ -19,6 +19,7 @@ import { ProjectOverview } from './ProjectOverview';
 import { RolloutView } from './RolloutView';
 import { HoursPrompt } from '../HoursPrompt';
 import { hoursColumns } from '@/lib/health';
+import { canManageProject } from '@/lib/permissions';
 import { focusLabel, focusPhase, matchesFocus, parseFocus, type Focus } from '@/lib/focus';
 
 const VIEWS = [
@@ -102,7 +103,7 @@ export function BoardView({ id }: { id: number }) {
   };
   const deleteBoard = async () => {
     setMenuEl(null);
-    if (!await askConfirm({ title: 'Delete project', message: `Delete project "${data.board.name}" with all its tasks, phases and measures? This cannot be undone.` })) return;
+    if (!await askConfirm({ title: 'Delete project', message: `Delete project "${data.board.name}" with all its tasks, phases and measures? It goes to the trash, where an admin can restore it for 30 days.` })) return;
     if (await attempt(api(`/boards/${id}`, 'DELETE'))) { await reload(); router.push('/'); }
   };
   const newItem = async () => {
@@ -174,8 +175,7 @@ export function BoardView({ id }: { id: number }) {
           <div className="menu">
             <button onClick={() => { setMenuEl(null); b.addGroup(true); }}><Icon name="plus" />Add phase</button>
             <button onClick={() => { setMenuEl(null); exportCsv(data.board.columns, data.items, data.board.name, users); }}><Icon name="table" />Export CSV</button>
-            <hr />
-            <button className="danger" onClick={deleteBoard}><Icon name="trash" />Delete project</button>
+            {canManageProject(user, data.board.overview?.owner_id) && <><hr /><button className="danger" onClick={deleteBoard}><Icon name="trash" />Delete project</button></>}
           </div>
         </Popover>
       )}

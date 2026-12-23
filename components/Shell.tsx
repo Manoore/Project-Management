@@ -81,7 +81,7 @@ function Sidebar() {
   };
 
   const removeWorkspace = async (w: Workspace) => {
-    if (!await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with all of its projects and dashboards? This cannot be undone.` })) return;
+    if (!await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with all of its projects and dashboards? It goes to the trash, where an admin can restore it for 30 days.` })) return;
     await attempt(api(`/workspaces/${w.id}`, 'DELETE'));
     await reload();
     router.push('/');
@@ -146,8 +146,8 @@ function Sidebar() {
           <div className="menu">
             <button onClick={() => { setAddEl(null); setNewIn(addEl.ws); }}><Icon name="board" />New project</button>
             {hasFeature(user, 'dashboards') && <button onClick={() => { setAddEl(null); create('dashboard', addEl.ws); }}><Icon name="dashboard" />New dashboard</button>}
-            <hr />
-            <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete department</button>
+            {user.role === 'admin' && <><hr />
+            <button className="danger" onClick={() => { const w = workspaces.find((x) => x.id === addEl.ws); setAddEl(null); if (w) removeWorkspace(w); }}><Icon name="trash" />Delete department</button></>}
           </div>
         </Popover>
       )}

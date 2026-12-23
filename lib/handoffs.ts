@@ -7,6 +7,7 @@ import { getSettings } from './auth';
 import { loadBoard, notifyUnblocked, syncDoneAt } from './board-logic';
 import { isBlockedLabel, itemState, todayISO } from './health';
 import { routeAllows } from './handoff-access';
+import { purgeTrash } from './trash';
 import { repeatTask } from './repeat';
 import type { Board, CellValue, Handoff, HandoffPlan, Item } from './types';
 
@@ -154,6 +155,7 @@ let lastRun = 0;
 export async function runTimedRules(force = false) {
   if (!force && Date.now() - lastRun < 10 * 60000) return;
   lastRun = Date.now();
+  await purgeTrash();
   const { rules } = await getSettings();
   if (rules.stuckAlerts) {
     const stuck = await q<Handoff & { owner_id: number | null }>(
