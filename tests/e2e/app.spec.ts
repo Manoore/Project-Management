@@ -750,6 +750,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await expect(summary).toContainText('2 phases, 6 tasks and 2 subtasks');
   await expect(summary).toContainText('2 success measures, 1 scorecard questions');
   await expect(summary).toContainText('2 clinics, 3 clinic boxes already marked');
+  await expect(summary).toContainText('1 task is tracked at each clinic, 1 marked done by clinic leads');
   await expect(dlg.locator('.import-warnings')).toContainText('Zed Unknown');
   await expect(dlg.locator('.import-warnings')).toContainText('Nowhere');
   await dlg.getByRole('button', { name: 'Create project' }).click();
@@ -761,6 +762,15 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-card tr', { hasText: 'Clinics live' })).toContainText('2 of 2');
   await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
+  // "Each clinic: Yes" made Order posters the one clinic task, marked by clinic leads
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await page.getByRole('button', { name: /show all 2 clinics in one grid/ }).click();
+  await expect(page.locator('.rollout-grid')).toContainText('Order posters');
+  await expect(page.locator('.rollout-grid')).not.toContainText('Go-live call');
+  await page.getByRole('button', { name: /^Order posters$/ }).click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Close panel').click();
 
   // One workbook, one project per tab; a tab with no project (Lists) is skipped
   await page.locator('.sidebar .new-project').click();

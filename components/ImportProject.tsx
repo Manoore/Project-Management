@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 import type { Workspace } from '@/lib/types';
 
 type Cell = string | number | boolean | null;
-type Summary = { name: string; phases: number; tasks: number; subtasks: number; measures: number; questions: number; clinics: number; checks: number; marks: number };
+type Summary = { name: string; phases: number; tasks: number; subtasks: number; measures: number; questions: number; clinics: number; checks: number; marks: number; clinicTasks?: number; byLead?: number };
 interface SheetPreview { sheet: string; summary: Summary; warnings: string[]; errors: string[]; workspace_id: number | null; department: string }
 interface Preview { projects: SheetPreview[]; skipped: string[] }
 type Sheet = { name: string; rows: Cell[][] };
@@ -116,6 +116,7 @@ function SheetSummary({ p }: { p: SheetPreview }) {
             <li>{s.phases} {s.phases === 1 ? 'phase' : 'phases'}, {s.tasks} tasks{s.subtasks ? ` and ${s.subtasks} subtasks` : ''}</li>
             <li>{s.measures} success {s.measures === 1 ? 'measure' : 'measures'}{s.questions ? `, ${s.questions} scorecard questions` : ''}</li>
             {s.clinics > 0 && <li>{s.clinics} clinics{s.marks ? `, ${s.marks} clinic boxes already marked` : ''}</li>}
+            {!!s.clinicTasks && <li>{s.clinicTasks} {s.clinicTasks === 1 ? 'task is' : 'tasks are'} tracked at each clinic{s.byLead ? `, ${s.byLead} marked done by clinic leads` : ''}</li>}
             {s.checks > 0 && <li>{s.checks} tasks need a check when they are done</li>}
           </ul>
         </div>
