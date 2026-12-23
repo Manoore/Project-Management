@@ -531,6 +531,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Rollout grid on a demo project
   await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
   await page.getByRole('tab', { name: 'Rollout' }).click();
+  // All regions: one row per region, then one region's grid, or every clinic at once
+  const byRegion = page.getByRole('table', { name: 'Clinic progress by region' });
+  await expect(byRegion).toContainText('North');
+  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
+  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Elm Grove' })).toBeVisible();
+  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' }).click();
+  await page.getByRole('button', { name: /show all 12 clinics in one grid/ }).click();
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
