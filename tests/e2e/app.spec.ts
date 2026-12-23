@@ -789,6 +789,13 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   // My org narrows to work owned by Ada or anyone under her
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  // One person: only the projects Priya owns or works on
+  await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'Everyone' }).click();
+  const allCount = await page.locator('.co-name').count();
+  await page.getByLabel('Filter by person').selectOption({ label: 'Priya Nair' });
+  await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  expect(await page.locator('.co-name').count()).toBeLessThan(allCount);
+  await page.getByLabel('Filter by person').selectOption('');
 
   // A director owns one phase of a project
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
