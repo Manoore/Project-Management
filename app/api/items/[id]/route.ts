@@ -7,6 +7,8 @@ import { routeAllows } from '@/lib/handoff-access';
 import { trashItems } from '@/lib/trash';
 import { refreshAutoMeasures } from '@/lib/scorecards';
 import { cleanRepeat } from '@/lib/repeat';
+import { alertStuck } from '@/lib/stuck';
+import { itemState } from '@/lib/health';
 import { REPEATS } from '@/lib/types';
 import type { Activity, Item, Update } from '@/lib/types';
 
@@ -26,6 +28,7 @@ export const GET = route(async (_req, _u, p) => {
 export const PATCH = route(async (req, user, p) => {
   const itemId = id(p.id);
   const b = await body(req);
+  const stuckNote = typeof b.stuck_note === 'string' ? b.stuck_note.trim().slice(0, 1000) : '';
   const item = await tx(async (c) => {
     const cur = (await c.query<Item>('SELECT * FROM wm_items WHERE id = $1 FOR UPDATE', [itemId])).rows[0];
     if (!cur) throw new HttpError(404, 'Task not found');
@@ -132,7 +135,22 @@ export const PATCH = route(async (req, user, p) => {
       await syncDoneAt(c, board, [itemId]);
       if (!(cur as Item & { done_at?: string | null }).done_at) await notifyUnblocked(c, board, itemId, user.id);
     }
-    return (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];
+    const saved = (await c.query<Item>(`SELECT ${ITEM_COLS} FROM wm_items WHERE id = $1`, [itemId])).rows[0];
+    // Newly stuck, or already stuck and asking for help again: tell the person who can unblock it.
+    if (b.values === undefined || !itemState(board.columns, saved).blocked) return saved;
+    if (itemState(board.columns, cur).blocked && b.stuck_note === undefined) return saved;
+    const told = await alertStuck(c, board, saved, user, stuckNote);
+    if (stuckNote) {
+      await c.query('INSERT INTO wm_updates (item_id, user_id, body) VALUES ($1, $2, $3)', [itemId, user.id, `Stuck: ${stuckNote}`]);
+      saved.update_count = Number(saved.update_count ?? 0) + 1;
+      // The others on the task hear about the note too, as with any update.
+      const others = new Set(board.columns.filter((x) => x.type === 'person').flatMap((x) => (saved.values[x.id] as number[] | null) ?? []));
+      others.delete(user.id);
+      if (told) others.delete(told.id);
+      for (const u of others) await c.query('INSERT INTO wm_notifications (user_id, item_id, board_id, text) VALUES ($1, $2, $3, $4)',
+        [u, itemId, board.id, `${user.name} posted an update on "${saved.name}"`]);
+    }
+    return { ...saved, stuck_told: told?.name ?? null };
   });
   if (b.values !== undefined) await refreshAutoMeasures(item.board_id);
   return json(item);

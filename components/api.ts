@@ -21,6 +21,11 @@ export function toast(message: string) {
   window.dispatchEvent(new CustomEvent('loom-toast', { detail: message }));
 }
 
+/** What to say after a task is marked stuck, depending on who was told. */
+export function stuckMessage(told: string | null | undefined) {
+  return told ? `Marked as stuck. ${told} has been told.` : 'Marked as stuck, but nobody was told: this project has no other owner. Set a project owner on its Overview.';
+}
+
 /** Runs a request and shows any error as a toast. */
 export async function attempt<T>(p: Promise<T>): Promise<T | undefined> {
   try { return await p; } catch (e) { toast((e as Error).message); return undefined; }

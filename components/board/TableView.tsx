@@ -11,6 +11,7 @@ import { Modal, Popover } from '../Popover';
 import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
 import { fmtNumber, onColor, shortDate } from '../util';
 import { newColumn } from './useBoard';
+import { toast } from '../api';
 import { openSteps } from './WaitsOn';
 import { itemState } from '@/lib/health';
 import type { ViewProps } from './BoardView';
@@ -52,6 +53,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const [drag, setDrag] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [clinicDlg, setClinicDlg] = useState(false);
+  const [assignDlg, setAssignDlg] = useState(false);
   // The task name takes what it needs up to 380px; spare width goes to the end of the row, not the name.
   const grid = `6px 36px minmax(240px, 380px) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px 1fr`;
   const style = { '--grid': grid } as CSSProperties;
@@ -217,6 +219,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
             <option value="">Move to phase…</option>
             {data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
           </select>
+          {user.role !== 'viewer' && cols.some((c) => c.type === 'person') && <button className="btn" onClick={() => setAssignDlg(true)}><Icon name="person" size={15} />Assign to…</button>}
           {(data.board.overview.scope || data.board.overview.locations.length > 0) && (
             <button className="btn" onClick={() => setClinicDlg(true)}>Track at each clinic…</button>
           )}
@@ -224,8 +227,57 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
           <button className="icon-btn" onClick={() => setSelected([])} aria-label="Clear selection"><Icon name="x" /></button>
         </div>
       )}
+      {assignDlg && <BulkAssignDialog b={b} ids={selected} onClose={() => setAssignDlg(false)} onDone={() => { setAssignDlg(false); setSelected([]); }} />}
       {clinicDlg && <BulkClinicDialog b={b} ids={selected} onClose={() => setClinicDlg(false)} onDone={() => { setClinicDlg(false); setSelected([]); }} />}
     </div>
+  );
+}
+
+/** Puts one or more people on every ticked task. */
+function BulkAssignDialog({ b, ids, onClose, onDone }: { b: ViewProps['b']; ids: number[]; onClose: () => void; onDone: () => void }) {
+  const { users } = useApp();
+  const personCols = b.data!.board.columns.filter((c) => c.type === 'person');
+  const [colId, setColId] = useState(personCols[0].id);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [replace, setReplace] = useState(false);
+  const [find, setFind] = useState('');
+  const [busy, setBusy] = useState(false);
+  const count = `${ids.length} ${ids.length === 1 ? 'task' : 'tasks'}`;
+  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const apply = async () => {
+    setBusy(true);
+    const r = await b.assignItems(ids, colId, picked, replace);
+    setBusy(false);
+    if (!r) return;
+    const names = picked.map((id) => users.find((u) => u.id === id)?.name).join(', ');
+    toast(r.changed ? `${r.changed} ${r.changed === 1 ? 'task' : 'tasks'} assigned to ${names}` : `${names} already had ${ids.length === 1 ? 'this task' : 'these tasks'}`);
+    onDone();
+  };
+  return (
+    <Modal title={`Assign ${count}`} onClose={onClose}>
+      <div className="bulk-assign">
+        <p className="muted small">Everyone you pick shares each ticked task. Subtasks change only if you ticked them too.</p>
+        {personCols.length > 1 && <label className="row gap small">Column
+          <select value={colId} onChange={(e) => setColId(e.target.value)}>{personCols.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
+        </label>}
+        <div className="person-picker">
+          <input autoFocus placeholder="Search people" aria-label="Search people" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="person-picker bulk-people">
+            {users.filter((u) => `${u.name} ${u.department}`.toLowerCase().includes(find.trim().toLowerCase())).map((u) => (
+              <button key={u.id} type="button" className={picked.includes(u.id) ? 'on' : ''} aria-pressed={picked.includes(u.id)} onClick={() => toggle(u.id)}>
+                <Avatar user={u} size={24} /><span>{u.name}{u.department && <span className="muted small"> · {u.department}</span>}</span>{picked.includes(u.id) && <Icon name="check" size={14} />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="seg small" role="group" aria-label="People already on these tasks">
+          <button type="button" className={!replace ? 'on' : ''} aria-pressed={!replace} onClick={() => setReplace(false)}>Add to who is there</button>
+          <button type="button" className={replace ? 'on' : ''} aria-pressed={replace} onClick={() => setReplace(true)}>Replace who is there</button>
+        </div>
+        <div className="row gap"><span className="grow" /><button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={busy || !picked.length} onClick={apply}>{busy ? 'Assigning…' : `Assign ${count}`}</button></div>
+      </div>
+    </Modal>
   );
 }
 

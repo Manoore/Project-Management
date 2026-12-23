@@ -873,6 +873,73 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   await expect(page.locator('.page-pad')).toContainText('Priya Nair');
 });
 
+test('assign many tasks at once, and stuck tasks alert the project owner', async ({ browser }) => {
+  const owner = await browser.newPage();
+  await owner.goto('/signin');
+  await owner.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await owner.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await owner.getByRole('button', { name: 'Sign in' }).click();
+  await owner.waitForURL('/');
+  const zoe = await (await browser.newContext()).newPage();
+  await signUp(zoe, 'Zoe Helper', `zoe-${stamp}@example.com`);
+  const meOwner = await (await owner.request.get('/api/me')).json();
+  const uid = (name: string) => meOwner.users.find((u: { name: string }) => u.name === name)?.id;
+
+  // A project Ada owns, with three tasks
+  const boardId = (await (await owner.request.post('/api/boards', { data: { workspace_id: meOwner.workspaces[0].id, name: 'Bulk check' } })).json()).id;
+  await owner.request.patch(`/api/boards/${boardId}`, { data: { overview: { owner_id: uid('Ada Owner') } } });
+  const full = await (await owner.request.get(`/api/boards/${boardId}`)).json();
+  await owner.request.post('/api/items', { data: { board_id: boardId, group_id: full.groups[0].id, name: 'Third item' } });
+
+  // Tick the whole phase and give it to two people; each hears once
+  await owner.goto(`/boards/${boardId}`);
+  await owner.getByLabel('Select all').first().check();
+  await owner.getByRole('button', { name: 'Assign to…' }).click();
+  let dlg = owner.getByRole('dialog', { name: 'Assign 3 tasks' });
+  await dlg.getByRole('button', { name: /Zoe Helper/ }).click();
+  await dlg.getByRole('button', { name: /Ben Teammate/ }).click();
+  await dlg.getByRole('button', { name: 'Assign 3 tasks' }).click();
+  await expect(owner.locator('.toast').last()).toContainText('3 tasks assigned to Zoe Helper, Ben Teammate');
+  await expect(owner.locator('.bulk-bar')).toHaveCount(0);
+  await expect(owner.locator('.grid-row.item .avatar[title="Zoe Helper"]')).toHaveCount(3);
+  await expect(owner.locator('.grid-row.item .avatar[title="Ben Teammate"]')).toHaveCount(3);
+  const zoeNotes = await (await zoe.request.get('/api/notifications')).json();
+  expect(zoeNotes.map((n: { text: string }) => n.text)).toEqual(['Ada Owner assigned you to 3 tasks in Bulk check']);
+
+  // Replace takes the others off
+  await owner.getByLabel('Select Third item').check();
+  await owner.getByRole('button', { name: 'Assign to…' }).click();
+  dlg = owner.getByRole('dialog', { name: 'Assign 1 task' });
+  await dlg.getByRole('button', { name: /Zoe Helper/ }).click();
+  await dlg.getByRole('button', { name: 'Replace who is there' }).click();
+  await dlg.getByRole('button', { name: 'Assign 1 task' }).click();
+  await expect(owner.locator('.grid-row.item .avatar[title="Ben Teammate"]')).toHaveCount(2);
+
+  // Zoe is stuck: Ada, who isn't on the task, gets one alert with the note
+  await zoe.goto('/');
+  await zoe.getByRole('button', { name: "I'm stuck on Third item" }).click();
+  await zoe.getByLabel('What do you need?').fill('Waiting on Finance');
+  await zoe.getByRole('button', { name: 'Mark stuck' }).click();
+  await expect(zoe.locator('.toast').last()).toContainText('Marked as stuck. Ada Owner has been told.');
+  await owner.reload();
+  await owner.locator('.side-link', { hasText: 'Notifications' }).click();
+  await expect(owner.locator('.inbox li', { hasText: 'Zoe Helper is stuck on "Third item": Waiting on Finance' })).toHaveCount(1);
+  await owner.locator('.inbox li button', { hasText: 'Zoe Helper is stuck' }).click();
+  await expect(owner.locator('.update', { hasText: 'Stuck: Waiting on Finance' })).toBeVisible();
+
+  // The status on the board sends it too, and changing something else on a stuck task doesn't repeat it
+  const stuckNotes = async () => (await (await owner.request.get('/api/notifications')).json()).filter((n: { text: string }) => /Zoe Helper (is stuck|marked)/.test(n.text)).length;
+  const col = (t: string) => full.board.columns.find((c: { type: string }) => c.type === t).id;
+  const first = full.items[0].id;
+  await zoe.request.patch(`/api/items/${first}`, { data: { values: { [col('status')]: 's_stuck' } } });
+  expect(await stuckNotes()).toBe(2);
+  await zoe.request.patch(`/api/items/${first}`, { data: { values: { [col('date')]: '2030-01-01' } } });
+  expect(await stuckNotes()).toBe(2);
+  // The owner is the one stuck, with nobody above them: the app says nobody was told
+  const own = await (await owner.request.patch(`/api/items/${full.items[1].id}`, { data: { values: { [col('status')]: 's_stuck' } } })).json();
+  expect(own.stuck_told).toBeNull();
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);

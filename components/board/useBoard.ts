@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClinicMarker, ClinicScope, Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
-import { api, attempt, toast } from '../api';
+import { api, attempt, stuckMessage, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
 
 export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
@@ -56,6 +56,7 @@ export function useBoard(boardId: number) {
     try {
       const item = await api<Item>(`/items/${id}`, 'PATCH', patch);
       replaceItem(item);
+      if (item.stuck_told !== undefined) toast(stuckMessage(item.stuck_told));
       if (patch.values) syncMeasures();
       const cols = dataRef.current?.board.columns ?? [];
       const status = cols.find((c) => c.type === 'status');
@@ -88,6 +89,13 @@ export function useBoard(boardId: number) {
   const moveItems = useCallback(async (ids: number[], groupId: number) => {
     patchLocal((d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) || (i.parent_id && ids.includes(i.parent_id)) ? { ...i, group_id: groupId } : i)) }));
     if (!(await attempt(api('/items/bulk', 'POST', { ids, action: 'move', group_id: groupId })))) load();
+  }, [load]);
+
+  const assignItems = useCallback(async (ids: number[], columnId: string, people: number[], replace: boolean) => {
+    const r = await attempt(api<{ changed: number }>('/items/bulk', 'POST', { ids, action: 'assign', column_id: columnId, people, replace }));
+    // Automations can change more than the person, so read the tasks back.
+    if (r) await load();
+    return r;
   }, [load]);
 
   const saveBoard = useCallback(async (patch: { name?: string; description?: string; columns?: Column[]; overview?: Overview }) => {
@@ -150,7 +158,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, askHours, setAskHours, saveOverview, setRollout, updateItem, addItem, deleteItems, moveItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, saveOverview, setRollout, updateItem, addItem, deleteItems, moveItems, assignItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

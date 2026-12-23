@@ -158,7 +158,10 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
 .person-picker input { margin-bottom: 6px; }
 .person-picker > p { margin: 2px 6px 6px; }
 .person-picker > button { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; text-align: left; }
-.person-picker > button span { flex: 1; }
+.person-picker > button > span:not(.avatar) { flex: 1; }
+.bulk-assign { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.bulk-assign .seg { align-self: flex-start; }
+.bulk-people { max-height: 280px; overflow-y: auto; }
 .person-picker > button:hover, .person-picker > button.on { background: var(--accent-soft); }
 .filter-list { display: flex; flex-direction: column; gap: 4px; padding: 4px; }
 .filter-list p { margin: 0 0 4px; }
