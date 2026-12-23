@@ -59,7 +59,10 @@ export function AdminView() {
   };
   const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
     const r = await attempt(api<{ locations: Location[] }>('/admin/locations', 'POST', { kind, from, to }));
-    if (r) { setData({ ...data, settings: { ...data.settings, locations: r.locations } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
+    if (r) {
+      const rm = data.settings.regionManagers;
+      const regionManagers = kind === 'region' && rm[from] !== undefined ? Object.fromEntries(Object.entries(rm).map(([k, v]) => [k === from ? to : k, v])) : rm;
+      setData({ ...data, settings: { ...data.settings, locations: r.locations, regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
   };
 
   return (
@@ -500,7 +503,8 @@ function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The departments that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
-      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename} />
+      <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename}
+        users={data.users} managers={data.settings.regionManagers ?? {}} onManagers={(regionManagers) => save({ regionManagers })} />
       <LabelsCard title="Status options for new projects" hint="New projects start with these. Mark which ones mean done; one named Stuck or Blocked counts as stuck. Existing projects keep their own, which you can edit from a column's menu."
         items={data.settings.statusLabels} withDone onSave={(statusLabels) => save({ statusLabels })} />
       <LabelsCard title="Priority options for new columns" hint="Used when someone adds a Priority column."
@@ -538,7 +542,16 @@ function LabelsCard({ title, hint, items, withDone, onSave }: { title: string; h
   );
 }
 
-function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave: (v: Location[]) => void; onRename: (kind: 'clinic' | 'region', from: string, to: string) => void }) {
+function LocationsCard({ items, onSave, onRename, users, managers, onManagers }: {
+  items: Location[]; onSave: (v: Location[]) => void; onRename: (kind: 'clinic' | 'region', from: string, to: string) => void;
+  users: AdminUser[]; managers: Record<string, number>; onManagers: (v: Record<string, number>) => void;
+}) {
+  const people = [...users].sort((a, b) => a.name.localeCompare(b.name));
+  const setManager = (r: string, id: string) => {
+    const { [r]: _old, ...rest } = managers;
+    onManagers(id ? { ...rest, [r]: Number(id) } : rest);
+  };
+  const setLead = (l: Location, id: string) => onSave(items.map((x) => (x.name === l.name ? { ...x, lead_id: id ? Number(id) : null } : x)));
   const [name, setName] = useState('');
   const [region, setRegion] = useState('');
   const add = () => {
@@ -582,16 +595,32 @@ function LocationsCard({ items, onSave, onRename }: { items: Location[]; onSave:
   return (
     <div className="admin-card span-all">
       <h3>Clinics</h3>
-      <p className="muted small">Your clinics and the regions they belong to. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
+      <p className="muted small">Your clinics, the regions they belong to, and who runs each. A region's manager gets its clinic tasks in My week; a clinic lead can mark them done when a task says so. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
       <p className="small muted">{items.length} {items.length === 1 ? 'location' : 'locations'} in {regions.length} {regions.length === 1 ? 'region' : 'regions'}</p>
       {regions.map((r) => (
         <div key={r} className="loc-region">
-          <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
+          <div className="row between loc-region-head">
+            <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
+            {!(r === 'Other' && !regionNames.includes('Other')) && (
+              <label className="small row gap-s muted">Regional manager
+                <select value={managers[r] ?? ''} aria-label={`Regional manager for ${r}`} onChange={(e) => setManager(r, e.target.value)}>
+                  <option value="">Not set</option>
+                  {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
           <table className="admin-table loc-table">
             <tbody>
               {items.filter((l) => (l.region || 'Other') === r).map((l) => (
                 <tr key={l.name}>
                   <td><InlineText value={l.name} onSave={(v) => v.trim() && v.trim() !== l.name && onRename('clinic', l.name, v.trim())} /></td>
+                  <td className="right">
+                    <select value={l.lead_id ?? ''} aria-label={`Clinic lead for ${l.name}`} onChange={(e) => setLead(l, e.target.value)}>
+                      <option value="">No clinic lead</option>
+                      {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </td>
                   <td className="right">
                     <select value={l.region} aria-label={`Region for ${l.name}`} onChange={(e) => move(l, e.target.value)}>
                       <option value="">No region</option>

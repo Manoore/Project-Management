@@ -37,6 +37,10 @@ export const POST = route(async (req, user) => {
       await c.query('UPDATE wm_rollout SET location = $2 WHERE location = $1', [from, to]);
       await c.query('UPDATE wm_scores SET location = $2 WHERE location = $1', [from, to]);
     }
+    if (b.kind === 'region' && s.regionManagers[from] !== undefined) {
+      const { [from]: id, ...rest } = s.regionManagers;
+      await c.query("INSERT INTO wm_settings (key, value) VALUES ('regionManagers', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...rest, [to]: id })]);
+    }
     await resyncScopes(locations, c);
   });
   return json({ locations });

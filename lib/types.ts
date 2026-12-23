@@ -42,11 +42,15 @@ export interface Settings {
   pagesOff: Feature[];
   /** Per company goal (priority): who owns it and the one number it is measured by. */
   goalDetails: Record<string, GoalDetail>;
+  /** Region name to the person who runs it. Clinic tasks land in their My week. */
+  regionManagers: Record<string, number>;
 }
 /** A company goal used as a CEO-level priority: its owner and its measure. */
 export interface GoalDetail { owner_id: number | null; measure: string; target: string; current: string; updated_at: string | null }
 /** A clinic, store or site that rollout projects reach. */
-export interface Location { name: string; region: string }
+export interface Location { name: string; region: string;
+  /** The clinic's lead, who can mark its clinic tasks done when a task says so. */
+  lead_id?: number | null }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
 export type EmailPref = 'instant' | 'daily' | 'off';
@@ -55,7 +59,7 @@ export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
   { id: 'daily', label: 'Once a day, as a summary' },
   { id: 'off', label: 'Off' },
 ];
-export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, regionManagers: {}, rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {
