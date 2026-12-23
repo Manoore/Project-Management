@@ -12,7 +12,7 @@ export type Cell = string | number | boolean | null;
 
 export interface SheetTask {
   row: number; phase: string; name: string; parent: string; owner: string; due: string; status: string; priority: string;
-  est: number | null; actual: number | null; checker: string; confirm: string; waits: string; notes: string; repeat: string; marks: Record<string, string>;
+  est: number | null; actual: number | null; checker: string; confirm: string; waits: string; notes: string; repeat: string; each: string; markedBy: string; marks: Record<string, string>;
 }
 export interface SheetMeasure { name: string; target: string; baseline: string; current: string; frequency: string; who: string; source: string }
 export interface SheetProject {
@@ -25,6 +25,9 @@ const MAX_TASKS = 1000;
 const clean = (v: unknown) => (v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim());
 const key = (v: unknown) => clean(v).toLowerCase();
 const list = (v: unknown) => clean(v).split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
+/** "Each clinic" in the sheet: Yes (or Y, X, True, ✓) makes the task a clinic task. */
+const eachClinic = (v: string) => /^(y|yes|x|true|✓|✔)$/i.test(v.trim());
+
 const num = (v: unknown) => {
   if (v === null || v === undefined || v === '') return null;
   const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.-]/g, ''));
@@ -63,6 +66,7 @@ const TASK_COLS: Record<string, keyof SheetTask> = {
   'due date': 'due', status: 'status', priority: 'priority', 'est. hours': 'est', 'hours planned': 'est', 'actual hours': 'actual',
   'hours it took': 'actual', 'who checks it': 'checker', 'what they confirm': 'confirm', 'how we know it is done': 'confirm', 'waits on': 'waits',
   notes: 'notes', note: 'notes', comments: 'notes', repeats: 'repeat', repeat: 'repeat',
+  'each clinic': 'each', 'track at each clinic': 'each', 'marked by': 'markedBy', 'who marks it done': 'markedBy',
 };
 const MEASURE_COLS: Record<string, keyof SheetMeasure> = {
   'what you will measure': 'name', 'what we measure': 'name', goal: 'target', target: 'target', 'where it started': 'baseline', today: 'baseline',
@@ -116,7 +120,7 @@ export function parseSheet(rows: Cell[][]): { project: SheetProject; errors: str
     }
     if (section === 'tasks') {
       const t: SheetTask = { row: i + 1, phase: '', name: '', parent: '', owner: '', due: '', status: '', priority: '', est: null, actual: null,
-        checker: '', confirm: '', waits: '', notes: '', repeat: '', marks: {} };
+        checker: '', confirm: '', waits: '', notes: '', repeat: '', each: '', markedBy: '', marks: {} };
       cols.forEach((c, j) => {
         if (!c) return;
         const f = TASK_COLS[c.toLowerCase()];
@@ -162,7 +166,7 @@ const SOURCES: [RegExp, MeasureSource][] = [
 export interface ImportPlan {
   project: SheetProject; overview: Overview; warnings: string[]; errors: string[];
   people: Map<string, Person | null>; workspaceId: number | null;
-  summary: { name: string; phases: number; tasks: number; subtasks: number; measures: number; questions: number; clinics: number; checks: number; marks: number };
+  summary: { name: string; phases: number; tasks: number; subtasks: number; measures: number; questions: number; clinics: number; checks: number; marks: number; clinicTasks: number; byLead: number };
 }
 
 /** Works out everything the import will create, and what it will leave out, without writing anything. */
@@ -230,7 +234,8 @@ export function planImport(rows: Cell[][], people: Person[], settings: Settings,
   return {
     project: p, overview, warnings, errors, people: found, workspaceId: ws?.id ?? null,
     summary: { name: p.name, phases, tasks: p.tasks.filter((t) => !t.parent).length, subtasks: p.tasks.filter((t) => t.parent).length,
-      measures: overview.measures.length, questions: overview.score_items.length, clinics: overview.locations.length, checks, marks },
+      measures: overview.measures.length, questions: overview.score_items.length, clinics: overview.locations.length, checks, marks,
+      clinicTasks: p.tasks.filter((t) => eachClinic(t.each)).length, byLead: p.tasks.filter((t) => eachClinic(t.each) && /lead/i.test(t.markedBy)).length },
   };
 }
 
@@ -297,8 +302,10 @@ export async function createFromPlan(c: PoolClient, plan: ImportPlan, workspaceI
     }
     const groupId = groups.get(t.phase)!;
     const r = await c.query<{ id: number }>(
-      'INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, repeat) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id',
-      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, null, handoff ? JSON.stringify(handoff) : null, parseRepeat(t.repeat) ?? null]);
+      `INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, repeat, per_clinic, clinic_marker)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [boardId, groupId, t.name, JSON.stringify(values), ++pos, user.id, null, handoff ? JSON.stringify(handoff) : null, parseRepeat(t.repeat) ?? null,
+        eachClinic(t.each), eachClinic(t.each) && /lead/i.test(t.markedBy) ? 'lead' : null]);
     const itemId = r.rows[0].id;
     all.push(itemId); rowIds.push(itemId);
     if (!ids.has(key(t.name))) ids.set(key(t.name), itemId);
