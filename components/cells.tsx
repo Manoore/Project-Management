@@ -5,6 +5,7 @@ import { PALETTE } from '@/lib/types';
 import { Popover } from './Popover';
 import { Icon } from './Icon';
 import { diffDays, fmtNumber, initials, labelOf, onColor, shortDate, todayStr } from './util';
+import { isBlockedLabel } from '@/lib/health';
 import { useApp } from './Shell';
 
 export function Avatar({ user, size = 26 }: { user?: User; size?: number }) {
@@ -94,6 +95,11 @@ export function LabelEditor({ col, onSave }: { col: Column; onSave: (c: Column) 
           {col.type === 'status' && (
             <label className="small" title="Counts as done in progress bars and dashboards">
               <input type="checkbox" checked={!!l.done} onChange={(e) => set(i, { done: e.target.checked })} />done
+            </label>
+          )}
+          {col.type === 'status' && (
+            <label className="small" title="Counts as stuck in project health and the Needs attention list">
+              <input type="checkbox" checked={isBlockedLabel(l)} onChange={(e) => set(i, { blocked: e.target.checked })} />stuck
             </label>
           )}
           <button className="icon-btn" onClick={() => setLabels(labels.filter((_, j) => j !== i))} aria-label="Remove label"><Icon name="x" size={14} /></button>

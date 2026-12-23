@@ -1,5 +1,5 @@
 import { q } from '@/lib/db';
-import { dueDate, itemState, todayISO } from '@/lib/health';
+import { rolledState, subtasksByParent, todayISO } from '@/lib/health';
 import type { Board, DashboardCard, Item } from '@/lib/types';
 import { body, id, json, route, text, requireFeature } from '@/lib/api';
 import { newId } from '@/lib/board-logic';
@@ -27,7 +27,7 @@ export const GET = route(async (_req, user) => {
       `SELECT d.id, d.name, d.board_ids, d.widgets, d.workspace_id, w.name AS workspace, w.color AS workspace_color
        FROM wm_dashboards d JOIN wm_workspaces w ON w.id = d.workspace_id ORDER BY w.position, d.id`),
     q<Board>('SELECT id, workspace_id, name, columns FROM wm_boards WHERE id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
-    q<Item>('SELECT id, board_id, values, updated_at FROM wm_items WHERE board_id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
+    q<Item>('SELECT id, board_id, parent_id, values, updated_at FROM wm_items WHERE board_id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
   ]);
   const boardById = new Map(boards.map((b) => [b.id, b]));
   const byBoard = new Map<number, Item[]>();
@@ -35,6 +35,8 @@ export const GET = route(async (_req, user) => {
     const list = byBoard.get(i.board_id);
     if (list) list.push(i); else byBoard.set(i.board_id, [i]);
   }
+  // A task counts once, with its subtasks' stuck and overdue folded in.
+  const kids = subtasksByParent(items);
   const today = todayISO();
   const cards: DashboardCard[] = dashboards.map((d) => {
     const mine = d.board_ids.map((bid) => boardById.get(bid)).filter((b): b is Board => !!b);
@@ -42,11 +44,11 @@ export const GET = route(async (_req, user) => {
     const people = new Set<number>();
     for (const b of mine) {
       for (const i of byBoard.get(b.id) ?? []) {
+        if (i.parent_id) continue;
         total++;
-        const s = itemState(b.columns, i);
-        const due = dueDate(b.columns, i);
+        const s = rolledState(b.columns, i, kids.get(i.id), today);
         if (s.done) done++;
-        else { if (due && due < today) overdue++; if (s.blocked) stuck++; }
+        else { if (s.overdue) overdue++; if (s.blocked) stuck++; }
         for (const c of b.columns) if (c.type === 'person') for (const u of (i.values[c.id] as number[] | null) ?? []) people.add(u);
         const at = new Date(i.updated_at).toISOString();
         if (!updated || at > updated) updated = at;

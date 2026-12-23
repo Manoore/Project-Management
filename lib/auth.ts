@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { one, q } from './db';
 import { cleanFeatures } from './features';
+import { setCompanyTimeZone } from './health';
 import { DEFAULT_SETTINGS, PALETTE, PRIORITY_LABELS, STATUS_LABELS, type Label, type Settings, type User } from './types';
 
 const derive = promisify(scrypt);
@@ -40,13 +41,17 @@ export async function destroySession() {
 export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!id) return null;
-  const user = await one<User & { off: unknown }>(
+  const user = await one<User & { off: unknown; tz?: unknown }>(
     `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id, u.email_pref,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
-            (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off
+            (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off,
+            (SELECT value FROM wm_settings WHERE key = 'timeZone') AS tz
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
      WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);
   if (!user) return null;
+  // Every signed-in request reads the company's time zone here, so today's date is right for the whole request.
+  setCompanyTimeZone(user.tz);
+  delete user.tz;
   return { ...user, off: user.off == null ? DEFAULT_SETTINGS.pagesOff : cleanFeatures(user.off) };
 }
 
@@ -67,6 +72,7 @@ export async function getSettings(): Promise<Settings> {
   out.rules = { ...DEFAULT_SETTINGS.rules, ...(out.rules ?? {}) };
   out.handoffAccess = { ...DEFAULT_SETTINGS.handoffAccess, ...(out.handoffAccess ?? {}) };
   if (!out.statusLabels?.length) out.statusLabels = STATUS_LABELS.map((l) => ({ ...l }));
+  setCompanyTimeZone(out.timeZone);
   if (!out.priorityLabels?.length) out.priorityLabels = PRIORITY_LABELS.map((l) => ({ ...l }));
   return out;
 }
@@ -201,6 +207,6 @@ export function cleanLabels(input: unknown, prefix: string): Label[] {
     seen.add(id);
     const label = String(l.label ?? '').trim().slice(0, 40);
     if (!label) throw new Error('Every option needs a name');
-    return { id, label, color: /^#[0-9a-f]{6}$/i.test(String(l.color)) ? String(l.color) : PALETTE[11], ...(l.done ? { done: true } : {}) };
+    return { id, label, color: /^#[0-9a-f]{6}$/i.test(String(l.color)) ? String(l.color) : PALETTE[11], ...(l.done ? { done: true } : {}), ...(typeof l.blocked === 'boolean' && prefix === 's' ? { blocked: l.blocked } : {}) };
   });
 }

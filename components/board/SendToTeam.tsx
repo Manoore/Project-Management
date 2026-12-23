@@ -5,8 +5,9 @@ import { Modal } from '../Popover';
 import { useApp } from '../Shell';
 import { handoffTargets } from '@/lib/handoff-access';
 import type { BoardApi } from './useBoard';
+import { addDaysISO, todayISO } from '@/lib/health';
 
-const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const inDays = (n: number) => addDaysISO(todayISO(), n);
 
 /** The form for sending a task to another team now: who, what they need to do, by when, and any notes. */
 export function SendToTeamDialog({ b, itemId, onClose, onSent }: { b: BoardApi; itemId: number; onClose: () => void; onSent: () => void }) {

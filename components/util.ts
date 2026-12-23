@@ -1,6 +1,9 @@
-import type { Column, Item, Label, Timeline, User } from '@/lib/types';
+import type { Column, Item, Label, User } from '@/lib/types';
+import { companyTimeZone, dayOf, dueDate } from '@/lib/health';
 
+/** Today, in the company's time zone when one is set (Admin > General), else on this device. */
 export const todayStr = () => {
+  if (companyTimeZone()) return dayOf();
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
@@ -33,11 +36,9 @@ export function isDone(item: Item, statusCol?: Column) {
   return !!statusCol && !!labelOf(statusCol, item.values[statusCol.id])?.done;
 }
 
-/** Best date for an item: the first date column, else the end of the first timeline. */
+/** An item's due date, picked the same way as in reports: the column marked as the due date, else the first date, else the end of the first timeline. */
 export function itemDue(item: Item, cols: Column[]): string | null {
-  for (const c of cols) if (c.type === 'date' && item.values[c.id]) return item.values[c.id] as string;
-  for (const c of cols) if (c.type === 'timeline' && item.values[c.id]) return (item.values[c.id] as Timeline).end;
-  return null;
+  return dueDate(cols, item);
 }
 
 export function userMap(users: User[]) { return new Map(users.map((u) => [u.id, u])); }

@@ -18,7 +18,7 @@ import { AutomationsDialog } from './Automations';
 import { ProjectOverview } from './ProjectOverview';
 import { RolloutView } from './RolloutView';
 import { HoursPrompt } from '../HoursPrompt';
-import { hoursColumns } from '@/lib/health';
+import { hoursColumns, subtasksByParent } from '@/lib/health';
 import { canManageProject } from '@/lib/permissions';
 import { focusLabel, focusPhase, matchesFocus, parseFocus, type Focus } from '@/lib/focus';
 
@@ -82,8 +82,9 @@ export function BoardView({ id }: { id: number }) {
     if (!data) return [];
     const s = search.trim().toLowerCase();
     const personCols = data.board.columns.filter((c) => c.type === 'person');
+    const kids = subtasksByParent(data.items);
     return data.items.filter((i) => {
-      if (focus && !matchesFocus(focus, data.board.columns, i)) return false;
+      if (focus && !matchesFocus(focus, data.board.columns, i, undefined, kids.get(i.id))) return false;
       if (mineOnly && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).includes(user.id))) return false;
       if (s && !i.name.toLowerCase().includes(s) && !data.board.columns.some((c) => c.type === 'text' && String(i.values[c.id] ?? '').toLowerCase().includes(s))) return false;
       if (people.length && !personCols.some((c) => ((i.values[c.id] as number[] | null) ?? []).some((u) => people.includes(u)))) return false;

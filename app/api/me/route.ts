@@ -17,7 +17,7 @@ export const GET = route(async (_req, user) => {
     w.dashboards = dashboards.filter((d) => d.workspace_id === w.id);
   }
   const s = await getSettings();
-  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, regionManagers: s.regionManagers ?? {}, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess, adminSetup: user.role !== 'admin' && adminSetupOn(), emailDefault: s.emailDefault, mail: mailReady() });
+  return json({ user, users, workspaces, unread: unread?.n ?? 0, orgName: s.orgName, goals: s.goals, departments: s.departments, locations: s.locations, regionManagers: s.regionManagers ?? {}, statusLabels: s.statusLabels, priorityLabels: s.priorityLabels, handoffAccess: s.handoffAccess, adminSetup: user.role !== 'admin' && adminSetupOn(), timeZone: s.timeZone, emailDefault: s.emailDefault, mail: mailReady() });
 });
 
 /** A person's own choices: how they get notification emails (null follows the company default). */
