@@ -721,6 +721,8 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .filter-pick select { border: 0; padding: 3px 6px; background: transparent; font-weight: 500; max-width: 180px; box-shadow: none; }
 .filter-pick.on { border-color: var(--accent); background: var(--accent-soft); }
 .filter-pick.on > span { color: var(--accent); }
+.week-filter { margin: 14px 0 0; }
+.week-filter .search { background: #fff; }
 .co-goal header .filter-bar, .rollout-bar .filter-bar { margin: 0; }
 .report-scope { margin: 4px 0 0; font-size: 14px; }
 

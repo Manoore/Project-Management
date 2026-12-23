@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import type { Column, Handoff, Item } from '@/lib/types';
 import type { ClinicProject } from '@/lib/clinic-week';
 import { hoursColumns, isBlockedLabel } from '@/lib/health';
+import { NO_STATUS } from '@/lib/assignments';
+import { filterClinics, handoffFits, isFiltering, NO_FILTER, taskFits, TO_CONFIRM, TO_MARK, type WeekFilter } from '@/lib/week-filter';
+import { FilterPick } from './Filters';
 import { HoursPrompt } from './HoursPrompt';
 import { api, attempt, stuckMessage, toast } from './api';
 import { LabelPill } from './cells';
@@ -12,11 +15,12 @@ import { useApp } from './Shell';
 import { addDays, isDone, itemDue, labelOf, parseDate, shortDate, todayStr } from './util';
 import { Icon } from './Icon';
 
-type Row = Item & { board_name: string; group_title: string; group_color: string; columns: Column[] };
+type Row = Item & { board_name: string; group_title: string; group_color: string; columns: Column[]; clinics?: string[] };
+const FILTER_KEY = 'loomwork.week-filter';
 
 /** The person's week: what is late, what is due today, and what is left before the weekend. */
 export function MyWork() {
-  const { user, workspaces, userById } = useApp();
+  const { user, workspaces, userById, statusLabels } = useApp();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [stuck, setStuck] = useState<Row | null>(null);
@@ -24,6 +28,14 @@ export function MyWork() {
   const [confirm, setConfirm] = useState<Handoff[]>([]);
   const [answering, setAnswering] = useState<Handoff | null>(null);
   const [clinics, setClinics] = useState<ClinicProject[]>([]);
+  const [filter, setFilter] = useState<WeekFilter>(NO_FILTER);
+  // Kept for the visit, so opening a task and coming back does not lose the view.
+  useEffect(() => { try { setFilter({ ...NO_FILTER, ...JSON.parse(sessionStorage.getItem(FILTER_KEY) || '{}') }); } catch { /* start with no filter */ } }, []);
+  const narrow = (patch: Partial<WeekFilter>) => {
+    const next = { ...filter, ...patch };
+    setFilter(next);
+    sessionStorage.setItem(FILTER_KEY, JSON.stringify(next));
+  };
   const load = () => api<{ items: Row[]; confirm: Handoff[]; clinics?: ClinicProject[] }>('/my-work')
     .then((r) => { setRows(r.items); setConfirm(r.confirm); setClinics(r.clinics ?? []); }).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
@@ -40,7 +52,31 @@ export function MyWork() {
     { title: 'No date', hint: 'Give these a due date so they land in a week', test: (d) => !d },
   ];
   const statusOf = (r: Row) => r.columns.find((c) => c.type === 'status');
-  const visible = (rows ?? []).filter((r) => !confirmIds.has(r.id) && (showDone || !isDone(r, statusOf(r))));
+  const statusName = (r: Row) => { const st = statusOf(r); return (st && labelOf(st, r.values[st.id])?.label) || NO_STATUS; };
+  const filtering = isFiltering(filter);
+  const tasks = (rows ?? []).filter((r) => !confirmIds.has(r.id));
+  const listed = tasks.filter((r) => showDone || !isDone(r, statusOf(r)));
+  // Picking a finished status shows those tasks without also ticking "Show done tasks".
+  const visible = (filter.status ? tasks : listed).filter((r) => taskFits({ name: r.name, board_id: r.board_id, status: statusName(r), clinics: r.clinics ?? [] }, filter));
+  const shownConfirm = confirm.filter((h) => handoffFits(h, filter));
+  const shownClinics = filterClinics(clinics, filter);
+  const steps = (ps: ClinicProject[]) => ps.reduce((n, p) => n + p.open, 0);
+  const shownCount = visible.length + shownConfirm.length + steps(shownClinics);
+
+  // Each dropdown offers only what is in this person's week, plus whatever is picked now.
+  const options = (values: string[], picked: string) => [...new Set(picked ? [...values, picked] : values)];
+  const rank = (s: string) => { const i = statusLabels.findIndex((l) => l.label === s); return s === TO_MARK || s === TO_CONFIRM ? 1000 : s === NO_STATUS ? 999 : i < 0 ? 500 : i; };
+  const allSteps = clinics.flatMap((p) => p.clinics.flatMap((c) => c.steps));
+  const statusOptions = options([
+    ...tasks.map(statusName),
+    ...(allSteps.some((s) => s.action === 'mark') ? [TO_MARK] : []),
+    ...(confirm.length || allSteps.some((s) => s.action === 'confirm') ? [TO_CONFIRM] : []),
+  ], filter.status).sort((a, b) => rank(a) - rank(b));
+  const projectNames = new Map([...tasks, ...confirm, ...clinics].map((x) => [String(x.board_id), x.board_name]));
+  const projectOptions = options([...projectNames.keys()], filter.project)
+    .map((id) => ({ value: id, label: projectNames.get(id) ?? workspaces.flatMap((w) => w.boards).find((b) => String(b.id) === id)?.name ?? 'Another project' }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const clinicOptions = options([...tasks.flatMap((r) => r.clinics ?? []), ...clinics.flatMap((p) => p.clinics.map((c) => c.name))], filter.clinic).sort();
   const boards = workspaces.flatMap((w) => w.boards);
   const hour = new Date().getHours();
   const open = (rows ?? []).filter((r) => !isDone(r, statusOf(r)));
@@ -65,14 +101,23 @@ export function MyWork() {
         Your week across {boards.length} {boards.length === 1 ? 'project' : 'projects'}
         {rows && <>: <strong className={overdue ? 'overdue' : ''}>{overdue} overdue</strong>, {dueWeek} due by {shortDate(weekEnd)}{confirm.length ? `, ${confirm.length} to confirm for others` : ''}.</>}
       </p>
+      {rows && (filtering || projectNames.size > 0) && (
+        <div className="filter-bar week-filter no-print" role="group" aria-label="Filters">
+          <div className="search"><Icon name="search" size={15} /><input placeholder="Find a task" aria-label="Find a task" value={filter.task} onChange={(e) => narrow({ task: e.target.value })} /></div>
+          <FilterPick label="Status" all="All statuses" value={filter.status} onChange={(status) => narrow({ status })} options={statusOptions.map((s) => ({ value: s, label: s }))} />
+          <FilterPick label="Project" all="All projects" value={filter.project} onChange={(project) => narrow({ project })} options={projectOptions} />
+          {clinicOptions.length > 0 && <FilterPick label="Clinic" all="All clinics" value={filter.clinic} onChange={(clinic) => narrow({ clinic })} options={clinicOptions.map((c) => ({ value: c, label: c }))} />}
+          {filtering && <><button className="link-btn" onClick={() => narrow(NO_FILTER)}>Clear filters</button><span className="muted small" role="status">{shownCount} shown</span></>}
+        </div>
+      )}
       <div className="row gap toolbar">
         <label className="row gap-s"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done tasks</label>
       </div>
-      {confirm.length > 0 && (
+      {shownConfirm.length > 0 && (
         <section className="mw-section">
-          <h2>To confirm for others <span className="muted small">{confirm.length}</span><span className="muted small"> · Created when another department finished its part</span></h2>
+          <h2>To confirm for others <span className="muted small">{shownConfirm.length}</span><span className="muted small"> · Created when another department finished its part</span></h2>
           <ul>
-            {confirm.map((h) => (
+            {shownConfirm.map((h) => (
               <li key={h.id} className="mw-row mw-confirm">
                 <span className="gbar" style={{ background: 'var(--accent)' }} />
                 <Link href={`/boards/${h.board_id}?item=${h.confirm_item_id ?? h.item_id}`} className="mw-name">{h.ask}</Link>
@@ -90,9 +135,15 @@ export function MyWork() {
           </ul>
         </section>
       )}
-      {clinics.map((p) => <ClinicWork key={p.board_id} p={p} onChange={load} />)}
+      {shownClinics.map((p) => <ClinicWork key={p.board_id} p={p} openAll={filtering} onChange={load} />)}
       {answering && <NotRightDialog h={answering} onClose={() => setAnswering(null)} onDone={() => { setAnswering(null); load(); }} />}
-      {!rows ? <div className="spinner" /> : !visible.length ? (clinics.length ? null : (
+      {!rows ? <div className="spinner" /> : !visible.length ? (shownClinics.length || (filtering && shownCount) ? null : filtering ? (
+        <div className="empty-view">
+          <Icon name="filter" size={32} />
+          <p>Nothing in your week matches these filters.</p>
+          <button className="btn" onClick={() => narrow(NO_FILTER)}>Show everything</button>
+        </div>
+      ) : (
         <div className="empty-view">
           <Icon name="check" size={32} />
           <p>Nothing assigned to you{showDone ? '' : ' right now'}. Assign yourself in a Person column and it shows up here.</p>
@@ -174,7 +225,7 @@ function NotRightDialog({ h, onClose, onDone }: { h: Handoff; onClose: () => voi
 }
 
 /** A regional manager's or clinic lead's clinic checklist for one project, one block per clinic. */
-function ClinicWork({ p, onChange }: { p: ClinicProject; onChange: () => void }) {
+function ClinicWork({ p, openAll, onChange }: { p: ClinicProject; openAll: boolean; onChange: () => void }) {
   const today = todayStr();
   const [busy, setBusy] = useState('');
   const act = async (itemId: number, clinic: string, state: 'done' | 'confirmed', name: string) => {
@@ -196,7 +247,7 @@ function ClinicWork({ p, onChange }: { p: ClinicProject; onChange: () => void })
         <Link className="link-btn push" href={`/boards/${p.board_id}?view=rollout`}>Open the region grid</Link>
       </p>
       {openClinics.map((c, n) => (
-        <details key={c.name} className="mw-clinic" open={n < 2}>
+        <details key={c.name} className="mw-clinic" open={openAll || n < 2}>
           <summary><strong>{c.name}</strong><span className="muted small">{c.done} of {c.total} done · {c.steps.length} waiting on you</span></summary>
           <ul>
             {c.steps.map((st) => (

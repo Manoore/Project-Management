@@ -79,7 +79,7 @@ const SECTIONS: Section[] = [
       { q: 'What do the different views do?', a: ['Table is the full list. Kanban shows cards by status, and dragging a card changes its status. Calendar places tasks on their due dates. Timeline shows tasks with a start and end as bars. Rollout is the clinic grid.'] },
       { q: 'Why does it ask for actual hours when I finish a task?', a: ['Planned and used hours feed the Overview and Workload, so you can see where estimates were off. You can skip it.'] },
       { q: 'What is My projects?', a: ['The first page everyone sees: the projects you own or have tasks in, with each one\'s status, progress, your own open and overdue tasks, and the next date. Click a number to open those tasks.'] },
-      { q: 'What is My week?', a: ['Your own page: every task assigned to you across all projects, with what is overdue and what is due soon. Tick "Show done tasks" to see finished ones.'] },
+      { q: 'What is My week?', a: ['Your own page: every task assigned to you across all projects, with what is overdue and what is due soon. Tick "Show done tasks" to see finished ones. For a quick view, find a task by name or pick a status, project or clinic at the top; the filters work together, and Clear filters brings everything back.'] },
       { q: 'How do notifications work?', a: ['The bell in the sidebar shows when someone assigns you a task, someone is stuck on a project you own, a handoff reaches you, or a task is overdue or stuck for too long. Click one to open it.'] },
     ],
   },
