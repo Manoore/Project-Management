@@ -620,6 +620,11 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByText('Nothing in your week matches these filters.')).toBeVisible();
   await page.getByRole('button', { name: 'Show everything' }).click();
   await expect(week.locator('.mw-clinic').nth(1)).toBeVisible();
+  await filters.getByLabel('Project', { exact: true }).selectOption({ label: 'Product launch' });
+  await expect(week).toHaveCount(0);
+  await expect(page.locator('.mw-row').first()).toBeVisible();
+  await expect(page.locator('.mw-row').filter({ hasNotText: 'Product launch' })).toHaveCount(0);
+  await filters.getByRole('button', { name: 'Clear filters' }).click();
   await week.locator('.mw-clinic > summary', { hasText: 'Elm Grove' }).click();
   const markApprove = week.getByRole('button', { name: 'Mark done: Approve program name and scope at Elm Grove' });
   await markApprove.click();
