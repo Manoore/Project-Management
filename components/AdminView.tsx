@@ -58,11 +58,9 @@ export function AdminView() {
     if (s) { setData({ ...data, settings: s }); toast('Settings saved'); reload(); }
   };
   const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
-    const r = await attempt(api<{ locations: Location[] }>('/admin/locations', 'POST', { kind, from, to }));
+    const r = await attempt(api<{ locations: Location[]; regionManagers: Record<string, number> }>('/admin/locations', 'POST', { kind, from, to }));
     if (r) {
-      const rm = data.settings.regionManagers;
-      const regionManagers = kind === 'region' && rm[from] !== undefined ? Object.fromEntries(Object.entries(rm).map(([k, v]) => [k === from ? to : k, v])) : rm;
-      setData({ ...data, settings: { ...data.settings, locations: r.locations, regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
+      setData({ ...data, settings: { ...data.settings, locations: r.locations, regionManagers: r.regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
   };
 
   return (
