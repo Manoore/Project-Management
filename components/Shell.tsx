@@ -15,7 +15,7 @@ import { ChangePasswordDialog, ClaimAdminDialog, EmailPrefDialog } from './Accou
 import { NewProjectDialog } from './NewProjectDialog';
 
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean;
   reload: () => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
@@ -25,7 +25,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
