@@ -892,3 +892,6 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .loc-table td:nth-child(2), .loc-table td:nth-child(3) { width: 200px; }
 .loc-table td:last-child { width: 44px; }
 .loc-table select { width: 100%; }
+.clinic-count { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cc-bar { display: inline-block; width: 34px; height: 5px; border-radius: 3px; background: #e2def7; overflow: hidden; }
+.cc-bar > span { display: block; height: 100%; background: #5b4bb7; border-radius: 3px; }
