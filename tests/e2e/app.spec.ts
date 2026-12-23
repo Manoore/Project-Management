@@ -561,6 +561,8 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByLabel('Elm Grove compliance 100%')).toBeVisible();
   // A whole phase at once: select it on the Table, then Track at each clinic
   await page.getByRole('tab', { name: 'Table' }).click();
+  // The Table shows how many of its clinics are done
+  await expect(page.getByRole('button', { name: 'Flyers with 5 community partners is tracked at each clinic: 1 of 1 clinics done' })).toContainText('1/1 clinics');
   await page.getByLabel('Select all').first().check();
   await page.getByRole('button', { name: 'Track at each clinic…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
