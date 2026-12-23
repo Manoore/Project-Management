@@ -9,7 +9,7 @@ import { cleanRepeat } from '@/lib/repeat';
 import { REPEATS } from '@/lib/types';
 import type { Activity, Item, Update } from '@/lib/types';
 
-const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, repeat, per_clinic, clinic_scope, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
+const ITEM_COLS = 'id, board_id, group_id, name, position, values, handoff, depends_on, repeat, per_clinic, clinic_scope, clinic_marker, parent_id, created_at, updated_at, (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = wm_items.id) AS update_count';
 
 export const GET = route(async (_req, _u, p) => {
   const itemId = id(p.id);
@@ -69,6 +69,13 @@ export const PATCH = route(async (req, user, p) => {
       if (on !== !!cur.per_clinic) {
         await c.query('UPDATE wm_items SET per_clinic = $1, updated_at = NOW() WHERE id = $2', [on, itemId]);
         await log(on ? `${user.name} set this task to be tracked at each clinic` : `${user.name} stopped tracking this task at each clinic`);
+      }
+    }
+    if (b.clinic_marker !== undefined) {
+      const m = b.clinic_marker === 'lead' ? 'lead' : null;
+      if (m !== (cur.clinic_marker ?? null)) {
+        await c.query('UPDATE wm_items SET clinic_marker = $1, updated_at = NOW() WHERE id = $2', [m, itemId]);
+        await log(m ? `${user.name} set clinic leads to mark this task done, with regional managers confirming` : `${user.name} set regional managers to mark this task done`);
       }
     }
     if (b.clinic_scope !== undefined) {

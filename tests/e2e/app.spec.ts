@@ -569,6 +569,35 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.bulk-bar')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Rollout' }).click();
   await expect(page.locator('.rollout-summary')).not.toContainText(' 1 action step');
+  // One task is marked done by each clinic's lead, and confirmed by the regional manager
+  await page.getByRole('tab', { name: 'Table' }).click();
+  await page.getByLabel('Open Order validated BP monitors and 3 cuff sizes').click();
+  await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
+  await page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' }).click();
+  await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Close panel').click();
+  // A regional manager gets their clinics' items in My week, grouped by clinic
+  await page.goto('/admin?tab=lists');
+  await page.getByLabel('Regional manager for West', { exact: true }).selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Elm Grove').selectOption({ label: 'Ada Owner' });
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.goto('/');
+  const week = page.getByRole('region', { name: 'Clinic items, Free blood pressure checks' });
+  await expect(week).toContainText('Regional manager, West');
+  await week.locator('.mw-clinic > summary', { hasText: 'Elm Grove' }).click();
+  const markApprove = week.getByRole('button', { name: 'Mark done: Approve program name and scope at Elm Grove' });
+  await markApprove.click();
+  await expect(markApprove).toHaveCount(0);
+  await week.getByRole('button', { name: 'Mark done: Order validated BP monitors and 3 cuff sizes at Elm Grove' }).click();
+  const confirmStep = week.getByRole('button', { name: 'Confirm: Order validated BP monitors and 3 cuff sizes at Elm Grove' });
+  await confirmStep.click();
+  await expect(confirmStep).toHaveCount(0);
+  await page.goto('/admin?tab=lists');
+  await page.getByLabel('Regional manager for West', { exact: true }).selectOption('');
+  await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
+  await page.getByLabel('Clinic lead for Elm Grove').selectOption('');
+  await expect(page.getByLabel('Clinic lead for Elm Grove')).toHaveValue('');
 
   // Scorecards: monthly location scores and a quarterly review
   await page.getByRole('link', { name: 'Scorecards' }).click();

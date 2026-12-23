@@ -600,7 +600,7 @@ function LocationsCard({ items, onSave, onRename, users, managers, onManagers }:
           <div className="row between loc-region-head">
             <p className="small"><strong>{r === 'Other' && !regionNames.includes('Other') ? 'No region' : <InlineText value={r} onSave={(v) => v.trim() && v.trim() !== r && onRename('region', r, v.trim())} />}</strong></p>
             {!(r === 'Other' && !regionNames.includes('Other')) && (
-              <label className="small row gap-s muted">Regional manager
+              <label className="small row gap-s"><span className="muted">Regional manager</span>
                 <select value={managers[r] ?? ''} aria-label={`Regional manager for ${r}`} onChange={(e) => setManager(r, e.target.value)}>
                   <option value="">Not set</option>
                   {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
