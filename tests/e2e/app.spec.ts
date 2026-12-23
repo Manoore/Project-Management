@@ -306,6 +306,16 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.getByLabel('What do you need?').fill('Waiting on budget');
   await page.getByRole('button', { name: 'Mark stuck' }).click();
   await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toContainText('Stuck');
+  // Filter by status; a finished status shows its tasks without ticking "Show done tasks"
+  const status = page.getByRole('group', { name: 'Filters' }).getByLabel('Status', { exact: true });
+  await status.selectOption('Stuck');
+  await expect(page.locator('.mw-row').filter({ hasNotText: 'Stuck' })).toHaveCount(0);
+  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toBeVisible();
+  await status.selectOption('Done');
+  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toHaveCount(0);
+  await expect(page.locator('.mw-row').first()).toContainText('Done');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toBeVisible();
 });
 
 test('in-app dialogs, and handoffs between teams', async ({ page }) => {
@@ -593,6 +603,28 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.goto('/');
   const week = page.getByRole('region', { name: 'Clinic items, Free blood pressure checks' });
   await expect(week).toContainText('Regional manager, West');
+  // Quick filters: task name, status, project and clinic work together, and stay on after opening another page
+  const filters = page.getByRole('group', { name: 'Filters' });
+  await filters.getByLabel('Clinic', { exact: true }).selectOption('Elm Grove');
+  await expect(week.locator('.mw-clinic')).toHaveCount(1);
+  await expect(week.locator('.mw-clinic')).toContainText('Elm Grove');
+  await filters.getByLabel('Find a task').fill('approve program');
+  await expect(page.locator('.mw-row')).toHaveCount(1);
+  await expect(filters).toContainText('1 shown');
+  await filters.getByLabel('Status', { exact: true }).selectOption('Clinic item to mark done');
+  await expect(page.locator('.mw-row')).toHaveCount(1);
+  await page.reload();
+  await expect(filters.getByLabel('Clinic', { exact: true })).toHaveValue('Elm Grove');
+  await expect(page.locator('.mw-row')).toHaveCount(1);
+  await filters.getByLabel('Find a task').fill('no task is called this');
+  await expect(page.getByText('Nothing in your week matches these filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show everything' }).click();
+  await expect(week.locator('.mw-clinic').nth(1)).toBeVisible();
+  await filters.getByLabel('Project', { exact: true }).selectOption({ label: 'Product launch' });
+  await expect(week).toHaveCount(0);
+  await expect(page.locator('.mw-row').first()).toBeVisible();
+  await expect(page.locator('.mw-row').filter({ hasNotText: 'Product launch' })).toHaveCount(0);
+  await filters.getByRole('button', { name: 'Clear filters' }).click();
   await week.locator('.mw-clinic > summary', { hasText: 'Elm Grove' }).click();
   const markApprove = week.getByRole('button', { name: 'Mark done: Approve program name and scope at Elm Grove' });
   await markApprove.click();
