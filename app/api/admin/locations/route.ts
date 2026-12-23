@@ -16,6 +16,8 @@ export const POST = route(async (req, user) => {
   if (b.kind !== 'clinic' && b.kind !== 'region') throw new HttpError(400, 'Choose a clinic or a region');
   const s = await getSettings();
   let locations: Location[];
+  // The renamed region keeps its manager; returned so the page shows exactly what was saved.
+  let regionManagers = s.regionManagers ?? {};
   if (b.kind === 'clinic') {
     if (!s.locations.some((l) => l.name === from)) throw new HttpError(404, 'Clinic not found');
     if (from !== to && s.locations.some((l) => l.name === to)) throw new HttpError(409, 'A clinic with that name already exists');
@@ -37,11 +39,12 @@ export const POST = route(async (req, user) => {
       await c.query('UPDATE wm_rollout SET location = $2 WHERE location = $1', [from, to]);
       await c.query('UPDATE wm_scores SET location = $2 WHERE location = $1', [from, to]);
     }
-    if (b.kind === 'region' && s.regionManagers[from] !== undefined) {
-      const { [from]: id, ...rest } = s.regionManagers;
-      await c.query("INSERT INTO wm_settings (key, value) VALUES ('regionManagers', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...rest, [to]: id })]);
+    if (b.kind === 'region' && regionManagers[from] !== undefined) {
+      const { [from]: id, ...rest } = regionManagers;
+      regionManagers = { ...rest, [to]: id };
+      await c.query("INSERT INTO wm_settings (key, value) VALUES ('regionManagers', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(regionManagers)]);
     }
     await resyncScopes(locations, c);
   });
-  return json({ locations });
+  return json({ locations, regionManagers });
 });
