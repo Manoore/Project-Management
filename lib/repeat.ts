@@ -76,8 +76,10 @@ export async function repeatTask(c: PoolClient, board: Board, itemId: number, ac
   for (const k of kids) {
     const kd = date ? (k.values[date.id] as string | null) ?? null : null;
     const moved = kd ? (shift ? new Date(Date.parse(kd) + shift).toISOString().slice(0, 10) : next) : null;
-    await c.query('INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, per_clinic) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-      [board.id, k.group_id, k.name, JSON.stringify(fresh(k.values, moved)), k.position, actorId, newId, k.handoff ? JSON.stringify(k.handoff) : null, !!k.per_clinic]);
+    await c.query(`INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, per_clinic, clinic_scope, clinic_marker)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [board.id, k.group_id, k.name, JSON.stringify(fresh(k.values, moved)), k.position, actorId, newId, k.handoff ? JSON.stringify(k.handoff) : null, !!k.per_clinic,
+        k.clinic_scope ? JSON.stringify(k.clinic_scope) : null, k.clinic_marker ?? null]);
   }
   const label = REPEATS.find((x) => x.id === item.repeat)!.label.toLowerCase();
   await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)',
