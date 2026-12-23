@@ -5,7 +5,7 @@ import type { Column, Handoff, Item } from '@/lib/types';
 import type { ClinicProject } from '@/lib/clinic-week';
 import { hoursColumns, isBlockedLabel } from '@/lib/health';
 import { HoursPrompt } from './HoursPrompt';
-import { api, attempt, toast } from './api';
+import { api, attempt, stuckMessage, toast } from './api';
 import { LabelPill } from './cells';
 import { Modal } from './Popover';
 import { useApp } from './Shell';
@@ -47,15 +47,15 @@ export function MyWork() {
   const overdue = open.filter((r) => { const d = itemDue(r, r.columns); return d && d < today; }).length;
   const dueWeek = open.filter((r) => { const d = itemDue(r, r.columns); return d && d >= today && d <= weekEnd; }).length;
 
-  const setStatus = async (r: Row, pick: 'done' | 'stuck') => {
+  const setStatus = async (r: Row, pick: 'done' | 'stuck', note?: string) => {
     const st = statusOf(r);
     const label = st?.labels?.find((l) => (pick === 'done' ? l.done : isBlockedLabel(l)));
-    if (!st || !label) { toast(`This project has no ${pick === 'done' ? 'done' : 'stuck'} status`); return false; }
-    const item = await attempt(api<Item>(`/items/${r.id}`, 'PATCH', { values: { [st.id]: label.id } }));
+    if (!st || !label) { toast(`This project has no ${pick === 'done' ? 'done' : 'stuck'} status`); return null; }
+    const item = await attempt(api<Item>(`/items/${r.id}`, 'PATCH', { values: { [st.id]: label.id }, ...(pick === 'stuck' ? { stuck_note: note ?? '' } : {}) }));
     if (item) setRows((rs) => rs?.map((x) => (x.id === r.id ? { ...x, values: item.values } : x)) ?? null);
     const actual = hoursColumns(r.columns).actual;
     if (item && pick === 'done' && actual && item.values[actual.id] == null) setAskHours({ ...r, values: item.values });
-    return !!item;
+    return item ?? null;
   };
 
   return (
@@ -132,12 +132,12 @@ export function MyWork() {
         return <HoursPrompt name={askHours.name} planned={h.estimate ? askHours.values[h.estimate.id] : null} onClose={() => setAskHours(null)}
           onSave={(n) => attempt(api(`/items/${askHours.id}`, 'PATCH', { values: { [h.actual!.id]: n } }))} />;
       })()}
-      {stuck && <StuckDialog row={stuck} onClose={() => setStuck(null)} markStuck={() => setStatus(stuck, 'stuck')} />}
+      {stuck && <StuckDialog row={stuck} onClose={() => setStuck(null)} markStuck={(note) => setStatus(stuck, 'stuck', note)} />}
     </div>
   );
 }
 
-function StuckDialog({ row, onClose, markStuck }: { row: Row; onClose: () => void; markStuck: () => Promise<boolean> }) {
+function StuckDialog({ row, onClose, markStuck }: { row: Row; onClose: () => void; markStuck: (note: string) => Promise<Item | null> }) {
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -145,15 +145,12 @@ function StuckDialog({ row, onClose, markStuck }: { row: Row; onClose: () => voi
       <form className="form-stack" onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
-        if (await markStuck()) {
-          if (why.trim()) await attempt(api(`/items/${row.id}/updates`, 'POST', { body: `Stuck: ${why.trim()}` }));
-          toast('Marked as stuck');
-          onClose();
-        }
+        const item = await markStuck(why.trim());
+        if (item) { toast(stuckMessage(item.stuck_told)); onClose(); }
         setBusy(false);
       }}>
-        <p className="muted">“{row.name}” will show as stuck, and your note is added to the task so its owner can see it.</p>
-        <label className="pw-label">What do you need?<textarea autoFocus rows={3} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Waiting on sign-off from Finance" /></label>
+        <p className="muted">“{row.name}” will show as stuck. The project owner is told straight away, with your note.</p>
+        <label className="pw-label">What do you need?<textarea autoFocus rows={3} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Waiting on sign-off from Finance" /></label>
         <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Mark stuck</button></div>
       </form>
     </Modal>

@@ -91,6 +91,8 @@ export interface Group { id: number; board_id: number; title: string; color: str
 export interface Item {
   id: number; board_id: number; group_id: number; name: string; position: number;
   values: Record<string, CellValue>; created_at: string; updated_at: string; update_count?: number;
+  /** Only in the reply to marking a task stuck: who was told, or null when there was nobody to tell. */
+  stuck_told?: string | null;
   /** Set on a subtask: the task it sits under, in the same project. */
   parent_id?: number | null;
   handoff?: HandoffPlan | null;
