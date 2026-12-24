@@ -1,3 +1,4 @@
+const FILTER_KEY = 'loomwork.filters';
 import { expect, test, type Page } from '@playwright/test';
 
 const stamp = Date.now();
@@ -537,6 +538,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Elm Grove' })).toBeVisible();
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toHaveCount(0);
+  // A region picked on another page or project that this project doesn't reach is ignored, not an empty grid
+  const rolloutUrl = page.url();
+  await page.evaluate((key) => { sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) || '{}'), region: 'Nowhere' })); }, FILTER_KEY);
+  await page.goto(rolloutUrl);
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(byRegion).toContainText('West');
+  await expect(page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' })).toHaveAttribute('aria-pressed', 'true');
+  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
   await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' }).click();
   await page.getByRole('button', { name: /show all 12 clinics in one grid/ }).click();
   await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
