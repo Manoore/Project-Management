@@ -6,7 +6,7 @@ import type { Location } from '@/lib/types';
 
 /**
  * Renames a clinic or a region everywhere: the Admin list, each project's picked clinics and regions,
- * rollout check marks and monthly scores. Then re-applies every project's scope.
+ * tasks tracked at only some clinics or regions, rollout check marks and monthly scores. Then re-applies every project's scope.
  */
 export const POST = route(async (req, user) => {
   requireAdmin(user);
@@ -35,6 +35,12 @@ export const POST = route(async (req, user) => {
          (SELECT COALESCE(jsonb_agg(CASE WHEN v = to_jsonb($2::text) THEN to_jsonb($3::text) ELSE v END), '[]'::jsonb)
           FROM jsonb_array_elements(overview->$4) v))
        WHERE overview->$4 ? $2`, [`{${key}}`, from, to, key]);
+    // Tasks tracked at only some clinics or regions name them too.
+    await c.query(
+      `UPDATE wm_items SET clinic_scope = jsonb_set(clinic_scope, $1::text[],
+         (SELECT COALESCE(jsonb_agg(CASE WHEN v = to_jsonb($2::text) THEN to_jsonb($3::text) ELSE v END), '[]'::jsonb)
+          FROM jsonb_array_elements(clinic_scope->$4) v))
+       WHERE clinic_scope->$4 ? $2`, [`{${key}}`, from, to, key]);
     if (b.kind === 'clinic') {
       await c.query('UPDATE wm_rollout SET location = $2 WHERE location = $1', [from, to]);
       await c.query('UPDATE wm_scores SET location = $2 WHERE location = $1', [from, to]);
