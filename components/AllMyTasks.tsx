@@ -24,7 +24,7 @@ export function AllMyTasks() {
   return (
     <div className="page-pad my-work all-tasks">
       <div className="row gap teams-head"><h1>All my tasks</h1><MyTasksSwitch view="all" /></div>
-      <p className="muted">Every task and subtask assigned to you in any project: past, current and future.</p>
+      <p className="muted">Every task and subtask assigned to you in any project, and what others are doing on your tasks.</p>
       {error ? <p className="form-error">{error}</p> : !tasks ? <div className="spinner" />
         : <TaskTable tasks={tasks} filter={filter} onFilter={setFilter} empty="Nothing is assigned to you yet. When someone gives you a task, it shows up here." />}
     </div>

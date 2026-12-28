@@ -939,3 +939,19 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .legend-inline i[class^="tb-"] { border: 0; }
 .team-people .right .count-btn { text-align: right; }
 .team-people .right > .muted { padding-right: 8px; }
+
+/* Subtasks under a task, and the split of a person's list */
+.task-split { margin-top: 14px; flex-wrap: wrap; }
+.split-n { opacity: .75; font-size: 12px; }
+.task-table td:has(.kids) { padding-bottom: 12px; }
+.kids-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-2); font-size: 12.5px; font-weight: 500; margin-top: 4px; }
+.kids-toggle:hover { text-decoration: underline; }
+.kids ul, .mw-section .kids ul { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; border: 0; border-left: 2px solid var(--line); border-radius: 0; }
+.kids li.kid, .mw-section .kids li.kid { display: grid; grid-template-columns: minmax(0, 1fr) 150px 96px 110px; gap: 10px; align-items: center; height: auto; min-height: 30px; padding: 3px 0; border: 0; font-size: 13px; }
+.kid a { color: var(--ink); }
+.kid a:hover { color: var(--accent); }
+.kid.done a { color: var(--muted); text-decoration: line-through; }
+.kid .pill { justify-self: start; }
+.kid-who { display: inline-flex; align-items: center; gap: 6px; }
+.mw-section li.mw-kids { display: block; height: auto; padding: 2px 14px 10px 20px; }
+.mw-section li.mw-row:has(+ .mw-kids) { border-bottom: 0; }

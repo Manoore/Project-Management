@@ -326,17 +326,34 @@ test('project overview, company view and my week', async ({ page }) => {
   const parent = full.items.find((i: { name: string }) => i.name === 'Plan webinar');
   const made = await page.request.post('/api/items', { data: { board_id: boardId, group_id: parent.group_id, parent_id: parent.id, name: 'Book the speakers', values: { [col('person')]: [me.user.id], [col('date')]: '2031-03-04' } } });
   expect(made.ok()).toBeTruthy();
+  const loose = await page.request.post('/api/items', { data: { board_id: boardId, group_id: parent.group_id, parent_id: parent.id, name: 'Design the slides' } });
+  // This week shows the subtasks under the task too
+  await page.reload();
+  await expect(page.locator('.mw-kids .kid', { hasText: 'Design the slides' })).toContainText('Nobody yet');
   await page.getByRole('link', { name: 'All my tasks' }).click();
   await expect(page.getByRole('heading', { name: 'All my tasks' })).toBeVisible();
   const rows = page.locator('.task-row');
   const when = page.getByRole('group', { name: 'When' });
   const filters = page.getByRole('group', { name: 'Filters' });
-  await expect(rows.filter({ hasText: 'Book the speakers' })).toContainText('Subtask of Plan webinar');
+  const subtask = rows.filter({ hasText: 'Subtask of Plan webinar' });
+  await expect(subtask).toHaveCount(1);
+  await expect(subtask).toContainText('Book the speakers');
+  // The task lists its subtasks with who has each one, and the list splits by whose subtasks they are
+  const webinar = rows.filter({ hasText: '0 of 2 subtasks done' });
+  await expect(webinar.locator('.kid', { hasText: 'Book the speakers' })).toContainText('You');
+  await expect(webinar.locator('.kid', { hasText: 'Design the slides' })).toContainText('Nobody yet');
+  await webinar.getByRole('button', { name: 'Subtasks of Plan webinar' }).click();
+  await expect(webinar.locator('.kid')).toHaveCount(0);
+  const split = page.getByRole('group', { name: 'Whose work' });
+  await split.getByRole('button', { name: "Others' subtasks" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Design the slides');
+  await split.getByRole('button', { name: 'Assigned to me' }).click();
   await when.getByRole('button', { name: 'Past' }).click();
   await expect(rows.filter({ hasText: 'Set up analytics events' })).toContainText('Finished');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(0);
   await when.getByRole('button', { name: 'Future' }).click();
-  await filters.getByLabel('Type', { exact: true }).selectOption('Subtasks');
+  await split.getByRole('button', { name: 'My subtasks' }).click();
   await expect(rows).toHaveCount(1);
   await filters.getByLabel('Date', { exact: true }).selectOption('Due between…');
   await filters.getByLabel('Due from').fill('2031-04-01');
@@ -346,11 +363,12 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.reload();
   await expect(rows).toHaveCount(1);
   await filters.getByRole('button', { name: 'Clear filters' }).click();
+  await split.getByRole('button', { name: 'Assigned to me' }).click();
   await when.getByRole('button', { name: 'All' }).click();
   await filters.getByLabel('Status', { exact: true }).selectOption('Anything stuck');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(1);
   // The next tests count this project's subtasks
-  await page.request.delete(`/api/items/${(await made.json()).id}`);
+  for (const x of [made, loose]) await page.request.delete(`/api/items/${(await x.json()).id}`);
 });
 
 test('in-app dialogs, and handoffs between teams', async ({ page }) => {

@@ -2,16 +2,16 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { NO_STATUS } from '@/lib/assignments';
-import { ANY_OPEN, ANY_STUCK, DATE_PICKS, fitsFilter, isNarrowed, NO_TASK_FILTER, WHEN, type DatePick, type ListedTask, type TaskFilter } from '@/lib/task-list';
+import { ANY_OPEN, ANY_STUCK, DATE_PICKS, fitsFilter, isNarrowed, NO_TASK_FILTER, WHEN, type DatePick, type ListedTask, type TaskFilter, type TaskKind } from '@/lib/task-list';
 import { AvatarStack, LabelPill } from './cells';
 import { FilterPick } from './Filters';
 import { Icon } from './Icon';
+import { SubtaskList } from './SubtaskList';
 import { useApp } from './Shell';
 import { shortDate, todayStr } from './util';
 
 type SortKey = 'name' | 'project' | 'status' | 'priority' | 'due';
 const PAGE = 100;
-const KIND = { task: 'Task', subtask: 'Subtask', clinic: 'Clinic item' };
 
 /** A task filter kept for the visit, so opening a task and coming back does not lose the view. */
 export function useTaskFilter(key: string) {
@@ -25,7 +25,7 @@ export function useTaskFilter(key: string) {
 export function TaskTable({ tasks, filter, onFilter, people, empty }: {
   tasks: ListedTask[]; filter: TaskFilter; onFilter: (f: TaskFilter) => void; people?: { id: number; name: string }[]; empty: string;
 }) {
-  const { statusLabels, priorityLabels } = useApp();
+  const { statusLabels, priorityLabels, userById } = useApp();
   const [sort, setSort] = useState<{ by: SortKey; up: boolean } | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const today = todayStr();
@@ -59,7 +59,14 @@ export function TaskTable({ tasks, filter, onFilter, people, empty }: {
   // Sorted by a column, the list is one run; otherwise it reads current, then future, then past.
   const sections = sort ? [{ id: 'all', label: '', hint: '', list: order(shown) }] : WHEN.map((w) => ({ ...w, list: order(shown.filter((t) => t.when === w.id)) })).filter((s) => s.list.length);
   let room = limit;
-  const cols = people ? 6 : 5;
+  // On a person's own list, who has a task only matters for other people's subtasks.
+  const assigned = !!people || filter.kind === 'delegated';
+  const cols = assigned ? 6 : 5;
+  const splits: { id: '' | TaskKind; label: string; hint: string }[] = [
+    { id: '', label: 'Assigned to me', hint: 'Your tasks and your subtasks' }, { id: 'task', label: 'My tasks', hint: 'Whole tasks assigned to you' },
+    { id: 'subtask', label: 'My subtasks', hint: 'Subtasks assigned to you, on anyone\'s task' }, { id: 'delegated', label: 'Others\' subtasks', hint: 'Subtasks of your tasks that someone else has, or nobody yet' },
+    ...(tasks.some((t) => t.kind === 'clinic') ? [{ id: 'clinic' as const, label: 'Clinic items', hint: 'Waiting on you at a clinic' }] : []),
+  ];
   const head = (by: SortKey, label: string) => (
     <th aria-sort={sort?.by === by ? (sort.up ? 'ascending' : 'descending') : 'none'}>
       <button className="th-sort" onClick={() => setSort(sort?.by !== by ? { by, up: true } : sort.up ? { by, up: false } : null)}>{label}{sort?.by === by && <span aria-hidden="true">{sort.up ? ' ↑' : ' ↓'}</span>}</button>
@@ -70,6 +77,15 @@ export function TaskTable({ tasks, filter, onFilter, people, empty }: {
   const hasClinicItems = tasks.some((t) => t.kind === 'clinic');
   return (
     <>
+      {!people && (
+        <div className="row gap task-split">
+          <div className="seg" role="group" aria-label="Whose work">
+            {splits.map((s) => <button key={s.id} title={s.hint} className={filter.kind === s.id ? 'on' : ''} aria-pressed={filter.kind === s.id} onClick={() => narrow({ kind: s.id })}>
+              {s.label} <span className="split-n">{tasks.filter((t) => fitsFilter(t, { ...filter, kind: s.id }, today)).length}</span></button>)}
+          </div>
+          <span className="muted small">{splits.find((s) => s.id === filter.kind)?.hint}</span>
+        </div>
+      )}
       <div className="tabs task-when" role="group" aria-label="When">
         {[{ id: '' as const, label: 'All', hint: 'Everything' }, ...WHEN].map((w) => (
           <button key={w.id} className={`tab ${filter.when === w.id ? 'active' : ''}`} aria-pressed={filter.when === w.id} title={w.hint} onClick={() => narrow({ when: w.id })}>
@@ -89,10 +105,10 @@ export function TaskTable({ tasks, filter, onFilter, people, empty }: {
         </span>}
         <FilterPick label="Project" all="All projects" value={filter.project} onChange={(project) => narrow({ project })} options={choices.project} />
         {choices.priority.length > 0 && <FilterPick label="Priority" all="Any priority" value={filter.priority} onChange={(priority) => narrow({ priority })} options={choices.priority.sort((a, b) => priorityRank(a) - priorityRank(b)).map(same)} />}
-        <FilterPick label="Type" all="All types" value={filter.kind} onChange={(kind) => narrow({ kind: kind as TaskFilter['kind'] })}
-          options={[...(hasClinicItems || filter.kind === 'own' ? [{ value: 'own', label: 'Tasks and subtasks' }] : []), { value: 'task', label: 'Tasks' }, { value: 'subtask', label: 'Subtasks' }, ...(hasClinicItems || filter.kind === 'clinic' ? [{ value: 'clinic', label: 'Clinic items' }] : [])]} />
+        {people && <FilterPick label="Type" all="All types" value={filter.kind} onChange={(kind) => narrow({ kind: kind as TaskFilter['kind'] })}
+          options={[...(hasClinicItems || filter.kind === 'own' ? [{ value: 'own', label: 'Tasks and subtasks' }] : []), { value: 'task', label: 'Tasks' }, { value: 'subtask', label: 'Subtasks' }, ...(hasClinicItems || filter.kind === 'clinic' ? [{ value: 'clinic', label: 'Clinic items' }] : [])]} />}
         {choices.clinic.length > 0 && <FilterPick label="Clinic" all="All clinics" value={filter.clinic} onChange={(clinic) => narrow({ clinic })} options={choices.clinic.map(same)} />}
-        {isNarrowed(filter) && <button className="link-btn" onClick={() => onFilter({ ...NO_TASK_FILTER, when: filter.when })}>Clear filters</button>}
+        {isNarrowed(people ? filter : { ...filter, kind: '' }) && <button className="link-btn" onClick={() => onFilter({ ...NO_TASK_FILTER, when: filter.when, kind: people ? '' : filter.kind })}>Clear filters</button>}
         <span className="muted small" role="status">{shown.length} shown</span>
       </div>
       {!shown.length ? (
@@ -100,7 +116,7 @@ export function TaskTable({ tasks, filter, onFilter, people, empty }: {
       ) : (
         <div className="assign-scroll">
           <table className="admin-table task-table">
-            <thead><tr>{head('name', 'Task')}{people && <th>Assigned</th>}{head('project', 'Project')}{head('status', 'Status')}{head('priority', 'Priority')}{head('due', 'Due')}</tr></thead>
+            <thead><tr>{head('name', 'Task')}{assigned && <th>Assigned</th>}{head('project', 'Project')}{head('status', 'Status')}{head('priority', 'Priority')}{head('due', 'Due')}</tr></thead>
             {sections.map((s) => {
               const list = s.list.slice(0, Math.max(0, room));
               room -= list.length;
@@ -112,9 +128,10 @@ export function TaskTable({ tasks, filter, onFilter, people, empty }: {
                     <tr key={t.key} className="task-row">
                       <td>
                         <Link href={`/boards/${t.board_id}?item=${t.id}`} className="mw-name">{t.name}</Link>
-                        {t.kind !== 'task' && <span className="muted small task-sub">{t.kind === 'subtask' ? `${KIND.subtask}${t.parent ? ` of ${t.parent}` : ''}` : `${KIND.clinic} · ${t.clinics[0]}`}</span>}
+                        {t.kind !== 'task' && <span className="muted small task-sub">{t.kind === 'clinic' ? `Clinic item · ${t.clinics[0]}` : `Subtask${t.parent ? ` of ${t.parent}` : ''}`}</span>}
+                        {!!t.subtasks?.length && <SubtaskList task={t.name} subtasks={t.subtasks} open={!people && !t.done} />}
                       </td>
-                      {people && <td><AvatarStack ids={t.people} size={24} /></td>}
+                      {assigned && <td>{people ? <AvatarStack ids={t.people} size={24} /> : <span className="kid-who"><AvatarStack ids={t.people} size={24} />{t.people.map((id) => userById.get(id)?.name ?? 'Former member').join(', ') || <span className="muted">Nobody yet</span>}</span>}</td>}
                       <td>{t.board_name}<span className="muted small task-sub">{t.phase}</span></td>
                       <td>{t.kind === 'clinic' || t.status === NO_STATUS ? <span className="muted small">{t.status}</span> : <LabelPill label={{ id: '', label: t.status, color: t.status_color }} className="tiny" />}</td>
                       <td>{t.priority && <LabelPill label={{ id: '', label: t.priority, color: t.priority_color }} className="tiny" />}</td>

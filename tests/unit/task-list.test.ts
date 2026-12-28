@@ -45,3 +45,10 @@ test('a subtask is found by its parent\'s name, and counts leave clinic items ap
   ], today);
   assert.deepEqual(c, { open: 3, overdue: 1, week: 1, later: 1, stuck: 1, finished: 1, clinicOpen: 1, clinicLate: 1 });
 });
+
+test('other people\'s subtasks show only when asked for, and never count', () => {
+  const t = task({ kind: 'delegated', name: 'Design slides', people: [2] });
+  assert.ok(!fits(t, {}));
+  assert.ok(fits(t, { kind: 'delegated' }));
+  assert.equal(countTasks([t], today).open, 0);
+});
