@@ -21,7 +21,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const { locations: all, user, regionManagers = {}, userById } = useApp();
   const data = b.data!;
   const ov = data.board.overview;
-  const [places, setPlaces, clearPlaces] = useFilters();
+  const [savedPlaces, setPlaces, clearPlaces] = useFilters();
   const [onlyOpen, setOnlyOpen] = useState(false);
   // With clinics in more than one region, "All regions" shows one row per region; the full grid is one click away.
   const [everyClinic, setEveryClinic] = useState(false);
@@ -29,6 +29,14 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const pickEveryClinic = (on: boolean) => { setEveryClinic(on); localStorage.setItem('planascend.rolloutEveryClinic', on ? '1' : '0'); };
   const today = todayISO();
   const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
+  const projRegions = [...new Set(ov.locations.map((l) => regionOf.get(l) || 'Other'))].sort();
+  // The region and clinic filters are shared with other pages and projects. One this project doesn't
+  // reach would hide every column, so it is ignored here rather than carried over.
+  const places = {
+    ...savedPlaces,
+    region: projRegions.includes(savedPlaces.region) ? savedPlaces.region : '',
+    location: ov.locations.includes(savedPlaces.location) ? savedPlaces.location : '',
+  };
   const cols = ov.locations.filter((l) => locationMatches(l, places, regionOf));
   const marks = new Map(data.rollout.map((r) => [`${r.item_id}|${r.location}`, r.state]));
   const personCol = data.board.columns.find((c) => c.type === 'person');
@@ -64,7 +72,6 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   };
   const scores = new Map(cols.map((l) => [l, score(l)]));
   const band = (pct: number) => (pct >= goal ? 'ok' : pct >= goal - 20 ? 'warn' : 'bad');
-  const projRegions = [...new Set(ov.locations.map((l) => regionOf.get(l) || 'Other'))].sort();
   const summary = projRegions.length > 1 && !places.region && !places.location && !everyClinic;
   // Per region: boxes done of all boxes, confirmed, past due, and the average clinic compliance.
   const regionRows = projRegions.map((r) => {
