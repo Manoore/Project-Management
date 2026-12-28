@@ -92,6 +92,8 @@ export async function tasksOfPeople(who: number[], finishedSince?: string): Prom
 /** What one person has, plus the subtasks of their tasks that someone else has, or nobody yet. */
 export async function myTasks(userId: number): Promise<ListedTask[]> {
   const own = await tasksOfPeople([userId]);
-  const others = own.flatMap((t) => (t.subtasks ?? []).filter((s) => !s.people.includes(userId)).map((s): ListedTask => ({ ...s, kind: 'delegated', clinics: t.clinics })));
-  return [...own, ...others];
+  const others = own.flatMap((t) => (t.subtasks ?? []).filter((s) => !s.people.includes(userId)));
+  // A subtask can be for other clinics than its task, so its own setting decides.
+  const clinicsOf = await clinicsOfTasks(others);
+  return [...own, ...others.map((s): ListedTask => ({ ...s, kind: 'delegated', clinics: clinicsOf.get(s.id) ?? [] }))];
 }
