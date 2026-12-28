@@ -58,6 +58,21 @@ export function filterSummary(f: Filters, show: FilterKey[]) {
   return show.map((k) => f[k]).filter(Boolean).join(' · ');
 }
 
+/** One labelled dropdown in a filter bar. */
+export function FilterPick({ label, all, value, options, onChange }: {
+  label: string; all: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
+}) {
+  return (
+    <label className={`filter-pick ${value ? 'on' : ''}`}>
+      <span>{label}</span>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{all}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** A row of dropdowns. `show` picks which filters make sense on the page. */
 export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], extraDepartments = [], extraLocations = [], onlyLocations }: {
   show: FilterKey[]; filters: Filters; onChange: (p: Partial<Filters>) => void; onClear: () => void;
@@ -75,14 +90,8 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
   const active = show.some((k) => filters[k]);
 
   const pick = (k: FilterKey, label: string, all: string, options: string[]) => (
-    <label className={`filter-pick ${filters[k] ? 'on' : ''}`}>
-      <span>{label}</span>
-      <select aria-label={label} value={filters[k]} onChange={(e) => onChange({ [k]: e.target.value })}>
-        <option value="">{all}</option>
-        {filters[k] && !options.includes(filters[k]) && <option value={filters[k]}>{filters[k]}</option>}
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-    </label>
+    <FilterPick label={label} all={all} value={filters[k]} onChange={(v) => onChange({ [k]: v })}
+      options={(filters[k] && !options.includes(filters[k]) ? [filters[k], ...options] : options).map((o) => ({ value: o, label: o }))} />
   );
 
   return (

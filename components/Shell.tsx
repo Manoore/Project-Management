@@ -62,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar() {
-  const { user, workspaces, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
+  const { user, users, workspaces, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
   const [dialog, setDialog] = useState<'password' | 'admin' | 'email' | null>(null);
   const path = usePathname();
   const router = useRouter();
@@ -100,7 +100,9 @@ function Sidebar() {
       {user.role !== 'viewer' && <button className="btn primary new-project" onClick={() => setNewIn(currentWs ?? 'any')}><Icon name="plus" />New project</button>}
       <nav className="side-nav">
         <Link href="/projects" className={path === '/projects' ? 'active' : ''}><Icon name="board" />My projects</Link>
-        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My week</Link>
+        <Link href="/" className={path === '/' ? 'active' : ''}><Icon name="week" />My tasks</Link>
+        {/* For anyone with people reporting to them, and admins, who can also see the whole company. */}
+        {(user.role === 'admin' || users.some((u) => u.manager_id === user.id && u.id !== user.id)) && <Link href="/team" className={path === '/team' ? 'active' : ''}><Icon name="team" />My team</Link>}
         {hasFeature(user, 'company') && <Link href="/company" className={path === '/company' ? 'active' : ''}><Icon name="target" />Company view</Link>}
         {hasFeature(user, 'teams') && <Link href="/teams" className={path === '/teams' ? 'active' : ''}><Icon name="person" />Workload</Link>}
         {canOpenHandoffs(user, handoffAccess) && hasFeature(user, 'handoffs') && <Link href="/handoffs" className={path === '/handoffs' ? 'active' : ''}><Icon name="handoff" />Handoffs</Link>}

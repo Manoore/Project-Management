@@ -11,7 +11,7 @@ typed columns, four views, an item panel with updates, dashboards and simple aut
 - **Views.** Table, Kanban (lanes by any status or priority column, drag cards to change it), Calendar (month grid, drag to reschedule, add on a day), Timeline (Gantt bars, drag to move, drag ends to resize, color by group or status).
 - **Item panel.** Updates thread, every field editable, and an activity log of all changes.
 - **Automations.** "When … then …" recipes: when an item is created, a status changes (to a label or to anything), or a person is assigned; then set a status, move to a group, notify people, assign someone, or set a date to today.
-- **Notifications and My work.** People are notified when assigned, when an update is posted on their items, and by automations. My work lists everything assigned to you by due date.
+- **Notifications and My tasks.** People are notified when assigned, when an update is posted on their items, and by automations. My tasks shows your week, and every task and subtask assigned to you, past, current and future. My team gives managers the same for the people who report to them.
 - **Dashboards.** Numbers, bar and pie charts, a progress battery, team workload, and overdue or upcoming item lists, across any set of boards.
 - **Filters.** Search, person filter and status filter on every view.
 

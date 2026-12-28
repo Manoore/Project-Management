@@ -21,7 +21,7 @@ export function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
     setBusy(true); setError('');
     try {
       await api(`/auth/${mode}`, 'POST', form);
-      // New people start on My projects; returning people go to My week.
+      // New people start on My projects; returning people go to My tasks.
       window.location.href = mode === 'signup' ? '/projects' : '/';
     } catch (err) { setError((err as Error).message); setBusy(false); }
   };
