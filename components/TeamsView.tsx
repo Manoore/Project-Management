@@ -29,7 +29,7 @@ export function TeamsHeader({ view }: { view: 'room' | 'tasks' }) {
     </div>
   );
 }
-const LEVEL = {
+export const LEVEL = {
   room: { label: 'Has room', color: '#1f9d6b', bg: '#e3f4ec' },
   full: { label: 'Full', color: '#9a6a00', bg: '#fdf1d8' },
   over: { label: 'Over', color: '#c8333f', bg: '#fbe3e5' },

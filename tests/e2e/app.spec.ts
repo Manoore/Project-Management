@@ -296,8 +296,8 @@ test('project overview, company view and my week', async ({ page }) => {
   await add.getByRole('button', { name: 'Save measure' }).click();
   await expect(page.locator('.ov-card tr', { hasText: 'Launch tasks finished' })).toContainText(/\d+%Auto/);
 
-  // My week: mark a task done, and flag one as stuck with a note
-  await page.getByRole('link', { name: 'My week' }).click();
+  // My tasks: mark a task done, and flag one as stuck with a note
+  await page.getByRole('link', { name: 'My tasks' }).click();
   await page.getByRole('button', { name: 'Mark Set up analytics events done' }).click();
   await expect(page.getByRole('dialog', { name: 'How long did it take?' })).toContainText('planned at 10 hours');
   await page.getByRole('button', { name: 'Skip' }).click();
@@ -316,6 +316,40 @@ test('project overview, company view and my week', async ({ page }) => {
   await expect(page.locator('.mw-row').first()).toContainText('Done');
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.locator('.mw-row', { hasText: 'Plan webinar' })).toBeVisible();
+
+  // All my tasks: tasks and subtasks, split into current, future and past
+  const me = await (await page.request.get('/api/me')).json();
+  const boardId = me.workspaces.flatMap((w: { boards: { id: number; name: string }[] }) => w.boards).find((b: { name: string }) => b.name === 'Product launch').id;
+  const full = await (await page.request.get(`/api/boards/${boardId}`)).json();
+  const col = (t: string) => full.board.columns.find((c: { type: string }) => c.type === t).id;
+  const parent = full.items.find((i: { name: string }) => i.name === 'Plan webinar');
+  const made = await page.request.post('/api/items', { data: { board_id: boardId, group_id: parent.group_id, parent_id: parent.id, name: 'Book the speakers', values: { [col('person')]: [me.user.id], [col('date')]: '2031-03-04' } } });
+  expect(made.ok()).toBeTruthy();
+  await page.getByRole('link', { name: 'All my tasks' }).click();
+  await expect(page.getByRole('heading', { name: 'All my tasks' })).toBeVisible();
+  const rows = page.locator('.task-row');
+  const when = page.getByRole('group', { name: 'When' });
+  const filters = page.getByRole('group', { name: 'Filters' });
+  await expect(rows.filter({ hasText: 'Book the speakers' })).toContainText('Subtask of Plan webinar');
+  await when.getByRole('button', { name: 'Past' }).click();
+  await expect(rows.filter({ hasText: 'Set up analytics events' })).toContainText('Finished');
+  await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(0);
+  await when.getByRole('button', { name: 'Future' }).click();
+  await filters.getByLabel('Type', { exact: true }).selectOption('Subtasks');
+  await expect(rows).toHaveCount(1);
+  await filters.getByLabel('Date', { exact: true }).selectOption('Due between…');
+  await filters.getByLabel('Due from').fill('2031-04-01');
+  await expect(page.getByText('No tasks match.')).toBeVisible();
+  await filters.getByLabel('Due from').fill('2031-03-01');
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await filters.getByRole('button', { name: 'Clear filters' }).click();
+  await when.getByRole('button', { name: 'All' }).click();
+  await filters.getByLabel('Status', { exact: true }).selectOption('Anything stuck');
+  await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(1);
+  // The next tests count this project's subtasks
+  await page.request.delete(`/api/items/${(await made.json()).id}`);
 });
 
 test('in-app dialogs, and handoffs between teams', async ({ page }) => {
@@ -397,8 +431,8 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click();
   await expect(page.locator('.grid-row.item', { hasText: 'Confirm: Articles reviewed by support' })).toBeVisible();
 
-  // The receiver confirms it from My week
-  await page.getByRole('link', { name: 'My week' }).click();
+  // The receiver confirms it from My tasks
+  await page.getByRole('link', { name: 'My tasks' }).click();
   const section = page.locator('.mw-section', { hasText: 'To confirm for others' });
   await expect(section).toContainText('Articles reviewed by support');
   await section.getByRole('button', { name: 'Confirm Articles reviewed by support' }).click();
@@ -594,7 +628,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' }).click();
   await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Close panel').click();
-  // A regional manager gets their clinics' items in My week, grouped by clinic
+  // A regional manager gets their clinics' items in My tasks, grouped by clinic
   await page.goto('/admin?tab=lists');
   await page.getByLabel('Regional manager for West', { exact: true }).selectOption({ label: 'Ada Owner' });
   await expect(page.locator('.toast', { hasText: 'Settings saved' }).first()).toBeVisible();
@@ -903,6 +937,25 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   await page.getByRole('link', { name: 'Workload' }).click();
   await page.getByRole('tab', { name: 'My org' }).click();
   await expect(page.locator('.page-pad')).toContainText('Priya Nair');
+
+  // My team: only Maya reports to Ada directly; the rest are further down
+  await page.getByRole('link', { name: 'My team' }).click();
+  const people = page.getByRole('region', { name: 'People' });
+  await expect(people.locator('tbody tr')).toHaveCount(1);
+  await expect(people).toContainText('Maya Torres');
+  await page.getByRole('group', { name: 'Whose tasks' }).getByRole('button', { name: 'Everyone under me (10)' }).click();
+  await expect(people.locator('tbody tr')).toHaveCount(10);
+  await expect(page.getByRole('region', { name: 'Needs attention' })).toContainText('Protocol thresholds for results card wording');
+  // Each number opens exactly that many tasks
+  const list = page.getByRole('region', { name: 'Team tasks' });
+  const tile = page.locator('.team-tiles .co-stat', { hasText: 'Overdue' });
+  await tile.click();
+  await expect(list.locator('.task-row')).toHaveCount(Number(await tile.locator('strong').textContent()));
+  const grace = people.getByRole('button', { name: /^Grace Lin, overdue: / });
+  await grace.click();
+  await expect(list.getByRole('heading', { name: "Grace Lin's tasks" })).toBeVisible();
+  await expect(list.locator('.task-row')).toHaveCount(Number(await grace.textContent()));
+  await expect(list.locator('.task-row', { hasText: 'Install interior wayfinding' })).toContainText('Overdue');
 });
 
 test('assign many tasks at once, and stuck tasks alert the project owner', async ({ browser }) => {
@@ -1000,6 +1053,10 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.locator('.page-pad')).not.toContainText("doesn't include");
   // The report still reads scorecards, so only a feature left out everywhere is refused outright
   expect((await page.request.get('/api/ideas')).status()).toBe(403);
+  // Nobody reports to Ben: no My team link, no one in his team, and the whole company is for admins
+  await expect(page.getByRole('link', { name: 'My team' })).toHaveCount(0);
+  expect((await (await page.request.get('/api/team?scope=org')).json())).toEqual({ people: [], tasks: [] });
+  expect((await page.request.get('/api/team?scope=all')).status()).toBe(403);
   // Handoffs were set to admins only, so the page and its data are hidden from a viewer
   await expect(page.getByRole('link', { name: 'Handoffs' })).toHaveCount(0);
   expect((await page.request.get('/api/handoffs')).status()).toBe(403);

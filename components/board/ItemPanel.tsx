@@ -151,7 +151,7 @@ function SubtaskRows({ b, parent, kids, openItem, readOnly }: { b: BoardApi; par
   const add = () => { if (v.trim()) { b.addItem(parent.group_id, v.trim(), undefined, false, parent.id); setV(''); } };
   return (
     <div className="subtask-rows">
-      {!kids.length && <p className="muted">Break this task into smaller steps. Each subtask gets its own status, owner and due date, and counts in My week, Workload and the reports.</p>}
+      {!kids.length && <p className="muted">Break this task into smaller steps. Each subtask gets its own status, owner and due date, and counts in My tasks, Workload and the reports.</p>}
       {kids.map((k) => (
         <div key={k.id} className="subtask-row">
           {status && <span className={`info-cell t-status`}><Cell col={status} value={k.values[status.id] ?? null} onChange={(val) => b.updateItem(k.id, { values: { [status.id]: val } })} /></span>}
@@ -245,7 +245,7 @@ function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
               onClick={() => b.updateItem(item.id, { clinic_marker: id })}>{label}</button>
           ))}
         </div>
-        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My week, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My week."} Set both in Admin, under Clinics.</p>
+        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My tasks, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My tasks."} Set both in Admin, under Clinics.</p>
         <div className="seg small" role="group" aria-label="Task is for">
           {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
             <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => pickMode(id)}>{label}</button>

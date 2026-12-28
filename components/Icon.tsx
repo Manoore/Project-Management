@@ -7,6 +7,7 @@ const PATHS: Record<string, string> = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   filter: 'M4 5h16l-6 8v6l-4-2v-4z',
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.3M18 14a6.5 6.5 0 0 1 3.5 6',
   table: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
   kanban: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',

@@ -1,4 +1,4 @@
-// Quick filters on My week: by task name, status, project and clinic.
+// Quick filters on My tasks: by task name, status, project and clinic.
 import type { ClinicProject } from './clinic-week';
 import type { Handoff } from './types';
 

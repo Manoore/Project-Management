@@ -1,4 +1,4 @@
-// Company-wide pages a role can be given or denied. Boards, tasks and My week are open to everyone.
+// Company-wide pages a role can be given or denied. Boards, tasks and My tasks are open to everyone.
 import type { User } from './types';
 
 export const FEATURES = [

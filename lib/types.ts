@@ -43,7 +43,7 @@ export interface Settings {
   pagesOff: Feature[];
   /** Per company goal (priority): who owns it and the one number it is measured by. */
   goalDetails: Record<string, GoalDetail>;
-  /** Region name to the person who runs it. Clinic tasks land in their My week. */
+  /** Region name to the person who runs it. Clinic tasks land in their My tasks. */
   regionManagers: Record<string, number>;
   /** The company's time zone (IANA name, such as America/Chicago). Decides when a day starts for due dates. Empty means UTC. */
   timeZone: string;

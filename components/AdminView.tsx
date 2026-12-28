@@ -465,7 +465,7 @@ function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   return (
     <section>
       <h2>Roles &amp; features</h2>
-      <p className="muted small">Make a role, tick the pages it can open, then give it to people under Members. Everyone can always use My week and the projects they work on. Admins see everything. Admin, Member and Viewer without a role of yours see every page.</p>
+      <p className="muted small">Make a role, tick the pages it can open, then give it to people under Members. Everyone can always use My tasks and the projects they work on. Admins see everything. Admin, Member and Viewer without a role of yours see every page.</p>
       <div className="table-scroll">
         <table className="admin-table roles-table">
           <thead><tr><th>Role</th><th>Can edit?</th>{FEATURES.map((f) => <th key={f.id} className="center">{f.name}</th>)}<th className="right">People</th><th /></tr></thead>
@@ -502,7 +502,7 @@ function Roles({ data, reload }: { data: Data; reload: () => Promise<void> }) {
 
 const VISIBILITY: { id: HandoffAccess['visibility']; label: string; help: string }[] = [
   { id: 'involved', label: 'Only the departments involved', help: 'People see handoffs they or their department send or receive. Admins see all of them.' },
-  { id: 'admins', label: 'Admins only', help: 'The Handoffs page is hidden from everyone else. People still get their own confirmation tasks on My week.' },
+  { id: 'admins', label: 'Admins only', help: 'The Handoffs page is hidden from everyone else. People still get their own confirmation tasks on My tasks.' },
   { id: 'everyone', label: 'Everyone', help: 'Every member and viewer sees every handoff.' },
 ];
 
@@ -519,7 +519,7 @@ function HandoffSettings({ data, save }: { data: Data; save: (p: Partial<Setting
     <section className="admin-cards">
       <div className="admin-card">
         <h3>Who can see handoffs</h3>
-        <p className="muted small">The person asked to confirm always gets the task on My week, whatever you pick here.</p>
+        <p className="muted small">The person asked to confirm always gets the task on My tasks, whatever you pick here.</p>
         <div className="radio-list">
           {VISIBILITY.map((v) => (
             <label key={v.id} className={a.visibility === v.id ? 'on' : ''}>
@@ -682,7 +682,7 @@ function LocationsCard({ items, onSave, onRename, users, managers, onManagers }:
   return (
     <div className="admin-card span-all">
       <h3>Clinics</h3>
-      <p className="muted small">Your clinics, the regions they belong to, and who runs each. A region's manager gets its clinic tasks in My week; a clinic lead can mark them done when a task says so. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
+      <p className="muted small">Your clinics, the regions they belong to, and who runs each. A region's manager gets its clinic tasks in My tasks; a clinic lead can mark them done when a task says so. Projects reach the whole company, whole regions or picked clinics, and company-wide and region-wide projects update by themselves when you add, move or remove a clinic here. Click a name to rename it everywhere.</p>
       <p className="small muted">{items.length} {items.length === 1 ? 'location' : 'locations'} in {regions.length} {regions.length === 1 ? 'region' : 'regions'}</p>
       {regions.map((r) => (
         <div key={r} className="loc-region">

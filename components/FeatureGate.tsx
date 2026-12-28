@@ -13,14 +13,14 @@ export function FeatureGate({ feature, children }: { feature: Feature; children:
     <div className="page-pad">
       <h1>{name}</h1>
       <p className="muted">{name} is turned off for now.{user.role === 'admin' ? ' Turn it back on in Admin → Roles → Pages for everyone.' : ''}</p>
-      <p><Link href="/">Go to My week</Link></p>
+      <p><Link href="/">Go to My tasks</Link></p>
     </div>
   );
   return (
     <div className="page-pad">
       <h1>{name}</h1>
       <p className="muted">Your role{user.role_name ? ` (${user.role_name})` : ''} doesn&apos;t include {name}. Ask an admin if you need it.</p>
-      <p><Link href="/">Go to My week</Link></p>
+      <p><Link href="/">Go to My tasks</Link></p>
     </div>
   );
 }

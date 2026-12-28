@@ -6,6 +6,7 @@ import type { ClinicProject } from '@/lib/clinic-week';
 import { hoursColumns, isBlockedLabel } from '@/lib/health';
 import { NO_STATUS } from '@/lib/assignments';
 import { filterClinics, handoffFits, isFiltering, NO_FILTER, taskFits, TO_CONFIRM, TO_MARK, type WeekFilter } from '@/lib/week-filter';
+import { MyTasksSwitch } from './AllMyTasks';
 import { FilterPick } from './Filters';
 import { HoursPrompt } from './HoursPrompt';
 import { api, attempt, stuckMessage, toast } from './api';
@@ -96,7 +97,7 @@ export function MyWork() {
 
   return (
     <div className="page-pad my-work">
-      <h1>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {user.name.split(' ')[0]}</h1>
+      <div className="row gap teams-head"><h1>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {user.name.split(' ')[0]}</h1><MyTasksSwitch view="week" /></div>
       <p className="muted">
         Your week across {boards.length} {boards.length === 1 ? 'project' : 'projects'}
         {rows && <>: <strong className={overdue ? 'overdue' : ''}>{overdue} overdue</strong>, {dueWeek} due by {shortDate(weekEnd)}{confirm.length ? `, ${confirm.length} to confirm for others` : ''}.</>}
