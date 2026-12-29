@@ -1,12 +1,14 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { Column, Handoff, Item } from '@/lib/types';
 import type { ClinicProject } from '@/lib/clinic-week';
 import { hoursColumns, isBlockedLabel } from '@/lib/health';
 import { NO_STATUS } from '@/lib/assignments';
 import { filterClinics, handoffFits, isFiltering, NO_FILTER, taskFits, TO_CONFIRM, TO_MARK, type WeekFilter } from '@/lib/week-filter';
+import type { ListedTask } from '@/lib/task-list';
 import { MyTasksSwitch } from './AllMyTasks';
+import { SubtaskList } from './SubtaskList';
 import { FilterPick } from './Filters';
 import { HoursPrompt } from './HoursPrompt';
 import { api, attempt, stuckMessage, toast } from './api';
@@ -16,7 +18,7 @@ import { useApp } from './Shell';
 import { addDays, isDone, itemDue, labelOf, parseDate, shortDate, todayStr } from './util';
 import { Icon } from './Icon';
 
-type Row = Item & { board_name: string; group_title: string; group_color: string; columns: Column[]; clinics?: string[] };
+type Row = Item & { board_name: string; group_title: string; group_color: string; columns: Column[]; clinics?: string[]; parent_name?: string | null; subtasks?: ListedTask[] };
 const FILTER_KEY = 'loomwork.week-filter';
 
 /** The person's week: what is late, what is due today, and what is left before the weekend. */
@@ -90,6 +92,8 @@ export function MyWork() {
     if (!st || !label) { toast(`This project has no ${pick === 'done' ? 'done' : 'stuck'} status`); return null; }
     const item = await attempt(api<Item>(`/items/${r.id}`, 'PATCH', { values: { [st.id]: label.id }, ...(pick === 'stuck' ? { stuck_note: note ?? '' } : {}) }));
     if (item) setRows((rs) => rs?.map((x) => (x.id === r.id ? { ...x, values: item.values } : x)) ?? null);
+    // A subtask also shows under its task, so read the list again.
+    if (item && r.parent_id) load();
     const actual = hoursColumns(r.columns).actual;
     if (item && pick === 'done' && actual && item.values[actual.id] == null) setAskHours({ ...r, values: item.values });
     return item ?? null;
@@ -162,9 +166,10 @@ export function MyWork() {
                 const due = itemDue(r, r.columns);
                 const done = isDone(r, st);
                 return (
-                  <li key={r.id} className="mw-row">
+                  <Fragment key={r.id}>
+                  <li className="mw-row">
                     <span className="gbar" style={{ background: r.group_color }} />
-                    <Link href={`/boards/${r.board_id}?item=${r.id}`} className="mw-name">{r.name}</Link>
+                    <Link href={`/boards/${r.board_id}?item=${r.id}`} className="mw-name">{r.name}{r.parent_name && <span className="muted small"> · Subtask of {r.parent_name}</span>}</Link>
                     <span className="muted small mw-where">{r.board_name} · {r.group_title}</span>
                     {st && <LabelPill label={labelOf(st, r.values[st.id])} className="tiny" />}
                     <span className={`small mw-date ${due && due < today && !done ? 'overdue' : 'muted'}`}>{due ? shortDate(due) : ''}</span>
@@ -173,6 +178,8 @@ export function MyWork() {
                       {!done && <button className="btn" onClick={() => setStatus(r, 'done')} aria-label={`Mark ${r.name} done`}><Icon name="check" size={14} />Done</button>}
                     </span>
                   </li>
+                  {!!r.subtasks?.length && <li className="mw-kids"><SubtaskList task={r.name} subtasks={r.subtasks} open={!done} /></li>}
+                  </Fragment>
                 );
               })}
             </ul>

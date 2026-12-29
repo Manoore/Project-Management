@@ -1,7 +1,8 @@
 // The task list on "All my tasks" and "My team": what a row holds, which tasks are current, future or past, and the filters.
 // No imports that run, so the browser, the API and the unit tests all share it.
 
-export type TaskKind = 'task' | 'subtask' | 'clinic';
+/** delegated: a subtask of the person's own task that someone else has, or nobody yet. */
+export type TaskKind = 'task' | 'subtask' | 'delegated' | 'clinic';
 /** current: due by the end of this week, overdue, or already started. future: the rest of the open work. past: finished. */
 export type When = 'current' | 'future' | 'past';
 export const WHEN: { id: When; label: string; hint: string }[] = [
@@ -23,6 +24,8 @@ export interface ListedTask {
   /** What was asked for the last time someone said they were stuck on it. */
   stuck_note: string;
   people: number[]; clinics: string[];
+  /** Every subtask of this task, whoever has it. */
+  subtasks?: ListedTask[];
 }
 
 export function whenOf(t: { done: boolean; started: boolean; due: string | null }, weekEnd: string): When {
@@ -79,7 +82,8 @@ function dateFits(t: ListedTask, f: TaskFilter, today: string) {
 export function fitsFilter(t: ListedTask, f: TaskFilter, today: string) {
   const text = f.text.trim().toLowerCase();
   return (!text || t.name.toLowerCase().includes(text) || !!t.parent?.toLowerCase().includes(text))
-    && (!f.kind || (f.kind === 'own' ? t.kind !== 'clinic' : t.kind === f.kind))
+    // Other people's subtasks only show when asked for; everything else in the list is the person's own work.
+    && (!f.kind ? t.kind !== 'delegated' : f.kind === 'own' ? t.kind === 'task' || t.kind === 'subtask' : t.kind === f.kind)
     && (!f.status || (f.status === ANY_OPEN ? !t.done : f.status === ANY_STUCK ? t.stuck : t.status === f.status))
     && (!f.priority || t.priority === f.priority)
     && (!f.project || String(t.board_id) === f.project)
@@ -91,7 +95,7 @@ export function fitsFilter(t: ListedTask, f: TaskFilter, today: string) {
 export interface TaskCounts { open: number; overdue: number; stuck: number; week: number; later: number; finished: number; clinicOpen: number; clinicLate: number }
 /** Clinic items are counted apart: one step can wait at dozens of clinics and would drown out the rest. */
 export function countTasks(tasks: ListedTask[], today: string): TaskCounts {
-  const own = tasks.filter((t) => t.kind !== 'clinic');
+  const own = tasks.filter((t) => t.kind === 'task' || t.kind === 'subtask');
   const clinic = tasks.filter((t) => t.kind === 'clinic');
   const n = (p: Partial<TaskFilter>) => own.filter((t) => fitsFilter(t, { ...NO_TASK_FILTER, ...p }, today)).length;
   const open = n({ status: ANY_OPEN }), overdue = n({ date: 'overdue' }), week = n({ date: 'week' });

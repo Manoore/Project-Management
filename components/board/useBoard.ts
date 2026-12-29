@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClinicMarker, ClinicScope, Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
+import type { ClinicMarker, ClinicScope, Repeat, Automation, AutomationAction, AutomationTrigger, Board, HandoffPlan, Overview, RolloutMark, RolloutState, PlacePlan, PlanPlace, Label, CellValue, Column, ColumnType, Group, Item } from '@/lib/types';
 import { PRIORITY_LABELS, STATUS_LABELS } from '@/lib/types';
 import { api, attempt, stuckMessage, toast } from '../api';
 import { hoursColumns } from '@/lib/health';
+import { mergePlans, type PlanPatch } from '@/lib/rollout-plan';
 
-export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[] }
+export interface BoardData { board: Board; groups: Group[]; items: Item[]; automations: Automation[]; rollout: RolloutMark[]; plans: PlacePlan[] }
 export type ItemPatch = { name?: string; group_id?: number; position?: number; values?: Record<string, CellValue>; handoff?: HandoffPlan | null; depends_on?: number[]; repeat?: Repeat | null; per_clinic?: boolean; clinic_scope?: ClinicScope | null; clinic_marker?: ClinicMarker | null };
 
 const TITLES: Record<ColumnType, string> = {
@@ -124,6 +125,14 @@ export function useBoard(boardId: number) {
     if (!(await attempt(api(`/items/${itemId}/rollout`, 'POST', { location, state })))) patchLocal((d) => ({ ...d, rollout: before }));
   }, []);
 
+  /** Sets who does these clinic tasks at these regions or clinics, and by when. */
+  const setPlan = useCallback(async (itemIds: number[], places: PlanPlace[], patch: PlanPatch) => {
+    patchLocal((d) => ({ ...d, plans: mergePlans(d.plans, itemIds, places, patch) }));
+    const ok = await attempt(api(`/boards/${boardId}/rollout-plan`, 'POST', { item_ids: itemIds, places, ...patch }));
+    if (!ok) load();
+    return !!ok;
+  }, [boardId, load]);
+
   const setColumns = useCallback((columns: Column[]) => saveBoard({ columns }), [saveBoard]);
 
   const addGroup = useCallback(async (top = false, title = 'New phase') => {
@@ -158,7 +167,7 @@ export function useBoard(boardId: number) {
   }, []);
 
   return {
-    data, error, load, askHours, setAskHours, saveOverview, setRollout, updateItem, addItem, deleteItems, moveItems, assignItems, saveBoard, setColumns,
+    data, error, load, askHours, setAskHours, saveOverview, setRollout, setPlan, updateItem, addItem, deleteItems, moveItems, assignItems, saveBoard, setColumns,
     addGroup, updateGroup, deleteGroup, addAutomation, toggleAutomation, deleteAutomation, replaceItem,
   };
 }

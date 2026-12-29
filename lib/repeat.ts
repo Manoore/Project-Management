@@ -2,7 +2,7 @@
 import type { PoolClient } from 'pg';
 import { HttpError } from './api';
 import { dueColumn, hoursColumns, todayISO } from './health';
-import { REPEATS, type Board, type CellValue, type Item, type Repeat } from './types';
+import { REPEATS, type Board, type CellValue, type Item, type PlacePlan, type Repeat } from './types';
 
 export function cleanRepeat(v: unknown): Repeat | null {
   if (v === null || v === '' || v === undefined) return null;
@@ -71,15 +71,25 @@ export async function repeatTask(c: PoolClient, board: Board, itemId: number, ac
       item.handoff ? JSON.stringify(item.handoff) : null, item.repeat, !!item.per_clinic, item.clinic_scope ? JSON.stringify(item.clinic_scope) : null, item.clinic_marker ?? null]);
   const newId = r.rows[0].id;
   await c.query('UPDATE wm_items SET repeated_to = $1 WHERE id = $2', [newId, item.id]);
+  // Each region's and clinic's owner stays, and its due date moves by the same amount as the task's.
+  const copyPlans = async (fromId: number, toId: number) => {
+    const plans = (await c.query<PlacePlan>('SELECT kind, place, owner_id, due FROM wm_rollout_plan WHERE item_id = $1', [fromId])).rows;
+    for (const p of plans) {
+      const moved = p.due ? (shift ? new Date(Date.parse(p.due) + shift).toISOString().slice(0, 10) : nextDue(p.due, item.repeat!)) : null;
+      await c.query('INSERT INTO wm_rollout_plan (item_id, kind, place, owner_id, due, updated_by) VALUES ($1, $2, $3, $4, $5, $6)', [toId, p.kind, p.place, p.owner_id, moved, actorId]);
+    }
+  };
+  await copyPlans(item.id, newId);
   // Subtasks of a repeating task repeat with it, their dates moved by the same amount.
   const kids = (await c.query<Item>('SELECT * FROM wm_items WHERE parent_id = $1 ORDER BY position, id', [item.id])).rows;
   for (const k of kids) {
     const kd = date ? (k.values[date.id] as string | null) ?? null : null;
     const moved = kd ? (shift ? new Date(Date.parse(kd) + shift).toISOString().slice(0, 10) : next) : null;
-    await c.query(`INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, per_clinic, clinic_scope, clinic_marker)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    const kid = await c.query<{ id: number }>(`INSERT INTO wm_items (board_id, group_id, name, values, position, created_by, parent_id, handoff, per_clinic, clinic_scope, clinic_marker)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
       [board.id, k.group_id, k.name, JSON.stringify(fresh(k.values, moved)), k.position, actorId, newId, k.handoff ? JSON.stringify(k.handoff) : null, !!k.per_clinic,
         k.clinic_scope ? JSON.stringify(k.clinic_scope) : null, k.clinic_marker ?? null]);
+    await copyPlans(k.id, kid.rows[0].id);
   }
   const label = REPEATS.find((x) => x.id === item.repeat)!.label.toLowerCase();
   await c.query('INSERT INTO wm_activity (board_id, item_id, user_id, text) VALUES ($1, $2, $3, $4)',

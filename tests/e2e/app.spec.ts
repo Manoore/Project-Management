@@ -326,17 +326,34 @@ test('project overview, company view and my week', async ({ page }) => {
   const parent = full.items.find((i: { name: string }) => i.name === 'Plan webinar');
   const made = await page.request.post('/api/items', { data: { board_id: boardId, group_id: parent.group_id, parent_id: parent.id, name: 'Book the speakers', values: { [col('person')]: [me.user.id], [col('date')]: '2031-03-04' } } });
   expect(made.ok()).toBeTruthy();
+  const loose = await page.request.post('/api/items', { data: { board_id: boardId, group_id: parent.group_id, parent_id: parent.id, name: 'Design the slides' } });
+  // This week shows the subtasks under the task too
+  await page.reload();
+  await expect(page.locator('.mw-kids .kid', { hasText: 'Design the slides' })).toContainText('Nobody yet');
   await page.getByRole('link', { name: 'All my tasks' }).click();
   await expect(page.getByRole('heading', { name: 'All my tasks' })).toBeVisible();
   const rows = page.locator('.task-row');
   const when = page.getByRole('group', { name: 'When' });
   const filters = page.getByRole('group', { name: 'Filters' });
-  await expect(rows.filter({ hasText: 'Book the speakers' })).toContainText('Subtask of Plan webinar');
+  const subtask = rows.filter({ hasText: 'Subtask of Plan webinar' });
+  await expect(subtask).toHaveCount(1);
+  await expect(subtask).toContainText('Book the speakers');
+  // The task lists its subtasks with who has each one, and the list splits by whose subtasks they are
+  const webinar = rows.filter({ hasText: '0 of 2 subtasks done' });
+  await expect(webinar.locator('.kid', { hasText: 'Book the speakers' })).toContainText('You');
+  await expect(webinar.locator('.kid', { hasText: 'Design the slides' })).toContainText('Nobody yet');
+  await webinar.getByRole('button', { name: 'Subtasks of Plan webinar' }).click();
+  await expect(webinar.locator('.kid')).toHaveCount(0);
+  const split = page.getByRole('group', { name: 'Whose work' });
+  await split.getByRole('button', { name: "Others' subtasks" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Design the slides');
+  await split.getByRole('button', { name: 'Assigned to me' }).click();
   await when.getByRole('button', { name: 'Past' }).click();
   await expect(rows.filter({ hasText: 'Set up analytics events' })).toContainText('Finished');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(0);
   await when.getByRole('button', { name: 'Future' }).click();
-  await filters.getByLabel('Type', { exact: true }).selectOption('Subtasks');
+  await split.getByRole('button', { name: 'My subtasks' }).click();
   await expect(rows).toHaveCount(1);
   await filters.getByLabel('Date', { exact: true }).selectOption('Due between…');
   await filters.getByLabel('Due from').fill('2031-04-01');
@@ -346,11 +363,12 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.reload();
   await expect(rows).toHaveCount(1);
   await filters.getByRole('button', { name: 'Clear filters' }).click();
+  await split.getByRole('button', { name: 'Assigned to me' }).click();
   await when.getByRole('button', { name: 'All' }).click();
   await filters.getByLabel('Status', { exact: true }).selectOption('Anything stuck');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(1);
   // The next tests count this project's subtasks
-  await page.request.delete(`/api/items/${(await made.json()).id}`);
+  for (const x of [made, loose]) await page.request.delete(`/api/items/${(await x.json()).id}`);
 });
 
 test('in-app dialogs, and handoffs between teams', async ({ page }) => {
@@ -576,23 +594,29 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Rollout grid on a demo project
   await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  // All regions: one row per region, then one region's grid, or every clinic at once
-  const byRegion = page.getByRole('table', { name: 'Clinic progress by region' });
-  await expect(byRegion).toContainText('North');
-  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Elm Grove' })).toBeVisible();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toHaveCount(0);
+  // One column per region, which opens into its clinics
+  const region = (name: string) => page.getByRole('button', { name: `Clinics in ${name}`, exact: true });
+  const clinicHead = (name: string) => page.locator('.rollout-grid th.loc', { hasText: name });
+  await expect(region('North')).toContainText('3 clinics');
+  await expect(page.locator('.rollout-grid th.loc')).toHaveCount(0);
+  await region('West').click();
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await expect(clinicHead('Lakeside')).toHaveCount(0);
   // A region picked on another page or project that this project doesn't reach is ignored, not an empty grid
   const rolloutUrl = page.url();
   await page.evaluate((key) => { sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) || '{}'), region: 'Nowhere' })); }, FILTER_KEY);
   await page.goto(rolloutUrl);
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  await expect(byRegion).toContainText('West');
-  await expect(page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' })).toHaveAttribute('aria-pressed', 'true');
-  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
-  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' }).click();
-  await page.getByRole('button', { name: /show all 12 clinics in one grid/ }).click();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
+  await expect(region('North')).toBeVisible();
+  // The Region filter narrows the grid to one region, already open
+  await page.locator('.rollout-bar').getByLabel('Region').selectOption('West');
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await expect(page.locator('.rollout-grid th.reg')).toHaveCount(1);
+  await page.locator('.rollout-bar').getByLabel('Region').selectOption('');
+  // The opened region is remembered, and every region can be opened at once
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await page.getByRole('button', { name: 'Open all regions' }).click();
+  await expect(clinicHead('Lakeside')).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
   // Each clinic's compliance: the share of action steps it has done
@@ -630,6 +654,63 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.bulk-bar')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Rollout' }).click();
   await expect(page.locator('.rollout-summary')).not.toContainText(' 1 action step');
+  // Subtasks sit under their main task, which counts them at each clinic instead of having its own boxes
+  const order = 'Order validated BP monitors and 3 cuff sizes';
+  const boardUrl = `/api/boards/${page.url().match(/boards\/(\d+)/)![1]}`;
+  type Row = { id: number; name: string; group_id: number; board_id: number };
+  const readBoard = async () => (await (await page.request.get(boardUrl)).json()) as { items: Row[]; plans: { place: string; due: string }[] };
+  const main = (await readBoard()).items.find((i) => i.name === order)!;
+  const sub = await (await page.request.post('/api/items', { data: { board_id: main.board_id, group_id: main.group_id, name: 'Check cuff sizes', parent_id: main.id } })).json();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.locator('.rollout-main', { hasText: order })).toContainText('1 subtask');
+  await expect(page.locator('.rollout-main + .rollout-sub')).toContainText('Check cuff sizes');
+  await expect(page.getByLabel(`${order} at Elm Grove: 0 of 1 subtasks done`)).toBeVisible();
+  await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
+  await expect(page.locator('.rollout-sub')).toHaveCount(0);
+  await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
+  // Each region has its own owner and due date, and one clinic can differ
+  await page.getByRole('button', { name: `Owners and dates by region: ${order}` }).click();
+  const plan = page.getByRole('dialog');
+  await plan.getByLabel('Owner for West region').selectOption({ label: 'Ada Owner' });
+  await plan.getByLabel('Due date for West region').fill('2020-01-15');
+  await plan.getByRole('button', { name: 'Clinics in West' }).click();
+  await plan.getByLabel('Due date for Elm Grove').fill('2099-02-01');
+  await expect(plan.getByLabel('Clinics in West')).toContainText('1 with its own');
+  await plan.getByRole('button', { name: 'Done' }).click();
+  const subAt = (clinic: string) => page.getByRole('button', { name: new RegExp(`^Check cuff sizes at ${clinic}`) });
+  await expect(subAt('Elm Grove')).toHaveAttribute('aria-label', /not done/);
+  await expect(page.locator('.rollout-sub .rc.late')).not.toHaveCount(0);
+  // Each cell shows its owner and date, and changes them in place
+  await page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at West: Ada Owner/ }).click();
+  await page.getByRole('dialog').getByLabel('Due date for West region').fill('2020-02-20');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at Westgate: Ada Owner, Feb 20/ })).toBeVisible();
+  await expect.poll(async () => (await readBoard()).plans.some((p) => p.place === 'West' && p.due === '2020-02-20')).toBe(true);
+  // Setting the main task sets its subtasks too, even one that had its own date
+  await page.getByRole('button', { name: new RegExp(`^Owner and due date for ${order} at West:`) }).click();
+  await expect(page.getByRole('dialog')).toContainText('Also sets its subtask');
+  await page.getByRole('dialog').getByLabel('Due date for West region').fill('2020-03-10');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at Westgate: Ada Owner, Mar 10/ })).toBeVisible();
+  await page.request.post(`${boardUrl}/rollout-plan`, { data: { item_ids: [sub.id], places: [{ kind: 'region', place: 'West' }], due: null } });
+  // The owner gets those clinics in My tasks without managing the region
+  const mineAt = async () => ((await (await page.request.get('/api/my-work')).json()).clinics as { clinics: { name: string; steps: { name: string; due: string }[] }[] }[]).flatMap((x) => x.clinics);
+  await expect.poll(async () => (await mineAt()).find((c) => c.name === 'Elm Grove')?.steps).toMatchObject([{ name: 'Check cuff sizes', due: '2099-02-01' }]);
+  // A whole phase at once, for one region
+  await page.getByRole('button', { name: 'Assign all tasks at North' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Region or clinic')).toHaveValue('region|North');
+  await page.getByRole('dialog').getByLabel('Due date').fill('2098-03-01');
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await readBoard()).plans.filter((p) => p.place === 'North' && p.due === '2098-03-01').length).toBeGreaterThan(1);
+  // Put the project back as it was for the steps below
+  const { items: all } = await readBoard();
+  const cleared = await page.request.post(`${boardUrl}/rollout-plan`, { data: { item_ids: all.map((i) => i.id), owner_id: null, due: null,
+    places: [{ kind: 'region', place: 'West' }, { kind: 'region', place: 'North' }, { kind: 'clinic', place: 'Elm Grove' }] } });
+  expect(cleared.ok()).toBeTruthy();
+  await page.request.delete(`/api/items/${sub.id}`);
+  await page.reload();
   // One task is marked done by each clinic's lead, and confirmed by the regional manager
   await page.getByRole('tab', { name: 'Table' }).click();
   await page.getByLabel('Open Order validated BP monitors and 3 cuff sizes').click();
@@ -841,7 +922,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
   // "Each clinic: Yes" made Order posters the one clinic task, marked by clinic leads
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  await page.getByRole('button', { name: /show all 2 clinics in one grid/ }).click();
+  await page.getByRole('button', { name: 'Open all regions' }).click();
   await expect(page.locator('.rollout-grid')).toContainText('Order posters');
   await expect(page.locator('.rollout-grid')).not.toContainText('Go-live call');
   await page.getByRole('button', { name: /^Order posters$/ }).click();

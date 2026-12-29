@@ -5,14 +5,14 @@ import { getSettings } from '@/lib/auth';
 import { scopedLocations } from '@/lib/scope';
 import { audit, requireManage, trashProject } from '@/lib/trash';
 import { refreshAutoMeasures } from '@/lib/scorecards';
-import type { Automation, Group, Item, RolloutMark } from '@/lib/types';
+import type { Automation, Group, Item, PlacePlan, RolloutMark } from '@/lib/types';
 
 export const GET = route(async (req, _u, p) => {
   await refreshAutoMeasures(id(p.id));
   const board = await loadBoard(id(p.id));
   // ?part=board returns only the project itself, e.g. to pick up automatic success measures after a task change.
   if (new URL(req.url).searchParams.get('part') === 'board') return json({ board });
-  const [groups, items, automations, rollout] = await Promise.all([
+  const [groups, items, automations, rollout, plans] = await Promise.all([
     q<Group>('SELECT id, board_id, title, color, position, owner_id FROM wm_groups WHERE board_id = $1 ORDER BY position, id', [board.id]),
     q<Item>(`SELECT i.id, i.board_id, i.group_id, i.name, i.position, i.values, i.handoff, i.depends_on, i.repeat, i.per_clinic, i.clinic_scope, i.clinic_marker, i.parent_id, i.created_at, i.updated_at,
                (SELECT COUNT(*) FROM wm_updates u WHERE u.item_id = i.id) AS update_count
@@ -20,8 +20,10 @@ export const GET = route(async (req, _u, p) => {
     q<Automation>('SELECT id, board_id, trigger, action, enabled, runs FROM wm_automations WHERE board_id = $1 ORDER BY id', [board.id]),
     q<RolloutMark>(`SELECT r.item_id, r.location, r.state, r.updated_by, r.updated_at FROM wm_rollout r
                     JOIN wm_items i ON i.id = r.item_id WHERE i.board_id = $1`, [board.id]),
+    q<PlacePlan>(`SELECT p.item_id, p.kind, p.place, p.owner_id, p.due FROM wm_rollout_plan p
+                  JOIN wm_items i ON i.id = p.item_id WHERE i.board_id = $1`, [board.id]),
   ]);
-  return json({ board, groups, items, automations, rollout });
+  return json({ board, groups, items, automations, rollout, plans });
 });
 
 export const PATCH = route(async (req, user, p) => {
