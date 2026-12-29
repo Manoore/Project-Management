@@ -168,6 +168,13 @@ CREATE TABLE IF NOT EXISTS wm_rollout (
   item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, location TEXT NOT NULL,
   state TEXT NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (item_id, location));
+-- A clinic task's own owner and due date at a region or a clinic (the clinic's wins). No row: the defaults.
+CREATE TABLE IF NOT EXISTS wm_rollout_plan (
+  item_id INTEGER NOT NULL REFERENCES wm_items(id) ON DELETE CASCADE, kind TEXT NOT NULL, place TEXT NOT NULL,
+  owner_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, due TEXT,
+  updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (item_id, kind, place));
+CREATE INDEX IF NOT EXISTS wm_rollout_plan_owner ON wm_rollout_plan (owner_id);
 CREATE TABLE IF NOT EXISTS wm_scores (
   board_id INTEGER NOT NULL REFERENCES wm_boards(id) ON DELETE CASCADE, month TEXT NOT NULL, location TEXT NOT NULL,
   question TEXT NOT NULL, yes BOOLEAN NOT NULL, updated_by INTEGER REFERENCES wm_users(id) ON DELETE SET NULL,

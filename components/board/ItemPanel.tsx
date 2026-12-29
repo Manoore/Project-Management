@@ -13,6 +13,7 @@ import type { BoardApi } from './useBoard';
 import { SendToTeamDialog } from './SendToTeam';
 import { itemState } from '@/lib/health';
 import { WaitsOn } from './WaitsOn';
+import { PlanDialog } from './PlanDialog';
 
 export function ItemPanel({ b, itemId, onClose, initialTab, openItem }: { b: BoardApi; itemId: number; onClose: () => void; initialTab?: string | null; openItem: (id: number, tab?: string) => void }) {
   const data = b.data!;
@@ -232,6 +233,7 @@ function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
   const [mode, setMode] = useState<'all' | 'regions' | 'clinics'>(sc?.regions.length ? 'regions' : sc?.locations.length ? 'clinics' : 'all');
   const save = (next: { regions: string[]; locations: string[] } | null) => b.updateItem(item.id, { clinic_scope: next });
   const toggle = (list: string[], v: string, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
+  const [planning, setPlanning] = useState(false);
   const pickMode = (m: typeof mode) => { setMode(m); if (m === 'all' || sc) save(null); };
   return <>
     <span className="info-label">Clinics</span>
@@ -245,7 +247,7 @@ function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
               onClick={() => b.updateItem(item.id, { clinic_marker: id })}>{label}</button>
           ))}
         </div>
-        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My tasks, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My tasks."} Set both in Admin, under Clinics.</p>
+        <p className="muted small">{item.clinic_marker === 'lead' ? "Each clinic's lead marks it done in My tasks, and the regional manager confirms." : "Each region's manager marks it done for their clinics in My tasks."} Set both in Admin, under Clinics. An owner set for a region or clinic marks it instead.</p>
         <div className="seg small" role="group" aria-label="Task is for">
           {([['all', 'All project clinics'], ['regions', 'Some regions'], ['clinics', 'Some clinics']] as const).map(([id, label]) => (
             <button key={id} type="button" className={mode === id ? 'on' : ''} aria-pressed={mode === id} onClick={() => pickMode(id)}>{label}</button>
@@ -259,6 +261,8 @@ function ClinicTaskEditor({ b, item }: { b: BoardApi; item: Item }) {
           {projectClinics.map((l) => <label key={l} className="row gap-s small"><input type="checkbox" checked={!!sc?.locations.includes(l)}
             onChange={(e) => { const ls = toggle(sc?.locations ?? [], l, e.target.checked); save(ls.length ? { regions: [], locations: ls } : null); }} />{l}</label>)}
         </div>}
+        {projectClinics.length > 0 && <button type="button" className="btn" onClick={() => setPlanning(true)}>Owners and dates by region…</button>}
+        {planning && <PlanDialog b={b} item={item} onClose={() => setPlanning(false)} />}
         {mode !== 'all' && !sc && <p className="muted small">Tick at least one; until then the task is for every clinic in the project.</p>}
       </>}
     </div>

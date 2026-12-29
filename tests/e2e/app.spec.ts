@@ -648,6 +648,50 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.bulk-bar')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Rollout' }).click();
   await expect(page.locator('.rollout-summary')).not.toContainText(' 1 action step');
+  // Subtasks sit under their main task, which counts them at each clinic instead of having its own boxes
+  const order = 'Order validated BP monitors and 3 cuff sizes';
+  const boardUrl = `/api/boards/${page.url().match(/boards\/(\d+)/)![1]}`;
+  type Row = { id: number; name: string; group_id: number; board_id: number };
+  const readBoard = async () => (await (await page.request.get(boardUrl)).json()) as { items: Row[]; plans: { place: string; due: string }[] };
+  const main = (await readBoard()).items.find((i) => i.name === order)!;
+  const sub = await (await page.request.post('/api/items', { data: { board_id: main.board_id, group_id: main.group_id, name: 'Check cuff sizes', parent_id: main.id } })).json();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Rollout' }).click();
+  await expect(page.locator('.rollout-main', { hasText: order })).toContainText('1 subtask');
+  await expect(page.locator('.rollout-main + .rollout-sub')).toContainText('Check cuff sizes');
+  await expect(page.getByLabel(`${order} at Elm Grove: 0 of 1 subtasks done`)).toBeVisible();
+  await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
+  await expect(page.locator('.rollout-sub')).toHaveCount(0);
+  await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
+  // Each region has its own owner and due date, and one clinic can differ
+  await page.getByRole('button', { name: `Owners and dates by region: ${order}` }).click();
+  const plan = page.getByRole('dialog');
+  await plan.getByLabel('Owner for West region').selectOption({ label: 'Ada Owner' });
+  await plan.getByLabel('Due date for West region').fill('2020-01-15');
+  await plan.getByRole('button', { name: 'Clinics in West' }).click();
+  await plan.getByLabel('Due date for Elm Grove').fill('2099-02-01');
+  await expect(plan.getByLabel('Clinics in West')).toContainText('1 with its own');
+  await plan.getByRole('button', { name: 'Done' }).click();
+  const subAt = (clinic: string) => page.getByRole('button', { name: new RegExp(`^Check cuff sizes at ${clinic}`) });
+  await expect(subAt('Elm Grove')).toHaveAttribute('aria-label', /not done/);
+  await expect(page.locator('.rollout-sub .rc.late')).not.toHaveCount(0);
+  // The owner gets those clinics in My tasks without managing the region
+  const mineAt = async () => ((await (await page.request.get('/api/my-work')).json()).clinics as { clinics: { name: string; steps: { name: string; due: string }[] }[] }[]).flatMap((x) => x.clinics);
+  await expect.poll(async () => (await mineAt()).find((c) => c.name === 'Elm Grove')?.steps).toMatchObject([{ name: 'Check cuff sizes', due: '2099-02-01' }]);
+  // A whole phase at once, for one region
+  await page.getByRole('button', { name: 'Set owners and dates' }).click();
+  await page.getByRole('dialog').getByLabel('Region or clinic').selectOption({ label: 'North region' });
+  await page.getByRole('dialog').getByLabel('Due date').fill('2098-03-01');
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await readBoard()).plans.filter((p) => p.place === 'North' && p.due === '2098-03-01').length).toBeGreaterThan(1);
+  // Put the project back as it was for the steps below
+  const { items: all } = await readBoard();
+  const cleared = await page.request.post(`${boardUrl}/rollout-plan`, { data: { item_ids: all.map((i) => i.id), owner_id: null, due: null,
+    places: [{ kind: 'region', place: 'West' }, { kind: 'region', place: 'North' }, { kind: 'clinic', place: 'Elm Grove' }] } });
+  expect(cleared.ok()).toBeTruthy();
+  await page.request.delete(`/api/items/${sub.id}`);
+  await page.reload();
   // One task is marked done by each clinic's lead, and confirmed by the regional manager
   await page.getByRole('tab', { name: 'Table' }).click();
   await page.getByLabel('Open Order validated BP monitors and 3 cuff sizes').click();

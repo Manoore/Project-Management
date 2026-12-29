@@ -56,6 +56,9 @@ export interface Location { name: string; region: string;
   lead_id?: number | null }
 export type RolloutState = 'done' | 'confirmed';
 export interface RolloutMark { item_id: number; location: string; state: RolloutState; updated_by: number | null; updated_at: string }
+/** A region or clinic that a clinic task's owner or due date is set for. */
+export interface PlanPlace { kind: 'region' | 'clinic'; place: string }
+export interface PlacePlan extends PlanPlace { item_id: number; owner_id: number | null; due: string | null }
 export type EmailPref = 'instant' | 'daily' | 'off';
 export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
   { id: 'instant', label: 'Right away' },

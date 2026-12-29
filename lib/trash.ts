@@ -10,7 +10,7 @@ export const TRASH_DAYS = 30;
 
 /** Tables in the order their rows can go back in: each one's parents come before it. */
 const ORDER = ['wm_workspaces', 'wm_dashboards', 'wm_boards', 'wm_groups', 'wm_items', 'wm_updates', 'wm_activity',
-  'wm_automations', 'wm_handoffs', 'wm_rollout', 'wm_scores', 'wm_reviews'] as const;
+  'wm_automations', 'wm_handoffs', 'wm_rollout', 'wm_rollout_plan', 'wm_scores', 'wm_reviews'] as const;
 type Table = (typeof ORDER)[number];
 type Row = Record<string, unknown>;
 export type Bundle = Partial<Record<Table, Row[]>> & {
@@ -21,7 +21,7 @@ export type Bundle = Partial<Record<Table, Row[]>> & {
 /** Columns that point at a person, cleared on restore when that person has since been removed. */
 const PEOPLE: Partial<Record<Table, string[]>> = {
   wm_groups: ['owner_id'], wm_items: ['created_by'], wm_updates: ['user_id'], wm_activity: ['user_id'],
-  wm_handoffs: ['from_user', 'to_user', 'resolved_by'], wm_rollout: ['updated_by'], wm_scores: ['updated_by'], wm_reviews: ['decided_by'],
+  wm_handoffs: ['from_user', 'to_user', 'resolved_by'], wm_rollout: ['updated_by'], wm_rollout_plan: ['owner_id', 'updated_by'], wm_scores: ['updated_by'], wm_reviews: ['decided_by'],
 };
 
 export type TrashKind = 'department' | 'project' | 'phase' | 'tasks';
@@ -54,6 +54,7 @@ async function captureBoards(c: PoolClient, boardIds: number[]): Promise<Bundle>
     wm_automations: await rows(c, 'wm_automations', 'board_id = ANY($1)', [boardIds]),
     wm_handoffs: await rows(c, 'wm_handoffs', 'board_id = ANY($1)', [boardIds]),
     wm_rollout: await rows(c, 'wm_rollout', 'item_id = ANY($1)', [itemIds]),
+    wm_rollout_plan: await rows(c, 'wm_rollout_plan', 'item_id = ANY($1)', [itemIds]),
     wm_scores: await rows(c, 'wm_scores', 'board_id = ANY($1)', [boardIds]),
     wm_reviews: await rows(c, 'wm_reviews', 'board_id = ANY($1)', [boardIds]),
   };
@@ -72,6 +73,7 @@ async function captureItems(c: PoolClient, itemIds: number[]): Promise<Bundle> {
     wm_activity: await rows(c, 'wm_activity', 'item_id = ANY($1)', [ids]),
     wm_handoffs: await rows(c, 'wm_handoffs', 'item_id = ANY($1)', [ids]),
     wm_rollout: await rows(c, 'wm_rollout', 'item_id = ANY($1)', [ids]),
+    wm_rollout_plan: await rows(c, 'wm_rollout_plan', 'item_id = ANY($1)', [ids]),
   };
 }
 

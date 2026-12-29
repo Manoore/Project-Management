@@ -63,7 +63,8 @@ const SECTIONS: Section[] = [
       },
       { q: 'What does "Reaches" on a project mean?', a: ['It is the project\'s scope. Company-wide reaches every clinic. Regions reaches every clinic in the regions you tick. Clinics reaches only the clinics you pick. Company-wide and region-wide projects update by themselves when a clinic is added, moved or removed in Admin.'] },
       { q: 'Where does the scope show up?', a: ['The Region and Clinic filters on Company view, Workload, Report and Scorecards use it, the Rollout tab shows a column per clinic the project reaches, and monthly scorecards are collected per clinic.'] },
-      { q: 'What is the Rollout tab?', a: ['A grid with the project\'s action items down the side and its clinics across the top. Each clinic checks off its own cell, so you can see at a glance which sites are done, in progress or not started.'] },
+      { q: 'What is the Rollout tab?', a: ['A grid with the project\'s action items down the side and its clinics across the top. Each clinic checks off its own cell, so you can see at a glance which sites are done, in progress or not started. A main task with subtasks is bold with its subtasks indented under it, and shows how many of them each clinic has done.'] },
+      { q: 'Can each region or clinic have its own owner and due date?', a: ['Yes. On the Rollout tab, click a task\'s Due date to set an owner and due date for each region. Every clinic in that region follows them. Open a region\'s clinics there to give a single clinic its own. A subtask with none follows its main task, except that its own due date is kept.', 'To fill many at once, click Set owners and dates, pick a phase and a region or clinic, and apply. The owner sees those clinics in My tasks and marks them done there. Where no owner is set, the regional manager or clinic lead does it, and where no date is set, the task\'s own due date counts.'] },
     ],
   },
   {

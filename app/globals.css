@@ -955,3 +955,26 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .kid-who { display: inline-flex; align-items: center; gap: 6px; }
 .mw-section li.mw-kids { display: block; height: auto; padding: 2px 14px 10px 20px; }
 .mw-section li.mw-row:has(+ .mw-kids) { border-bottom: 0; }
+
+/* Rollout: main tasks and subtasks, and owners and dates by region or clinic */
+.rollout-name { display: flex; align-items: flex-start; gap: 4px; }
+.rollout-grid .rollout-main td, .rollout-grid .rollout-main td.sticky { background: #f7f9fc; }
+.rollout-main .rollout-name .link-plain { font-weight: 700; }
+.rollout-sub .rollout-name { padding-left: 26px; border-left: 2px solid var(--line); margin-left: 9px; }
+.rollout-sub .rollout-name .link-plain { font-size: 13px; }
+.rc-sum { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rc-sum.full { color: #1f9d6b; }
+.rc-sum.late { color: #e0505b; }
+.rc.special { position: relative; }
+.rc.special::after { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); border: 1.5px solid #fff; }
+.plan-btn { color: var(--muted); font-size: 12.5px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.plan-btn:hover { color: var(--accent-2); }
+.plan-btn.overdue { color: #e0505b; }
+.plan-table { width: 100%; margin: 10px 0 14px; }
+.plan-table td { vertical-align: top; }
+.plan-table .block { display: block; }
+.plan-table select { max-width: 270px; width: 100%; }
+.plan-region { display: inline-flex; align-items: flex-start; gap: 6px; text-align: left; }
+.plan-clinic td:first-child { padding-left: 32px; }
+.plan-many { display: grid; gap: 12px; }
+.plan-many label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
