@@ -2,9 +2,10 @@
 import { Fragment, useState } from 'react';
 import type { Item, PlanPlace } from '@/lib/types';
 import { clinicTaskRules } from '@/lib/clinic-task';
-import { dueDate } from '@/lib/health';
+import { dueColumn, dueDate } from '@/lib/health';
 import { placePlans } from '@/lib/rollout-plan';
 import { toast } from '../api';
+import { Avatar } from '../cells';
 import { Icon } from '../Icon';
 import { Modal, Popover } from '../Popover';
 import { useApp } from '../Shell';
@@ -77,6 +78,63 @@ export function PlanPopover({ b, item, at, anchor, onClose }: { b: BoardApi; ite
         <label>Due date{fields.due}</label>
         <p className="muted small">{at.kind === 'region' ? 'For every clinic in the region, except ones with their own.' : 'Just for this clinic. Clear them to follow its region.'}{alsoSubtasks(subtasksOf(b, item, rules).length)}</p>
         <button className="btn primary" onClick={onClose}>Done</button>
+      </div>
+    </Popover>
+  );
+}
+
+/** Changes a task's own people and due date from the Rollout grid, and its subtasks' along with them. */
+export function TaskPopover({ b, item, anchor, onClose, byRegion }: { b: BoardApi; item: Item; anchor: HTMLElement; onClose: () => void; byRegion: () => void }) {
+  const { users } = useApp();
+  const { columns } = b.data!.board;
+  const person = columns.find((c) => c.type === 'person'), date = dueColumn(columns);
+  const peopleOf = (i: Item) => (person && (i.values[person.id] as number[] | null)) || [];
+  const dueOf = (i: Item) => (date && (i.values[date.id] as string | null)) || '';
+  const kids = b.data!.items.filter((k) => k.parent_id === item.id && !FOLLOW_UP.test(k.name));
+  const [people, setPeople] = useState(peopleOf(item));
+  const [due, setDue] = useState(dueOf(item));
+  const [withKids, setWithKids] = useState(true);
+  const [find, setFind] = useState('');
+  const [busy, setBusy] = useState(false);
+  const same = (a: number[], z: number[]) => a.length === z.length && a.every((x) => z.includes(x));
+  const newPeople = !same(people, peopleOf(item)), newDue = due !== dueOf(item);
+  const targets = [item, ...(withKids ? kids : [])];
+  // With nothing changed on the task itself, saving can still bring its subtasks in line with it.
+  const setsPeople = !!person && (newPeople || (!newDue && people.length > 0)), setsDue = !!date && (newDue || (!newPeople && !!due));
+  const differ = targets.slice(1).filter((k) => (setsPeople && peopleOf(k).length > 0 && !same(peopleOf(k), people)) || (setsDue && dueOf(k) && dueOf(k) !== due)).length;
+  const work = targets.some((t) => (setsPeople && !same(peopleOf(t), people)) || (setsDue && dueOf(t) !== due));
+  const save = async () => {
+    setBusy(true);
+    let ok = true;
+    const some = setsPeople && people.length > 0;
+    for (const t of targets) {
+      const values = { ...(setsDue && dueOf(t) !== due && { [date.id]: due || null }), ...(setsPeople && !some && peopleOf(t).length > 0 && { [person.id]: [] }) };
+      if (Object.keys(values).length && !(await b.updateItem(t.id, { values }))) ok = false;
+    }
+    if (some && !(await b.assignItems(targets.map((t) => t.id), person.id, people, true))) ok = false;
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Popover anchor={anchor} onClose={onClose} width={300}>
+      <div className="plan-many plan-pop">
+        <p><strong>Task owner and due date</strong><span className="muted small block">{item.name}</span></p>
+        {person ? <div className="person-picker">
+          <input placeholder="Search people" aria-label="Search people" value={find} onChange={(e) => setFind(e.target.value)} />
+          <div className="person-picker task-people">
+            {[...users].sort((a, z) => Number(peopleOf(item).includes(z.id)) - Number(peopleOf(item).includes(a.id))).filter((u) => u.name.toLowerCase().includes(find.trim().toLowerCase())).map((u) => {
+              const on = people.includes(u.id);
+              return <button key={u.id} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => setPeople(on ? people.filter((x) => x !== u.id) : [...people, u.id])}>
+                <Avatar user={u} size={24} /><span>{u.name}</span>{on && <Icon name="check" size={14} />}</button>;
+            })}
+          </div>
+        </div> : <p className="muted small">This project has no Person column. Add one on the Table to give tasks an owner.</p>}
+        {date && <label>Due date<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>}
+        {kids.length > 0 && <label className="row gap-s task-kids"><input type="checkbox" checked={withKids} onChange={(e) => setWithKids(e.target.checked)} />Also set {kids.length === 1 ? 'its subtask' : `its ${kids.length} subtasks`}</label>}
+        {differ > 0 && <p className="muted small">{differ} {differ === 1 ? 'subtask has' : 'subtasks have'} a different owner or date, which will be replaced.</p>}
+        <button type="button" className="link-btn small" onClick={byRegion}>Set owners and dates by region…</button>
+        <div className="row gap"><span className="grow" /><button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={busy || !work || (!!due && due < '2000-01-01')} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></div>
       </div>
     </Popover>
   );

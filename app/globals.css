@@ -996,3 +996,8 @@ button.place-plan:hover { background: var(--accent-soft); color: var(--accent-2)
 .plan-pop > .btn { justify-self: end; }
 .rollout-group td span { position: sticky; left: 8px; }
 .assign-all { display: block; margin: 4px auto 0; font-size: 11.5px; font-weight: 500; }
+.task-owner { border-radius: 6px; padding: 3px 5px; font-size: 12.5px; color: var(--accent-2); }
+.task-owner:hover { background: var(--accent-soft); }
+.task-people { max-height: 190px; overflow: auto; }
+.plan-pop > .link-btn { justify-self: start; }
+.plan-pop .task-kids { display: flex; align-items: center; }

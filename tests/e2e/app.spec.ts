@@ -670,7 +670,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.rollout-sub')).toHaveCount(0);
   await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
   // Each region has its own owner and due date, and one clinic can differ
-  await page.getByRole('button', { name: `Owners and dates by region: ${order}` }).click();
+  // The task's own owner and date are set from the grid, for its subtasks too
+  await page.getByRole('button', { name: `Task owner: ${order}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ada Owner' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Task owner: Check cuff sizes' }).locator('[title="Ada Owner"]')).toBeVisible();
+  await page.getByRole('button', { name: `Task due date: ${order}` }).click();
+  await page.getByRole('button', { name: 'Set owners and dates by region…' }).click();
   const plan = page.getByRole('dialog');
   await plan.getByLabel('Owner for West region').selectOption({ label: 'Ada Owner' });
   await plan.getByLabel('Due date for West region').fill('2020-01-15');
