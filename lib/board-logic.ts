@@ -4,7 +4,7 @@ import { HttpError } from './api';
 import { addDaysISO, itemState, todayISO } from './health';
 import {
   PALETTE, PRIORITY_LABELS, STATUS_LABELS,
-  EMPTY_OVERVIEW, MEASURE_SOURCES,
+  EMPTY_OVERVIEW, MAX_COLUMN_WIDTH, MEASURE_SOURCES,
   type Automation, type Board, type Measure, type Overview, type CellValue, type Column, type ColumnType, type Item, type Label,
 } from './types';
 
@@ -26,7 +26,7 @@ export function cleanColumns(input: unknown): Column[] {
     if (!TYPES.includes(c.type as ColumnType)) throw new HttpError(400, 'Invalid column type');
     const title = String(c.title ?? '').trim().slice(0, 60) || 'Column';
     const col: Column = { id: c.id, title, type: c.type as ColumnType };
-    if (typeof c.width === 'number') col.width = Math.max(80, Math.min(480, Math.round(c.width)));
+    if (typeof c.width === 'number') col.width = Math.max(80, Math.min(MAX_COLUMN_WIDTH, Math.round(c.width)));
     if (c.type === 'status' || c.type === 'priority') {
       const labels = Array.isArray(c.labels) ? c.labels : [];
       col.labels = labels.slice(0, 30).map((l: Label) => ({

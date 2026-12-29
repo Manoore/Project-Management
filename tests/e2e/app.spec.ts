@@ -58,6 +58,43 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   const row = page.locator('.grid-row.item', { hasText: 'Record demo video' });
   await expect(row).toBeVisible();
 
+  // The Task column is dragged wider, remembered, and double-clicked to show full names and back
+  const edge = page.getByRole('separator', { name: 'Resize the Task column' }).first();
+  const nameWidth = async () => (await row.locator('.cell.name').boundingBox())!.width;
+  const start = await nameWidth();
+  const grip = (await edge.boundingBox())!;
+  await page.mouse.move(grip.x + 5, grip.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 125, grip.y + 10, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(nameWidth).toBeCloseTo(start + 120, -1);
+  await page.reload();
+  await expect.poll(nameWidth).toBeCloseTo(start + 120, -1);
+  await edge.dblclick();
+  await expect.poll(nameWidth).toBeCloseTo(start, -1);
+
+  // Any other column drags too, without being picked up and moved
+  const columnHeads = page.locator('.grid-row.head').first().locator('.col-head');
+  const order = await columnHeads.allInnerTexts();
+  const colEdge = columnHeads.nth(1).getByRole('separator');
+  const colWidth = async () => (await columnHeads.nth(1).boundingBox())!.width;
+  const colStart = await colWidth();
+  const dragEdge = async (by: number) => {
+    const at = (await colEdge.boundingBox())!;
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok());
+    await page.mouse.move(at.x + 5, at.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 5 + by, at.y + 10, { steps: 4 });
+    await page.mouse.up();
+    await saved;
+  };
+  await dragEdge(60);
+  await page.reload();
+  await expect.poll(colWidth).toBeCloseTo(colStart + 60, -1);
+  expect(await columnHeads.allInnerTexts()).toEqual(order);
+  await dragEdge(-60);
+  await expect.poll(colWidth).toBeCloseTo(colStart, -1);
+
   // Setting Status to Done runs the sample automation that moves it to Completed
   await row.locator('.cell-status').first().click();
   await page.locator('.label-picker .pick', { hasText: 'Done' }).click();
@@ -115,6 +152,9 @@ test('board table: add, edit, automate, add column, switch views', async ({ page
   await expect(page.locator('.calendar')).toBeVisible();
   await page.getByRole('tab', { name: 'Timeline' }).click();
   await expect(page.locator('.gantt-bar').first()).toBeVisible();
+  const names = page.locator('.gantt-names');
+  await page.getByRole('separator', { name: 'Resize task names' }).press('ArrowRight');
+  await expect.poll(async () => (await names.boundingBox())!.width).toBeCloseTo(260, -1);
 
   // Board data survives a reload
   await page.reload();

@@ -198,7 +198,7 @@ function TextCell({ value, onChange }: CellProps) {
   return d.editing ? (
     <input className="cell-input" autoFocus value={d.draft} onChange={(e) => d.setDraft(e.target.value)} onBlur={d.done}
       onKeyDown={(e) => { if (e.key === 'Enter') d.done(); if (e.key === 'Escape') d.cancel(); }} />
-  ) : <button className="cell-text" onClick={() => d.setEditing(true)}>{(value as string) || ''}</button>;
+  ) : <button className="cell-text" title={(value as string) || undefined} onClick={() => d.setEditing(true)}>{(value as string) || ''}</button>;
 }
 
 function NumberCell({ col, value, onChange }: CellProps) {

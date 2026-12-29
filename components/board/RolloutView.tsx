@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Item, PlanPlace, RolloutState } from '@/lib/types';
 import { dueDate, itemState, todayISO } from '@/lib/health';
 import { clinicTaskRules } from '@/lib/clinic-task';
@@ -11,6 +11,7 @@ import { Modal } from '../Popover';
 import { useApp } from '../Shell';
 import { shortDate } from '../util';
 import type { ViewProps } from './BoardView';
+import { ColumnResizer, useSavedWidth } from './ColumnResizer';
 import { PlanDialog, PlanManyDialog, PlanPopover, TaskPopover, usualOwner } from './PlanDialog';
 
 const OPEN_KEY = 'planascend.rolloutOpenRegions';
@@ -50,6 +51,8 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const [placing, setPlacing] = useState<{ item: number; at: PlanPlace; anchor: HTMLElement } | null>(null);
   // Main tasks whose subtasks are folded away, and the task whose owners and dates are being set.
   const [folded, setFolded] = useState<number[]>([]);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [stepWidth, setStepWidth] = useSavedWidth('planascend.rolloutStepWidth');
   const [planning, setPlanning] = useState<number | 'many' | PlanPlace | null>(null);
   const today = todayISO();
   const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
@@ -168,11 +171,11 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
         </p>
       )}
       {cols.length === 0 && <p className="muted">None of this project&apos;s locations match the region or clinic filter. <button className="link-btn" onClick={clearPlaces}>Clear filters</button></p>}
-      <div className="rollout-scroll">
+      <div className="rollout-scroll" ref={gridRef} style={{ '--step-w': stepWidth ? `${stepWidth}px` : undefined } as CSSProperties}>
         <table className="rollout-grid">
           <thead>
             <tr>
-              <th className="sticky">Action step</th><th>Task owner</th><th>Task due</th><th>Done</th>
+              <th className="sticky">Action step<ColumnResizer label="action steps" name="--step-w" box={gridRef} texts=".rollout-name .link-plain" pad={16} min={160} width={stepWidth} save={setStepWidth} /></th><th>Task owner</th><th>Task due</th><th>Done</th>
               {columns.map(({ at, region, clinics }) => {
                 if (at.kind === 'clinic') return <th key={`c${at.place}`} className="loc" title={`${at.place} · ${region}`}>{at.place}{assignAll(at)}</th>;
                 const t = regionStats(clinics), manager = regionManagers[region] ? userById.get(regionManagers[region])?.name : undefined;

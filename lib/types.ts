@@ -196,6 +196,9 @@ export const PRIORITY_LABELS: Label[] = [
   { id: 'p_crit', label: 'Critical', color: '#b3261e' },
 ];
 
+/** The widest a Table column can be made, in pixels. */
+export const MAX_COLUMN_WIDTH = 1200;
+
 export const COLUMN_TYPES: { type: ColumnType; name: string; hint: string }[] = [
   { type: 'status', name: 'Status', hint: 'Track progress with colored labels' },
   { type: 'person', name: 'Person', hint: 'Assign owners' },
