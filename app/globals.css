@@ -634,8 +634,7 @@ td.overdue, span.overdue, a.overdue, strong.overdue { color: var(--danger); }
 .rollout-grid { border-collapse: collapse; min-width: 100%; }
 .rollout-grid th, .rollout-grid td { padding: 6px 8px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .rollout-grid th { font-size: 12px; color: var(--muted); font-weight: 600; text-align: left; background: #fff; }
-.rollout-grid th.loc { height: 120px; vertical-align: bottom; padding: 4px; }
-.rollout-grid th.loc span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 112px; overflow: hidden; text-overflow: ellipsis; }
+.rollout-grid th.loc { vertical-align: bottom; text-align: center; white-space: normal; min-width: 104px; max-width: 124px; }
 .rollout-grid .sticky { position: sticky; left: 0; background: #fff; z-index: 1; max-width: 300px; min-width: 220px; white-space: normal; }
 .rollout-grid td.center { text-align: center; }
 .rollout-group td { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; background: var(--bg-2); }
@@ -978,3 +977,21 @@ a.count-btn { display: inline-block; text-decoration: none; }
 .plan-clinic td:first-child { padding-left: 32px; }
 .plan-many { display: grid; gap: 12px; }
 .plan-many label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+
+/* Rollout: regions that open into their clinics, with the owner and date in each cell */
+.rollout-grid th { vertical-align: bottom; }
+.rollout-grid th.reg, .rollout-grid td.reg { border-left: 1px solid var(--line); background: var(--bg-2); min-width: 128px; }
+.reg-head { display: grid; justify-items: center; gap: 2px; width: 100%; font-size: 12px; font-weight: 500; color: var(--muted); }
+.reg-head strong { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--ink); }
+button.reg-head:hover strong { color: var(--accent-2); }
+.reg-head .pct.ok { color: #1f9d6b; } .reg-head .pct.warn { color: #b7791f; } .reg-head .pct.bad { color: #e0505b; }
+.place-plan { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 4px auto 0; padding: 2px 5px; border-radius: 6px; font-size: 11.5px; color: var(--muted); }
+button.place-plan:hover { background: var(--accent-soft); color: var(--accent-2); }
+.place-plan .usual { opacity: .5; }
+.tiny-note { display: block; font-size: 11px; }
+.plan-pop { padding: 8px; }
+.plan-pop .block { display: block; }
+.place-who { display: grid; text-align: left; line-height: 1.25; }
+.place-who > :first-child { font-weight: 600; color: var(--ink-2); }
+.plan-pop > .btn { justify-self: end; }
+.rollout-group td span { position: sticky; left: 8px; }

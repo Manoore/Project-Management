@@ -6,7 +6,7 @@ import { dueDate } from '@/lib/health';
 import { placePlans } from '@/lib/rollout-plan';
 import { toast } from '../api';
 import { Icon } from '../Icon';
-import { Modal } from '../Popover';
+import { Modal, Popover } from '../Popover';
 import { useApp } from '../Shell';
 import { shortDate } from '../util';
 import type { BoardApi } from './useBoard';
@@ -24,33 +24,72 @@ function usePlaces(b: BoardApi) {
   return { data, regionOf, clinics, regions, clinicsIn, rules: clinicTaskRules(data.items, regionOf), plans: placePlans(data.plans, data.items, regionOf) };
 }
 
-/** One task's owner and due date at each region, with each region's clinics folded under it. Saves as you go. */
-export function PlanDialog({ b, item, onClose }: { b: BoardApi; item: Item; onClose: () => void }) {
-  const { users, userById, user, locations, regionManagers = {} } = useApp();
-  const { data, regions, clinicsIn, rules, plans } = usePlaces(b);
-  const [open, setOpen] = useState<string[]>([]);
-  const readOnly = user.role === 'viewer';
+/** Who does a clinic task at a place when no owner is set there: the clinic's lead or the regional manager. */
+export function usualOwner({ locations, regionManagers = {}, userById }: Pick<ReturnType<typeof useApp>, 'locations' | 'regionManagers' | 'userById'>, byLead: boolean, at: PlanPlace, region: string) {
+  const nameOf = (id: number) => userById.get(id)?.name ?? 'Former member';
+  if (byLead && at.kind === 'region') return { id: null, text: 'Each clinic’s lead' };
+  const lead = byLead ? locations.find((l) => l.name === at.place)?.lead_id : null;
+  if (lead) return { id: lead, text: `Clinic lead: ${nameOf(lead)}` };
+  const manager = regionManagers[region];
+  return manager ? { id: manager, text: `Regional manager: ${nameOf(manager)}` } : { id: null, text: 'Regional manager' };
+}
+
+/** The owner choice and due date of one task at one place. Saves as you go. */
+function usePlanFields(b: BoardApi, item: Item) {
+  const app = useApp();
+  const { data, regionOf, rules, plans } = usePlaces(b);
+  const readOnly = app.user.role === 'viewer';
   const taskDue = dueDate(data.board.columns, item);
-  const nameOf = (id?: number | null) => (id ? userById.get(id)?.name ?? 'Former member' : null);
-  const row = (at: PlanPlace, region: string, toggle?: { n: number; own: number }) => {
+  return (at: PlanPlace) => {
     const set = plans.own(item.id, at.kind, at.place);
     const follows = plans.resolve(item.id, at, taskDue, true);
-    const lead = at.kind === 'clinic' ? locations.find((l) => l.name === at.place)?.lead_id : null;
-    const usual = rules.byLead(item) && (at.kind === 'region' || lead) ? (lead ? `Clinic lead: ${nameOf(lead)}` : 'Each clinic’s lead')
-      : regionManagers[region] ? `Regional manager: ${nameOf(regionManagers[region])}` : 'Regional manager';
     const label = at.kind === 'region' ? `${at.place} region` : at.place;
+    // A subtask can also follow its main task at this same clinic.
+    const fromRegion = at.kind === 'clinic' && (!item.parent_id || !!plans.own(item.id, 'region', regionOf.get(at.place) || 'Other')?.owner_id);
+    const usual = usualOwner(app, rules.byLead(item), at, at.kind === 'region' ? at.place : regionOf.get(at.place) || 'Other').text;
+    return {
+      owner: <select aria-label={`Owner for ${label}`} disabled={readOnly} className={set?.owner_id ? '' : 'muted'} value={set?.owner_id ?? ''} onChange={(e) => b.setPlan([item.id], [at], { owner_id: Number(e.target.value) || null })}>
+        <option value="">{follows.owner ? `Same as ${fromRegion ? 'region' : 'main task'}: ${app.userById.get(follows.owner)?.name ?? 'Former member'}` : usual}</option>
+        {app.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+      </select>,
+      due: <><DateBox label={`Due date for ${label}`} disabled={readOnly} value={set?.due ?? ''} onSave={(due) => b.setPlan([item.id], [at], { due })} />
+        {!set?.due && <span className="muted small block">{follows.due ? `Now ${shortDate(follows.due)}` : 'No date yet'}</span>}</>,
+    };
+  };
+}
+
+/** Changes the owner and due date of one task at one region or clinic, right from its cell. */
+export function PlanPopover({ b, item, at, anchor, onClose }: { b: BoardApi; item: Item; at: PlanPlace; anchor: HTMLElement; onClose: () => void }) {
+  const fields = usePlanFields(b, item)(at);
+  return (
+    <Popover anchor={anchor} onClose={onClose} width={290} align="center">
+      <div className="plan-many plan-pop">
+        <p><strong>{at.kind === 'region' ? `${at.place} region` : at.place}</strong><span className="muted small block">{item.name}</span></p>
+        <label>Owner{fields.owner}</label>
+        <label>Due date{fields.due}</label>
+        <p className="muted small">{at.kind === 'region' ? 'For every clinic in the region, except ones with their own.' : 'Just for this clinic. Clear them to follow its region.'}</p>
+        <button className="btn primary" onClick={onClose}>Done</button>
+      </div>
+    </Popover>
+  );
+}
+
+/** One task's owner and due date at each region, with each region's clinics folded under it. Saves as you go. */
+export function PlanDialog({ b, item, onClose }: { b: BoardApi; item: Item; onClose: () => void }) {
+  const { data, regions, clinicsIn, rules, plans } = usePlaces(b);
+  const fieldsAt = usePlanFields(b, item);
+  const [open, setOpen] = useState<string[]>([]);
+  const taskDue = dueDate(data.board.columns, item);
+  const row = (at: PlanPlace, toggle?: { n: number; own: number }) => {
+    const fields = fieldsAt(at);
     return (
       <tr className={at.kind === 'clinic' ? 'plan-clinic' : undefined}>
         <td>{toggle ? (
           <button className="plan-region" aria-expanded={open.includes(at.place)} aria-label={`Clinics in ${at.place}`} onClick={() => setOpen((o) => (o.includes(at.place) ? o.filter((x) => x !== at.place) : [...o, at.place]))}>
             <Icon name={open.includes(at.place) ? 'down' : 'chevron'} size={13} /><span><strong>{at.place}</strong><span className="muted small block">{toggle.n} {toggle.n === 1 ? 'clinic' : 'clinics'}{toggle.own ? `, ${toggle.own} with its own` : ''}</span></span>
           </button>) : at.place}</td>
-        <td><select aria-label={`Owner for ${label}`} disabled={readOnly} className={set?.owner_id ? '' : 'muted'} value={set?.owner_id ?? ''} onChange={(e) => b.setPlan([item.id], [at], { owner_id: Number(e.target.value) || null })}>
-          <option value="">{follows.owner ? `Same as ${at.kind === 'clinic' ? 'region' : 'main task'}: ${nameOf(follows.owner)}` : usual}</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select></td>
-        <td><DateBox label={`Due date for ${label}`} disabled={readOnly} value={set?.due ?? ''} onSave={(due) => b.setPlan([item.id], [at], { due })} />
-          {!set?.due && <span className="muted small block">{follows.due ? `Now ${shortDate(follows.due)}` : 'No date yet'}</span>}</td>
+        <td>{fields.owner}</td>
+        <td>{fields.due}</td>
       </tr>
     );
   };
@@ -66,8 +105,8 @@ export function PlanDialog({ b, item, onClose }: { b: BoardApi; item: Item; onCl
             if (!here.length) return null;
             return (
               <Fragment key={r}>
-                {row({ kind: 'region', place: r }, r, { n: here.length, own: here.filter((l) => plans.own(item.id, 'clinic', l)).length })}
-                {open.includes(r) && here.map((l) => <Fragment key={l}>{row({ kind: 'clinic', place: l }, r)}</Fragment>)}
+                {row({ kind: 'region', place: r }, { n: here.length, own: here.filter((l) => plans.own(item.id, 'clinic', l)).length })}
+                {open.includes(r) && here.map((l) => <Fragment key={l}>{row({ kind: 'clinic', place: l })}</Fragment>)}
               </Fragment>
             );
           })}

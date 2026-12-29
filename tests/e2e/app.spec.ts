@@ -594,23 +594,29 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // Rollout grid on a demo project
   await page.locator('.ws-items a', { hasText: 'Free blood pressure checks' }).click();
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  // All regions: one row per region, then one region's grid, or every clinic at once
-  const byRegion = page.getByRole('table', { name: 'Clinic progress by region' });
-  await expect(byRegion).toContainText('North');
-  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Elm Grove' })).toBeVisible();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toHaveCount(0);
+  // One column per region, which opens into its clinics
+  const region = (name: string) => page.getByRole('button', { name: `Clinics in ${name}`, exact: true });
+  const clinicHead = (name: string) => page.locator('.rollout-grid th.loc', { hasText: name });
+  await expect(region('North')).toContainText('3 clinics');
+  await expect(page.locator('.rollout-grid th.loc')).toHaveCount(0);
+  await region('West').click();
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await expect(clinicHead('Lakeside')).toHaveCount(0);
   // A region picked on another page or project that this project doesn't reach is ignored, not an empty grid
   const rolloutUrl = page.url();
   await page.evaluate((key) => { sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key) || '{}'), region: 'Nowhere' })); }, FILTER_KEY);
   await page.goto(rolloutUrl);
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  await expect(byRegion).toContainText('West');
-  await expect(page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' })).toHaveAttribute('aria-pressed', 'true');
-  await byRegion.getByRole('button', { name: 'Open the West grid' }).click();
-  await page.getByRole('group', { name: 'Region' }).getByRole('button', { name: 'All regions' }).click();
-  await page.getByRole('button', { name: /show all 12 clinics in one grid/ }).click();
-  await expect(page.locator('.rollout-grid th.loc', { hasText: 'Lakeside' })).toBeVisible();
+  await expect(region('North')).toBeVisible();
+  // The Region filter narrows the grid to one region, already open
+  await page.locator('.rollout-bar').getByLabel('Region').selectOption('West');
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await expect(page.locator('.rollout-grid th.reg')).toHaveCount(1);
+  await page.locator('.rollout-bar').getByLabel('Region').selectOption('');
+  // The opened region is remembered, and every region can be opened at once
+  await expect(clinicHead('Elm Grove')).toBeVisible();
+  await page.getByRole('button', { name: 'Open all regions' }).click();
+  await expect(clinicHead('Lakeside')).toBeVisible();
   const cell = page.getByRole('button', { name: /^Flyers with 5 community partners at Elm Grove/ });
   await expect(cell).toHaveAttribute('aria-label', /not done/);
   // Each clinic's compliance: the share of action steps it has done
@@ -675,6 +681,13 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   const subAt = (clinic: string) => page.getByRole('button', { name: new RegExp(`^Check cuff sizes at ${clinic}`) });
   await expect(subAt('Elm Grove')).toHaveAttribute('aria-label', /not done/);
   await expect(page.locator('.rollout-sub .rc.late')).not.toHaveCount(0);
+  // Each cell shows its owner and date, and changes them in place
+  await page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at West: Ada Owner/ }).click();
+  await page.getByRole('dialog').getByLabel('Due date for West region').fill('2020-02-20');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at Westgate: Ada Owner, Feb 20/ })).toBeVisible();
+  await expect.poll(async () => (await readBoard()).plans.some((p) => p.place === 'West' && p.due === '2020-02-20')).toBe(true);
+  await page.request.post(`${boardUrl}/rollout-plan`, { data: { item_ids: [sub.id], places: [{ kind: 'region', place: 'West' }], due: null } });
   // The owner gets those clinics in My tasks without managing the region
   const mineAt = async () => ((await (await page.request.get('/api/my-work')).json()).clinics as { clinics: { name: string; steps: { name: string; due: string }[] }[] }[]).flatMap((x) => x.clinics);
   await expect.poll(async () => (await mineAt()).find((c) => c.name === 'Elm Grove')?.steps).toMatchObject([{ name: 'Check cuff sizes', due: '2099-02-01' }]);
@@ -903,7 +916,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await expect(page.locator('.ov-card tr', { hasText: 'Steps done on time' })).toContainText('Auto');
   // "Each clinic: Yes" made Order posters the one clinic task, marked by clinic leads
   await page.getByRole('tab', { name: 'Rollout' }).click();
-  await page.getByRole('button', { name: /show all 2 clinics in one grid/ }).click();
+  await page.getByRole('button', { name: 'Open all regions' }).click();
   await expect(page.locator('.rollout-grid')).toContainText('Order posters');
   await expect(page.locator('.rollout-grid')).not.toContainText('Go-live call');
   await page.getByRole('button', { name: /^Order posters$/ }).click();

@@ -1,17 +1,29 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { Item, RolloutState } from '@/lib/types';
+import type { Item, PlanPlace, RolloutState } from '@/lib/types';
 import { dueDate, itemState, todayISO } from '@/lib/health';
 import { clinicTaskRules } from '@/lib/clinic-task';
 import { placePlans } from '@/lib/rollout-plan';
-import { AvatarStack } from '../cells';
+import { Avatar, AvatarStack } from '../cells';
 import { FilterBar, locationMatches, useFilters } from '../Filters';
 import { Icon } from '../Icon';
 import { Modal } from '../Popover';
 import { useApp } from '../Shell';
 import { shortDate } from '../util';
 import type { ViewProps } from './BoardView';
-import { PlanDialog, PlanManyDialog } from './PlanDialog';
+import { PlanDialog, PlanManyDialog, PlanPopover, usualOwner } from './PlanDialog';
+
+const OPEN_KEY = 'planascend.rolloutOpenRegions';
+
+/** Scrolls the grid sideways when a region's clinics would open past its right edge. */
+function showClinics(head: HTMLElement) {
+  const th = head.closest('th')!, box = head.closest('.rollout-scroll')!;
+  const name = box.querySelector('th.sticky')!;
+  requestAnimationFrame(() => {
+    if (th.getBoundingClientRect().right + 2 * th.offsetWidth < box.getBoundingClientRect().right) return;
+    box.scrollBy({ left: th.getBoundingClientRect().left - name.getBoundingClientRect().right, behavior: 'smooth' });
+  });
+}
 
 const NEXT: Record<string, RolloutState | null> = { none: 'done', done: 'confirmed', confirmed: null };
 
@@ -20,15 +32,17 @@ const NEXT: Record<string, RolloutState | null> = { none: 'done', done: 'confirm
  * then its manager confirms it (solid). Past the due date an empty cell turns red.
  */
 export function RolloutView({ b, items, openItem }: ViewProps) {
-  const { locations: all, user, regionManagers = {}, userById } = useApp();
+  const app = useApp();
+  const { locations: all, user, regionManagers = {}, userById } = app;
   const data = b.data!;
   const ov = data.board.overview;
   const [savedPlaces, setPlaces, clearPlaces] = useFilters();
   const [onlyOpen, setOnlyOpen] = useState(false);
-  // With clinics in more than one region, "All regions" shows one row per region; the full grid is one click away.
-  const [everyClinic, setEveryClinic] = useState(false);
-  useEffect(() => { if (localStorage.getItem('planascend.rolloutEveryClinic') === '1') setEveryClinic(true); }, []);
-  const pickEveryClinic = (on: boolean) => { setEveryClinic(on); localStorage.setItem('planascend.rolloutEveryClinic', on ? '1' : '0'); };
+  // Regions opened into their clinics. The rest stay one column each, so a company-wide grid fits the screen.
+  const [opened, setOpened] = useState<string[]>([]);
+  useEffect(() => { try { setOpened(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')); } catch { /* start with every region closed */ } }, []);
+  const openRegions = (next: string[]) => { setOpened(next); localStorage.setItem(OPEN_KEY, JSON.stringify(next)); };
+  const [placing, setPlacing] = useState<{ item: number; at: PlanPlace; anchor: HTMLElement } | null>(null);
   // Main tasks whose subtasks are folded away, and the task whose owners and dates are being set.
   const [folded, setFolded] = useState<number[]>([]);
   const [planning, setPlanning] = useState<number | 'many' | null>(null);
@@ -52,7 +66,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   // When some tasks are marked "Track at each clinic", only those (and their subtasks) are clinic
   // steps, each at the clinics it is set for; the rest are corporate tasks. With none marked,
   // every task is a clinic step at every clinic.
-  const { anyMarked, isClinicTask: clinicTask, appliesAt } = clinicTaskRules(data.items, regionOf);
+  const { anyMarked, isClinicTask: clinicTask, appliesAt, byLead } = clinicTaskRules(data.items, regionOf);
   const { resolve, own } = placePlans(data.plans, data.items, regionOf);
   const dueAt = (i: Item, clinic: string) => resolve(i.id, { kind: 'clinic', place: clinic }, dueDate(data.board.columns, i)).due;
   const lateAt = (i: Item, clinic: string) => { const due = dueAt(i, clinic); return !!due && due < today && !itemState(data.board.columns, i).done; };
@@ -88,27 +102,24 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   };
   const scores = new Map(cols.map((l) => [l, score(l)]));
   const band = (pct: number) => (pct >= goal ? 'ok' : pct >= goal - 20 ? 'warn' : 'bad');
-  const summary = projRegions.length > 1 && !places.region && !places.location && !everyClinic;
-  // Per region: boxes done of all boxes, confirmed, past due, and the average clinic compliance.
-  const regionRows = projRegions.map((r) => {
-    const clinics = ov.locations.filter((l) => (regionOf.get(l) || 'Other') === r);
-    let done = 0, confirmed = 0, total = 0, late = 0;
-    for (const i of steps) {
-      for (const l of clinics) {
-        if (!appliesAt(i, l)) continue;
-        total++;
-        const s = marks.get(`${i.id}|${l}`);
-        if (s) done++; else if (lateAt(i, l)) late++;
-        if (s === 'confirmed') confirmed++;
-      }
-    }
+  // One column per region, followed by its clinics when it is open. A single region or clinic is always open.
+  const regions = projRegions.map((region) => ({ region, clinics: cols.filter((l) => (regionOf.get(l) || 'Other') === region) })).filter((r) => r.clinics.length);
+  const fixedOpen = regions.length === 1;
+  const isOpen = (region: string) => fixedOpen || opened.includes(region);
+  const columns: { at: PlanPlace; region: string; clinics: string[] }[] = regions.flatMap(({ region, clinics }) => [
+    ...(places.location ? [] : [{ at: { kind: 'region' as const, place: region }, region, clinics }]),
+    ...(isOpen(region) ? clinics.map((l) => ({ at: { kind: 'clinic' as const, place: l }, region, clinics: [l] })) : []),
+  ]);
+  /** A region's boxes and the average compliance of its clinics. */
+  const regionStats = (clinics: string[]) => {
+    const t = { done: 0, total: 0, late: 0 };
+    for (const i of steps) { const c = cellStats(i, clinics); t.done += c.done; t.total += c.total; t.late += c.late; }
     const sc = clinics.map((l) => score(l)).filter((x): x is NonNullable<typeof x> => !!x);
-    const pct = sc.length ? Math.round(sc.reduce((t, x) => t + x.pct, 0) / sc.length) : null;
-    return { region: r, clinics: clinics.length, done, confirmed, total, late, pct, manager: regionManagers[r] ? userById.get(regionManagers[r]) : undefined };
-  });
+    return { ...t, pct: sc.length ? Math.round(sc.reduce((n, x) => n + x.pct, 0) / sc.length) : null };
+  };
   const scored = cols.map((l) => scores.get(l)).filter((x): x is NonNullable<typeof x> => !!x);
   const overall = scored.length ? Math.round(scored.reduce((t, x) => t + x.pct, 0) / scored.length) : null;
-  // Looking at one clinic or one region, each row shows the owner and due date that apply there.
+  // The region or clinic being looked at, to start "Set owners and dates" with.
   const focus = places.location ? { kind: 'clinic' as const, place: places.location }
     : places.region ? { kind: 'region' as const, place: places.region }
       : projRegions.length === 1 ? { kind: 'region' as const, place: projRegions[0] } : null;
@@ -122,16 +133,10 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   return (
     <div className="rollout">
       <div className="row gap rollout-bar">
-        {projRegions.length > 1 && (
-          <div className="seg small rollout-regions" role="group" aria-label="Region">
-            <button className={!places.region ? 'on' : ''} aria-pressed={!places.region} onClick={() => setPlaces({ region: '' })}>All regions</button>
-            {projRegions.map((r) => {
-              const n = ov.locations.filter((l) => (regionOf.get(l) || 'Other') === r).length;
-              return <button key={r} className={places.region === r ? 'on' : ''} aria-pressed={places.region === r} onClick={() => setPlaces({ region: r })}>{r} · {n}</button>;
-            })}
-          </div>
-        )}
-        <FilterBar show={projRegions.length > 1 ? ['location'] : ['region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces} onlyLocations={ov.locations} />
+        <FilterBar show={['region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces} onlyLocations={ov.locations} />
+        {regions.length > 1 && (regions.every((r) => isOpen(r.region))
+          ? <button className="btn" onClick={() => openRegions([])}>Close all regions</button>
+          : <button className="btn" onClick={() => openRegions(projRegions)}>Open all regions</button>)}
         <label className="row gap-s"><input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />Only not done</label>
         <span className="rollout-key push">
           <span><b className="rc done">✓</b>Location says done, waiting to confirm</span>
@@ -147,43 +152,27 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
           <strong className={band(overall)}>{overall}% compliance</strong> across {cols.length} {cols.length === 1 ? 'clinic' : 'clinics'} · {atGoal} of {cols.length} at the {goal}% goal · {steps.length} action {steps.length === 1 ? 'step' : 'steps'}{steps.some((i) => cols.some((l) => !appliesAt(i, l))) ? ' (some only at certain clinics)' : ' each'}
         </p>
       )}
-      {summary && (
-        <>
-          <table className="admin-table rollout-regions-table" aria-label="Clinic progress by region">
-            <thead><tr><th>Region</th><th>Regional manager</th><th>Clinics</th><th>Boxes done</th><th>Confirmed</th><th>Late</th><th>Compliance</th><th /></tr></thead>
-            <tbody>
-              {regionRows.map((r) => (
-                <tr key={r.region}>
-                  <td><strong>{r.region}</strong></td>
-                  <td>{r.manager ? r.manager.name : <span className="muted">Not set</span>}</td>
-                  <td>{r.clinics}</td>
-                  <td className="nowrap"><span className="cc-bar" aria-hidden="true"><span style={{ width: `${r.total ? Math.round((r.done / r.total) * 100) : 0}%` }} /></span> {r.done} of {r.total}</td>
-                  <td>{r.confirmed}</td>
-                  <td className={r.late ? 'overdue' : 'muted'}>{r.late}</td>
-                  <td>{r.pct === null ? <span className="muted">–</span> : <span className={`pct ${band(r.pct)}`}>{r.pct}%</span>}</td>
-                  <td className="right"><button className="link-btn" onClick={() => setPlaces({ region: r.region })} aria-label={`Open the ${r.region} grid`}>Open grid</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="muted small">One row per region. Open a region to mark its clinics, or <button className="link-btn" onClick={() => pickEveryClinic(true)}>show all {ov.locations.length} clinics in one grid</button>.</p>
-        </>
-      )}
-      {places.region && projRegions.length > 1 && (() => {
-        const m = regionManagers[places.region] ? userById.get(regionManagers[places.region]) : undefined;
-        return <p className="small muted rollout-region-owner"><strong>{places.region} region</strong> · Regional manager: {m ? m.name : 'not set (Admin, under Clinics)'}</p>;
-      })()}
-      {!summary && projRegions.length > 1 && !places.region && !places.location && (
-        <p className="muted small">Showing every clinic. <button className="link-btn" onClick={() => pickEveryClinic(false)}>Show one row per region</button></p>
-      )}
-      {!summary && <>
       {cols.length === 0 && <p className="muted">None of this project&apos;s locations match the region or clinic filter. <button className="link-btn" onClick={clearPlaces}>Clear filters</button></p>}
       <div className="rollout-scroll">
         <table className="rollout-grid">
           <thead>
             <tr>
-              <th className="sticky">Action step</th><th>Owner</th><th>Due</th><th>Done</th>
-              {cols.map((l) => <th key={l} className="loc" title={`${l}${regionOf.get(l) ? ` · ${regionOf.get(l)}` : ''}`}><span>{l}</span></th>)}
+              <th className="sticky">Action step</th><th>Task owner</th><th>Task due</th><th>Done</th>
+              {columns.map(({ at, region, clinics }) => {
+                if (at.kind === 'clinic') return <th key={`c${at.place}`} className="loc" title={`${at.place} · ${region}`}>{at.place}</th>;
+                const t = regionStats(clinics), manager = regionManagers[region] ? userById.get(regionManagers[region])?.name : undefined;
+                const inside = <><strong>{!fixedOpen && <Icon name={isOpen(region) ? 'down' : 'chevron'} size={13} />}{region}</strong>
+                  <span>{clinics.length} {clinics.length === 1 ? 'clinic' : 'clinics'}{t.pct !== null && <> · <b className={`pct ${band(t.pct)}`}>{t.pct}%</b></>}</span>
+                  {t.late > 0 && <span className="overdue">{t.late} late</span>}
+                  <span>{manager ?? 'No regional manager'}</span></>;
+                const title = `${region} region: ${t.done} of ${t.total} boxes done, ${t.late} late. Regional manager: ${manager ?? 'not set (Admin, under Clinics)'}`;
+                return (
+                  <th key={`r${region}`} className="reg" title={title}>
+                    {fixedOpen ? <div className="reg-head">{inside}</div>
+                      : <button className="reg-head" aria-expanded={isOpen(region)} aria-label={`Clinics in ${region}`} onClick={(e) => { if (!isOpen(region)) showClinics(e.currentTarget); openRegions(isOpen(region) ? opened.filter((x) => x !== region) : [...opened, region]); }}>{inside}</button>}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -191,21 +180,33 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
               const rows = inOrder(shown.filter((i) => i.group_id === g.id));
               if (!rows.length) return null;
               return [
-                <tr key={`g${g.id}`} className="rollout-group"><td colSpan={4 + cols.length} style={{ color: g.color }}>{g.title}</td></tr>,
+                <tr key={`g${g.id}`} className="rollout-group"><td colSpan={4 + columns.length} style={{ color: g.color }}><span>{g.title}</span></td></tr>,
                 ...rows.filter((i) => !(i.parent_id && folded.includes(i.parent_id) && rows.some((x) => x.id === i.parent_id))).map((i) => {
                   const taskDue = dueDate(data.board.columns, i);
-                  const here = focus && resolve(i.id, focus, taskDue);
-                  const due = here ? here.due : taskDue;
+                  const due = taskDue;
                   const late = !!due && due < today && !itemState(data.board.columns, i).done;
                   const st = rowStats(i);
                   const main = isMain(i.id), kidRows = main ? rows.filter((k) => k.parent_id === i.id).length : 0;
                   const parent = i.parent_id ? data.items.find((x) => x.id === i.parent_id) : undefined;
-                  // Everyone set as owner at the places shown; without one, the people on the task.
-                  const owners = [...new Set(focus ? [here?.owner] : cols.filter((l) => appliesAt(i, l)).map((l) => resolve(i.id, { kind: 'clinic', place: l }, taskDue).owner))].filter((x): x is number => !!x);
-                  const people = owners.length ? owners : (personCol && (i.values[personCol.id] as number[] | null)) || [];
-                  // Without a region or clinic picked, say when the date depends on where.
-                  const varies = !focus && new Set(cols.filter((l) => appliesAt(i, l)).map((l) => dueAt(i, l))).size > 1;
-                  const when = varies ? 'By place' : due ? shortDate(due) : 'Set';
+                  const people = (personCol && (i.values[personCol.id] as number[] | null)) || [];
+                  const when = due ? shortDate(due) : 'Set';
+                  // Who does it at a place and by when, under its box. Click to change it there.
+                  const planChip = (at: PlanPlace, clinics: string[]) => {
+                    const { owner, due: by } = resolve(i.id, at, taskDue);
+                    const usual = anyMarked && !owner ? usualOwner(app, byLead(i), at, at.kind === 'region' ? at.place : regionOf.get(at.place) || 'Other').id : null;
+                    const who = owner ?? usual;
+                    const isLate = !!by && by < today && !itemState(data.board.columns, i).done && cellStats(i, clinics).done < cellStats(i, clinics).total;
+                    const differ = at.kind === 'region' ? clinics.filter((l) => own(i.id, 'clinic', l)).length : 0;
+                    const name = who ? userById.get(who)?.name ?? 'Former member' : 'nobody yet';
+                    const label = `Owner and due date for ${i.name} at ${at.place}: ${name}, ${by ? shortDate(by) : 'no date'}`;
+                    const inside = <><span className={owner ? '' : 'usual'}><Avatar user={who ? userById.get(who) : undefined} size={20} /></span>
+                      <span className="place-who"><span>{who ? name.split(' ')[0] : 'Assign'}</span><span className={isLate ? 'overdue' : ''}>{by ? shortDate(by) : 'No date'}</span></span></>;
+                    return <>
+                      {readOnly ? <span className="place-plan" title={label}>{inside}</span>
+                        : <button className="place-plan" aria-label={label} title={`${label}. Click to change.`} onClick={(e) => setPlacing({ item: i.id, at, anchor: e.currentTarget })}>{inside}</button>}
+                      {differ > 0 && <span className="muted tiny-note">{differ} {differ === 1 ? 'clinic differs' : 'clinics differ'}</span>}
+                    </>;
+                  };
                   return (
                     <tr key={i.id} className={main ? 'rollout-main' : parent ? 'rollout-sub' : undefined}>
                       <td className="sticky">
@@ -219,13 +220,20 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
                       </td>
                       <td><AvatarStack ids={people} size={22} /></td>
                       <td className="small">{readOnly ? <span className={late ? 'overdue' : 'muted'}>{when === 'Set' ? '' : when}</span>
-                        : <button className={`plan-btn ${late && !varies ? 'overdue' : ''}`} aria-label={`Owners and dates by region: ${i.name}`} title="Set the owner and due date for each region or clinic" onClick={() => setPlanning(i.id)}>{when}</button>}</td>
+                        : <button className={`plan-btn ${late ? 'overdue' : ''}`} aria-label={`Owners and dates by region: ${i.name}`} title="Set the owner and due date for each region or clinic" onClick={() => setPlanning(i.id)}>{when}</button>}</td>
                       <td className="small nowrap"><strong>{st.done} of {st.total}</strong>{st.confirm > 0 && <span className="muted block">{st.confirm} to confirm</span>}</td>
-                      {cols.map((l) => {
+                      {columns.map(({ at: place, clinics }) => {
+                        const l = place.place;
+                        if (place.kind === 'region') {
+                          const here = clinics.filter((c) => appliesAt(i, c));
+                          if (!here.length) return <td key={`r${l}`} className="center reg"><span className="rc na" aria-label={`${i.name} in ${l}: not for this region`} title="Not for this region" /></td>;
+                          const n = cellStats(i, here);
+                          return <td key={`r${l}`} className="center reg"><span className={`rc-sum ${n.total && n.done === n.total ? 'full' : n.late ? 'late' : ''}`} aria-label={`${i.name} in ${l}: ${n.done} of ${n.total} done${n.late ? `, ${n.late} past due` : ''}`}>{n.done}/{n.total}</span>{planChip(place, here)}</td>;
+                        }
                         if (!appliesAt(i, l)) return <td key={l} className="center"><span className="rc na" aria-label={`${i.name} at ${l}: not for this clinic`} title="Not for this clinic" /></td>;
                         if (main) {
                           const n = cellStats(i, [l]);
-                          return <td key={l} className="center"><span className={`rc-sum ${n.total && n.done === n.total ? 'full' : n.late ? 'late' : ''}`} aria-label={`${i.name} at ${l}: ${n.done} of ${n.total} subtasks done${n.late ? `, ${n.late} past due` : ''}`}>{n.total ? `${n.done}/${n.total}` : ''}</span></td>;
+                          return <td key={l} className="center"><span className={`rc-sum ${n.total && n.done === n.total ? 'full' : n.late ? 'late' : ''}`} aria-label={`${i.name} at ${l}: ${n.done} of ${n.total} subtasks done${n.late ? `, ${n.late} past due` : ''}`}>{n.total ? `${n.done}/${n.total}` : ''}</span>{planChip(place, [l])}</td>;
                         }
                         const s = marks.get(`${i.id}|${l}`) ?? 'none';
                         const at = resolve(i.id, { kind: 'clinic', place: l }, taskDue);
@@ -241,6 +249,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
                               onClick={() => b.setRollout(i.id, l, NEXT[s])}>
                               {s === 'none' ? (late ? '!' : '–') : '✓'}
                             </button>
+                            {planChip(place, [l])}
                           </td>
                         );
                       })}
@@ -254,7 +263,9 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
             <tfoot>
               <tr className="rollout-score">
                 <td className="sticky">Compliance at each clinic</td><td /><td /><td className="small nowrap"><strong>{overall}%</strong></td>
-                {cols.map((l) => {
+                {columns.map(({ at, clinics }) => {
+                  const l = at.place;
+                  if (at.kind === 'region') { const { pct } = regionStats(clinics); return <td key={`r${l}`} className="center reg">{pct === null ? <span className="muted">–</span> : <span className={`pct ${band(pct)}`} aria-label={`${l} region compliance ${pct}%`}>{pct}</span>}</td>; }
                   const sc = scores.get(l);
                   if (!sc) return <td key={l} className="center muted">–</td>;
                   return (
@@ -268,9 +279,10 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
           )}
         </table>
       </div>
-      </>}
       {planning === 'many' && <PlanManyDialog b={b} start={focus} onClose={() => setPlanning(null)} />}
       {typeof planning === 'number' && data.items.some((i) => i.id === planning) && <PlanDialog b={b} item={data.items.find((i) => i.id === planning)!} onClose={() => setPlanning(null)} />}
+      {placing && data.items.some((i) => i.id === placing.item) && <PlanPopover b={b} item={data.items.find((i) => i.id === placing.item)!} at={placing.at} anchor={placing.anchor} onClose={() => setPlacing(null)} />}
+      <p className="muted small">Click a region at the top to open its clinics. Under each box is who does it there and by when; click it to change them. Setting a region sets all its clinics, except ones with their own.</p>
       <p className="muted small">Main tasks with subtasks are bold, and show how many of their subtasks each clinic has done. A dot on a cell means that clinic has its own owner or due date.</p>
       <p className="muted small">Click a cell once when a location has done it, and again when its manager confirms it. A third click clears it. A clinic&apos;s compliance is the share of action steps it has done; the goal is set on the Overview.</p>
       <p className="muted small">{anyMarked
