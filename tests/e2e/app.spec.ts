@@ -612,6 +612,11 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.locator('.rollout-bar').getByLabel('Region').selectOption('West');
   await expect(clinicHead('Elm Grove')).toBeVisible();
   await expect(page.locator('.rollout-grid th.reg')).toHaveCount(1);
+  // A region on its own closes and opens too
+  await region('West').click();
+  await expect(page.locator('.rollout-grid th.loc')).toHaveCount(0);
+  await region('West').click();
+  await expect(clinicHead('Elm Grove')).toBeVisible();
   await page.locator('.rollout-bar').getByLabel('Region').selectOption('');
   // The opened region is remembered, and every region can be opened at once
   await expect(clinicHead('Elm Grove')).toBeVisible();
