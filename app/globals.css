@@ -1001,3 +1001,5 @@ button.place-plan:hover { background: var(--accent-soft); color: var(--accent-2)
 .task-people { max-height: 190px; overflow: auto; }
 .plan-pop > .link-btn { justify-self: start; }
 .plan-pop .task-kids { display: flex; align-items: center; }
+.plan-phase { display: grid; gap: 4px; margin: 0; font-size: 13px; font-weight: 500; }
+.plan-phase strong { font-size: 14px; }

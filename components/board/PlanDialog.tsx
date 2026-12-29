@@ -197,7 +197,11 @@ function DateBox({ label, value, disabled, onSave }: { label: string; value: str
 export function PlanManyDialog({ b, start, onClose }: { b: BoardApi; start: PlanPlace | null; onClose: () => void }) {
   const { users } = useApp();
   const { data, regions, clinics, clinicsIn, rules, plans } = usePlaces(b);
-  const [phase, setPhase] = useState('');
+  // Only phases with tasks on the Rollout count. One is filled in; with more, the person picks.
+  const inRollout = data.items.filter((i) => rules.isClinicTask(i) && !FOLLOW_UP.test(i.name));
+  const phases = data.groups.filter((g) => inRollout.some((i) => i.group_id === g.id));
+  const [picked, setPhase] = useState('');
+  const phase = phases.length === 1 ? String(phases[0].id) : picked;
   const [place, setPlace] = useState(start ? `${start.kind}|${start.place}` : '');
   const [owner, setOwner] = useState('');
   const [due, setDue] = useState('');
@@ -205,27 +209,29 @@ export function PlanManyDialog({ b, start, onClose }: { b: BoardApi; start: Plan
   const kind = place.startsWith('clinic|') ? 'clinic' : 'region';
   const name = place.slice(place.indexOf('|') + 1);
   const at = place ? (kind === 'clinic' ? [name] : clinicsIn(name)) : [];
-  const targets = data.items.filter((i) => (!phase || i.group_id === Number(phase)) && rules.isClinicTask(i) && !FOLLOW_UP.test(i.name) && at.some((l) => rules.appliesAt(i, l)));
+  const targets = inRollout.filter((i) => (phase === 'all' || i.group_id === Number(phase)) && at.some((l) => rules.appliesAt(i, l)));
   const replaced = targets.filter((i) => { const set = plans.own(i.id, kind, name); return (owner && set?.owner_id && set.owner_id !== Number(owner)) || (due && set?.due && set.due !== due); }).length;
   const subs = targets.filter((i) => i.parent_id).length;
   const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const covers = [count(targets.length - subs, 'task'), subs > 0 && count(subs, 'subtask')].filter(Boolean).join(' and ');
   const apply = async () => {
     setBusy(true);
     const ok = await b.setPlan(targets.map((i) => i.id), [{ kind, place: name }], { ...(owner && { owner_id: Number(owner) }), ...(due && { due }) });
     setBusy(false);
-    if (ok) { toast(`Set for ${name}: ${count(targets.length - subs, 'task')} and ${count(subs, 'subtask')}`); onClose(); }
+    if (ok) { toast(`Set for ${name}: ${covers}`); onClose(); }
   };
   return (
     <Modal title="Set owners and dates" onClose={onClose}>
       <div className="plan-many">
-        <label>Phase<select value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">All phases</option>{data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>
+        {phases.length === 1 ? <p className="plan-phase">Phase<strong>{phases[0].title}</strong></p>
+          : <label>Phase<select value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">Pick a phase</option><option value="all">All {phases.length} phases</option>{phases.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>}
         <label>Region or clinic<select value={place} onChange={(e) => setPlace(e.target.value)}><option value="">Pick one</option>
           <optgroup label="Regions">{regions.map((r) => <option key={r} value={`region|${r}`}>{r} region</option>)}</optgroup>
           <optgroup label="Clinics">{clinics.map((l) => <option key={l} value={`clinic|${l}`}>{l}</option>)}</optgroup></select></label>
         <label>Owner<select value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Leave as it is</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
         <label>Due date<input type="date" value={due} min="2000-01-01" onChange={(e) => setDue(e.target.value)} /></label>
-        <p className="muted small">{!place ? 'Pick a region or clinic to see how many tasks this changes.'
-          : `This covers ${count(targets.length - subs, 'task')} and ${count(subs, 'subtask')}.${replaced ? ` ${replaced} already ${replaced === 1 ? 'has' : 'have'} a different owner or date here, which will be replaced.` : ''}${kind === 'region' ? ' Clinics with their own owner or date keep it.' : ''}`}</p>
+        <p className="muted small">{!phase || !place ? `Pick ${[!phase && 'a phase', !place && 'a region or clinic'].filter(Boolean).join(' and ')} to see how many tasks this changes.`
+          : `This covers ${covers}.${!owner && !due ? ' Pick an owner, a due date or both.' : ''}${replaced ? ` ${replaced} already ${replaced === 1 ? 'has' : 'have'} a different owner or date here, which will be replaced.` : ''}${kind === 'region' ? ' Clinics with their own owner or date keep it.' : ''}`}</p>
         <div className="row gap"><span className="grow" /><button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={busy || !targets.length || (!owner && !due) || (!!due && due < '2000-01-01')} onClick={apply}>{busy ? 'Saving…' : 'Apply'}</button></div>
       </div>
