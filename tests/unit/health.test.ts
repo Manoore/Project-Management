@@ -1,7 +1,7 @@
 // Fast checks of the numbers leaders read: run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countedHours, dayOf, dueDate, isBlockedLabel, projectHealth, setCompanyTimeZone } from '../../lib/health.ts';
+import { countedHours, dayOf, dueDate, isBlockedLabel, projectHealth, setCompanyTimeZone, setDue } from '../../lib/health.ts';
 import type { Column, Item } from '../../lib/types.ts';
 
 const columns: Column[] = [
@@ -65,4 +65,16 @@ test('the column marked as the due date wins over the first date column', () => 
   assert.equal(dueDate(cols, item({ rev: '2026-12-01', due: '2026-12-20' })), '2026-12-20');
   assert.equal(dueDate(cols, item({ rev: '2026-12-01' })), null);
   assert.equal(dueDate([cols[0]], item({ rev: '2026-12-01' })), '2026-12-01');
+});
+
+test('a new due date goes to the column the due date is read from', () => {
+  const cols: Column[] = [{ id: 'a', title: 'Asked', type: 'date' }, { id: 'b', title: 'Target', type: 'date' }, { id: 't', title: 'Dates', type: 'timeline' }];
+  const on = (values: Item['values'], columns = cols) => ({ item: { values } as Item, columns });
+  const set = ({ item, columns }: ReturnType<typeof on>, due: string | null) => setDue(columns, item, due);
+  assert.deepEqual(set(on({ b: '2027-01-05' }), '2027-01-09'), { b: '2027-01-09' });
+  assert.deepEqual(set(on({ b: '2027-01-05' }), null), { b: null });
+  assert.deepEqual(set(on({}), '2027-01-09'), { a: '2027-01-09' });
+  assert.deepEqual(set(on({ t: { start: '2027-01-02', end: '2027-01-05' } }), '2027-01-09'), { t: { start: '2027-01-02', end: '2027-01-09' } });
+  assert.deepEqual(set(on({ t: { start: '2027-01-02', end: '2027-01-05' } }), '2027-01-01'), { t: { start: '2027-01-01', end: '2027-01-01' } });
+  assert.deepEqual(set(on({ b: '2027-01-05' }, [{ ...cols[0], role: 'due' }, cols[1]]), '2027-01-09'), { a: '2027-01-09' });
 });

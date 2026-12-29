@@ -1,5 +1,5 @@
 // Project status worked out from the tasks themselves, so nobody has to set it in a meeting.
-import type { Board, Column, Item, Label, Timeline } from './types';
+import type { Board, CellValue, Column, Item, Label, Timeline } from './types';
 
 export type Health = 'not_started' | 'on_track' | 'at_risk' | 'behind' | 'done';
 export const HEALTH: Record<Health, { label: string; color: string }> = {
@@ -58,17 +58,27 @@ export function hoursColumns(columns: Column[]) {
 }
 
 export function dueDate(columns: Column[], item: Item): string | null {
+  const c = dueSource(columns, item);
+  const v = c && item.values[c.id];
+  return (c?.type === 'timeline' ? (v as Timeline | null)?.end : (v as string | null)) || null;
+}
+
+/** The column a task's due date is read from, and so where a new one goes: the due column, else the first date or timeline filled in. */
+export function dueSource(columns: Column[], item: Item): Column | undefined {
   const due = dueColumn(columns);
-  if (due?.role === 'due') { const v = item.values[due.id]; return typeof v === 'string' && v ? v : null; }
-  for (const c of columns) {
-    const v = item.values[c.id];
-    if (c.type === 'date' && typeof v === 'string' && v) return v;
-  }
-  for (const c of columns) {
-    const v = item.values[c.id] as Timeline | null;
-    if (c.type === 'timeline' && v?.end) return v.end;
-  }
-  return null;
+  if (due?.role === 'due') return due;
+  const filled = columns.find((c) => c.type === 'date' && typeof item.values[c.id] === 'string' && item.values[c.id])
+    ?? columns.find((c) => c.type === 'timeline' && (item.values[c.id] as Timeline | null)?.end);
+  return filled ?? due ?? columns.find((c) => c.type === 'timeline');
+}
+
+/** The change that gives a task this due date. On a timeline it moves the end, and the start only if it would be later. */
+export function setDue(columns: Column[], item: Item, due: string | null): Record<string, CellValue> {
+  const c = dueSource(columns, item);
+  if (!c) return {};
+  if (c.type !== 'timeline' || !due) return { [c.id]: due };
+  const start = (item.values[c.id] as Timeline | null)?.start;
+  return { [c.id]: { start: start && start < due ? start : due, end: due } };
 }
 
 export function itemState(columns: Column[], item: Item) {

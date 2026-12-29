@@ -670,7 +670,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.locator('.rollout-sub')).toHaveCount(0);
   await page.getByRole('button', { name: `Subtasks of ${order}` }).click();
   // Each region has its own owner and due date, and one clinic can differ
-  await page.getByRole('button', { name: `Owners and dates by region: ${order}` }).click();
+  // The task's own owner and date are set from the grid, for its subtasks too
+  await page.getByRole('button', { name: `Task owner: ${order}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ada Owner' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Task owner: Check cuff sizes' }).locator('[title="Ada Owner"]')).toBeVisible();
+  await page.getByRole('button', { name: `Task due date: ${order}` }).click();
+  await page.getByRole('button', { name: 'Set owners and dates by region…' }).click();
   const plan = page.getByRole('dialog');
   await plan.getByLabel('Owner for West region').selectOption({ label: 'Ada Owner' });
   await plan.getByLabel('Due date for West region').fill('2020-01-15');
@@ -700,6 +707,10 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   // A whole phase at once, for one region
   await page.getByRole('button', { name: 'Assign all tasks at North' }).click();
   await expect(page.getByRole('dialog').getByLabel('Region or clinic')).toHaveValue('region|North');
+  // The rollout has tasks in more than one phase, so it asks which
+  await expect(page.getByRole('dialog')).toContainText('Pick a phase to see how many tasks this changes.');
+  await page.getByRole('dialog').getByLabel('Phase').selectOption('all');
+  await expect(page.getByRole('dialog')).toContainText('Pick an owner, a due date or both.');
   await page.getByRole('dialog').getByLabel('Due date').fill('2098-03-01');
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -925,6 +936,10 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await page.getByRole('button', { name: 'Open all regions' }).click();
   await expect(page.locator('.rollout-grid')).toContainText('Order posters');
   await expect(page.locator('.rollout-grid')).not.toContainText('Go-live call');
+  // Only one phase is in the rollout, so it is filled in
+  await page.getByRole('button', { name: 'Set owners and dates' }).click();
+  await expect(page.locator('.plan-phase')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: /^Order posters$/ }).click();
   await page.locator('.item-panel .tab', { hasText: 'Details' }).click();
   await expect(page.getByRole('group', { name: 'Who marks each clinic done' }).getByRole('button', { name: 'Clinic lead' })).toHaveAttribute('aria-pressed', 'true');

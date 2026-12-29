@@ -11,7 +11,7 @@ import { Modal } from '../Popover';
 import { useApp } from '../Shell';
 import { shortDate } from '../util';
 import type { ViewProps } from './BoardView';
-import { PlanDialog, PlanManyDialog, PlanPopover, usualOwner } from './PlanDialog';
+import { PlanDialog, PlanManyDialog, PlanPopover, TaskPopover, usualOwner } from './PlanDialog';
 
 const OPEN_KEY = 'planascend.rolloutOpenRegions';
 
@@ -42,6 +42,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const [opened, setOpened] = useState<string[]>([]);
   useEffect(() => { try { setOpened(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')); } catch { /* start with every region closed */ } }, []);
   const openRegions = (next: string[]) => { setOpened(next); localStorage.setItem(OPEN_KEY, JSON.stringify(next)); };
+  const [tasking, setTasking] = useState<{ item: number; anchor: HTMLElement } | null>(null);
   const [placing, setPlacing] = useState<{ item: number; at: PlanPlace; anchor: HTMLElement } | null>(null);
   // Main tasks whose subtasks are folded away, and the task whose owners and dates are being set.
   const [folded, setFolded] = useState<number[]>([]);
@@ -222,9 +223,10 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
                             {parent && !rows.some((x) => x.id === parent.id) && <span className="muted small block">Subtask of {parent.name}</span>}</span>
                         </div>
                       </td>
-                      <td><AvatarStack ids={people} size={22} /></td>
+                      <td>{readOnly ? <AvatarStack ids={people} size={22} />
+                        : <button className="task-owner" aria-label={`Task owner: ${i.name}`} title="Assign the task" onClick={(e) => setTasking({ item: i.id, anchor: e.currentTarget })}>{people.length ? <AvatarStack ids={people} size={22} /> : 'Assign'}</button>}</td>
                       <td className="small">{readOnly ? <span className={late ? 'overdue' : 'muted'}>{when === 'Set' ? '' : when}</span>
-                        : <button className={`plan-btn ${late ? 'overdue' : ''}`} aria-label={`Owners and dates by region: ${i.name}`} title="Set the owner and due date for each region or clinic" onClick={() => setPlanning(i.id)}>{when}</button>}</td>
+                        : <button className={`plan-btn ${late ? 'overdue' : ''}`} aria-label={`Task due date: ${i.name}`} title="Change the due date" onClick={(e) => setTasking({ item: i.id, anchor: e.currentTarget })}>{when}</button>}</td>
                       <td className="small nowrap"><strong>{st.done} of {st.total}</strong>{st.confirm > 0 && <span className="muted block">{st.confirm} to confirm</span>}</td>
                       {columns.map(({ at: place, clinics }) => {
                         const l = place.place;
@@ -285,6 +287,8 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
       </div>
       {(planning === 'many' || (planning && typeof planning === 'object')) && <PlanManyDialog b={b} start={planning === 'many' ? focus : planning} onClose={() => setPlanning(null)} />}
       {typeof planning === 'number' && data.items.some((i) => i.id === planning) && <PlanDialog b={b} item={data.items.find((i) => i.id === planning)!} onClose={() => setPlanning(null)} />}
+      {tasking && data.items.some((i) => i.id === tasking.item) && <TaskPopover b={b} item={data.items.find((i) => i.id === tasking.item)!} anchor={tasking.anchor} onClose={() => setTasking(null)}
+        byRegion={() => { setPlanning(tasking.item); setTasking(null); }} />}
       {placing && data.items.some((i) => i.id === placing.item) && <PlanPopover b={b} item={data.items.find((i) => i.id === placing.item)!} at={placing.at} anchor={placing.anchor} onClose={() => setPlacing(null)} />}
       <p className="muted small">Click a region at the top to open its clinics. Under each box is who does it there and by when; click it to change them. Setting a region sets all its clinics, except ones with their own, and setting a main task sets its subtasks. Assign all sets every task and subtask of a region or clinic at once.</p>
       <p className="muted small">Main tasks with subtasks are bold, and show how many of their subtasks each clinic has done. A dot on a cell means that clinic has its own owner or due date.</p>
