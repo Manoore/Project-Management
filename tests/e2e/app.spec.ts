@@ -687,13 +687,19 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at Westgate: Ada Owner, Feb 20/ })).toBeVisible();
   await expect.poll(async () => (await readBoard()).plans.some((p) => p.place === 'West' && p.due === '2020-02-20')).toBe(true);
+  // Setting the main task sets its subtasks too, even one that had its own date
+  await page.getByRole('button', { name: new RegExp(`^Owner and due date for ${order} at West:`) }).click();
+  await expect(page.getByRole('dialog')).toContainText('Also sets its subtask');
+  await page.getByRole('dialog').getByLabel('Due date for West region').fill('2020-03-10');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: /^Owner and due date for Check cuff sizes at Westgate: Ada Owner, Mar 10/ })).toBeVisible();
   await page.request.post(`${boardUrl}/rollout-plan`, { data: { item_ids: [sub.id], places: [{ kind: 'region', place: 'West' }], due: null } });
   // The owner gets those clinics in My tasks without managing the region
   const mineAt = async () => ((await (await page.request.get('/api/my-work')).json()).clinics as { clinics: { name: string; steps: { name: string; due: string }[] }[] }[]).flatMap((x) => x.clinics);
   await expect.poll(async () => (await mineAt()).find((c) => c.name === 'Elm Grove')?.steps).toMatchObject([{ name: 'Check cuff sizes', due: '2099-02-01' }]);
   // A whole phase at once, for one region
-  await page.getByRole('button', { name: 'Set owners and dates' }).click();
-  await page.getByRole('dialog').getByLabel('Region or clinic').selectOption({ label: 'North region' });
+  await page.getByRole('button', { name: 'Assign all tasks at North' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Region or clinic')).toHaveValue('region|North');
   await page.getByRole('dialog').getByLabel('Due date').fill('2098-03-01');
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

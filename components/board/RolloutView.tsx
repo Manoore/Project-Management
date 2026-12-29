@@ -45,7 +45,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
   const [placing, setPlacing] = useState<{ item: number; at: PlanPlace; anchor: HTMLElement } | null>(null);
   // Main tasks whose subtasks are folded away, and the task whose owners and dates are being set.
   const [folded, setFolded] = useState<number[]>([]);
-  const [planning, setPlanning] = useState<number | 'many' | null>(null);
+  const [planning, setPlanning] = useState<number | 'many' | PlanPlace | null>(null);
   const today = todayISO();
   const regionOf = new Map(all.map((l) => [l.name, l.region || 'Other']));
   const projRegions = [...new Set(ov.locations.map((l) => regionOf.get(l) || 'Other'))].sort();
@@ -128,6 +128,9 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
     const listed = new Set(rows.map((i) => i.id));
     return rows.filter((i) => !i.parent_id || !listed.has(i.parent_id)).flatMap((i) => [i, ...rows.filter((k) => k.parent_id === i.id)]);
   };
+  const assignAll = (at: PlanPlace) => !readOnly && (
+    <button className="link-btn assign-all" aria-label={`Assign all tasks at ${at.place}`} title={`Set the owner and due date of every task and subtask at ${at.place}`} onClick={() => setPlanning(at)}>Assign all</button>
+  );
   const atGoal = scored.filter((x) => x.pct >= goal).length;
 
   return (
@@ -159,7 +162,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
             <tr>
               <th className="sticky">Action step</th><th>Task owner</th><th>Task due</th><th>Done</th>
               {columns.map(({ at, region, clinics }) => {
-                if (at.kind === 'clinic') return <th key={`c${at.place}`} className="loc" title={`${at.place} · ${region}`}>{at.place}</th>;
+                if (at.kind === 'clinic') return <th key={`c${at.place}`} className="loc" title={`${at.place} · ${region}`}>{at.place}{assignAll(at)}</th>;
                 const t = regionStats(clinics), manager = regionManagers[region] ? userById.get(regionManagers[region])?.name : undefined;
                 const inside = <><strong>{!fixedOpen && <Icon name={isOpen(region) ? 'down' : 'chevron'} size={13} />}{region}</strong>
                   <span>{clinics.length} {clinics.length === 1 ? 'clinic' : 'clinics'}{t.pct !== null && <> · <b className={`pct ${band(t.pct)}`}>{t.pct}%</b></>}</span>
@@ -170,6 +173,7 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
                   <th key={`r${region}`} className="reg" title={title}>
                     {fixedOpen ? <div className="reg-head">{inside}</div>
                       : <button className="reg-head" aria-expanded={isOpen(region)} aria-label={`Clinics in ${region}`} onClick={(e) => { if (!isOpen(region)) showClinics(e.currentTarget); openRegions(isOpen(region) ? opened.filter((x) => x !== region) : [...opened, region]); }}>{inside}</button>}
+                    {assignAll(at)}
                   </th>
                 );
               })}
@@ -279,10 +283,10 @@ export function RolloutView({ b, items, openItem }: ViewProps) {
           )}
         </table>
       </div>
-      {planning === 'many' && <PlanManyDialog b={b} start={focus} onClose={() => setPlanning(null)} />}
+      {(planning === 'many' || (planning && typeof planning === 'object')) && <PlanManyDialog b={b} start={planning === 'many' ? focus : planning} onClose={() => setPlanning(null)} />}
       {typeof planning === 'number' && data.items.some((i) => i.id === planning) && <PlanDialog b={b} item={data.items.find((i) => i.id === planning)!} onClose={() => setPlanning(null)} />}
       {placing && data.items.some((i) => i.id === placing.item) && <PlanPopover b={b} item={data.items.find((i) => i.id === placing.item)!} at={placing.at} anchor={placing.anchor} onClose={() => setPlacing(null)} />}
-      <p className="muted small">Click a region at the top to open its clinics. Under each box is who does it there and by when; click it to change them. Setting a region sets all its clinics, except ones with their own.</p>
+      <p className="muted small">Click a region at the top to open its clinics. Under each box is who does it there and by when; click it to change them. Setting a region sets all its clinics, except ones with their own, and setting a main task sets its subtasks. Assign all sets every task and subtask of a region or clinic at once.</p>
       <p className="muted small">Main tasks with subtasks are bold, and show how many of their subtasks each clinic has done. A dot on a cell means that clinic has its own owner or due date.</p>
       <p className="muted small">Click a cell once when a location has done it, and again when its manager confirms it. A third click clears it. A clinic&apos;s compliance is the share of action steps it has done; the goal is set on the Overview.</p>
       <p className="muted small">{anyMarked

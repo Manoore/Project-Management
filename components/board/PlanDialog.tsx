@@ -34,12 +34,19 @@ export function usualOwner({ locations, regionManagers = {}, userById }: Pick<Re
   return manager ? { id: manager, text: `Regional manager: ${nameOf(manager)}` } : { id: null, text: 'Regional manager' };
 }
 
+/** The clinic subtasks that are assigned along with a main task. */
+const subtasksOf = (b: BoardApi, item: Item, rules: ReturnType<typeof clinicTaskRules>) =>
+  b.data!.items.filter((k) => k.parent_id === item.id && rules.isClinicTask(k) && !FOLLOW_UP.test(k.name));
+const alsoSubtasks = (n: number) => (n ? ` Also sets ${n === 1 ? 'its subtask' : `its ${n} subtasks`}.` : '');
+
 /** The owner choice and due date of one task at one place. Saves as you go. */
 function usePlanFields(b: BoardApi, item: Item) {
   const app = useApp();
   const { data, regionOf, rules, plans } = usePlaces(b);
   const readOnly = app.user.role === 'viewer';
   const taskDue = dueDate(data.board.columns, item);
+  // Setting a main task sets its subtasks too, over anything they had there. One subtask is changed from its own row.
+  const ids = [item.id, ...subtasksOf(b, item, rules).map((k) => k.id)];
   return (at: PlanPlace) => {
     const set = plans.own(item.id, at.kind, at.place);
     const follows = plans.resolve(item.id, at, taskDue, true);
@@ -48,11 +55,11 @@ function usePlanFields(b: BoardApi, item: Item) {
     const fromRegion = at.kind === 'clinic' && (!item.parent_id || !!plans.own(item.id, 'region', regionOf.get(at.place) || 'Other')?.owner_id);
     const usual = usualOwner(app, rules.byLead(item), at, at.kind === 'region' ? at.place : regionOf.get(at.place) || 'Other').text;
     return {
-      owner: <select aria-label={`Owner for ${label}`} disabled={readOnly} className={set?.owner_id ? '' : 'muted'} value={set?.owner_id ?? ''} onChange={(e) => b.setPlan([item.id], [at], { owner_id: Number(e.target.value) || null })}>
+      owner: <select aria-label={`Owner for ${label}`} disabled={readOnly} className={set?.owner_id ? '' : 'muted'} value={set?.owner_id ?? ''} onChange={(e) => b.setPlan(ids, [at], { owner_id: Number(e.target.value) || null })}>
         <option value="">{follows.owner ? `Same as ${fromRegion ? 'region' : 'main task'}: ${app.userById.get(follows.owner)?.name ?? 'Former member'}` : usual}</option>
         {app.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
       </select>,
-      due: <><DateBox label={`Due date for ${label}`} disabled={readOnly} value={set?.due ?? ''} onSave={(due) => b.setPlan([item.id], [at], { due })} />
+      due: <><DateBox label={`Due date for ${label}`} disabled={readOnly} value={set?.due ?? ''} onSave={(due) => b.setPlan(ids, [at], { due })} />
         {!set?.due && <span className="muted small block">{follows.due ? `Now ${shortDate(follows.due)}` : 'No date yet'}</span>}</>,
     };
   };
@@ -61,13 +68,14 @@ function usePlanFields(b: BoardApi, item: Item) {
 /** Changes the owner and due date of one task at one region or clinic, right from its cell. */
 export function PlanPopover({ b, item, at, anchor, onClose }: { b: BoardApi; item: Item; at: PlanPlace; anchor: HTMLElement; onClose: () => void }) {
   const fields = usePlanFields(b, item)(at);
+  const { rules } = usePlaces(b);
   return (
     <Popover anchor={anchor} onClose={onClose} width={290} align="center">
       <div className="plan-many plan-pop">
         <p><strong>{at.kind === 'region' ? `${at.place} region` : at.place}</strong><span className="muted small block">{item.name}</span></p>
         <label>Owner{fields.owner}</label>
         <label>Due date{fields.due}</label>
-        <p className="muted small">{at.kind === 'region' ? 'For every clinic in the region, except ones with their own.' : 'Just for this clinic. Clear them to follow its region.'}</p>
+        <p className="muted small">{at.kind === 'region' ? 'For every clinic in the region, except ones with their own.' : 'Just for this clinic. Clear them to follow its region.'}{alsoSubtasks(subtasksOf(b, item, rules).length)}</p>
         <button className="btn primary" onClick={onClose}>Done</button>
       </div>
     </Popover>
@@ -96,7 +104,7 @@ export function PlanDialog({ b, item, onClose }: { b: BoardApi; item: Item; onCl
   return (
     <Modal title="Owner and due date by region" onClose={onClose} wide>
       <p><strong>{item.name}</strong>{taskDue && <span className="muted"> · Task due {shortDate(taskDue)}</span>}</p>
-      <p className="muted small">Every clinic follows its region. Open a region to give one clinic its own owner or date.</p>
+      <p className="muted small">Every clinic follows its region. Open a region to give one clinic its own owner or date.{alsoSubtasks(subtasksOf(b, item, rules).length)}</p>
       <table className="admin-table plan-table">
         <thead><tr><th>Region or clinic</th><th>Owner</th><th>Due date</th></tr></thead>
         <tbody>
