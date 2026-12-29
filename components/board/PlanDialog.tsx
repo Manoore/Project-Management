@@ -2,7 +2,7 @@
 import { Fragment, useState } from 'react';
 import type { Item, PlanPlace } from '@/lib/types';
 import { clinicTaskRules } from '@/lib/clinic-task';
-import { dueColumn, dueDate } from '@/lib/health';
+import { dueDate, dueSource, setDue as withDue } from '@/lib/health';
 import { placePlans } from '@/lib/rollout-plan';
 import { toast } from '../api';
 import { Avatar } from '../cells';
@@ -87,9 +87,9 @@ export function PlanPopover({ b, item, at, anchor, onClose }: { b: BoardApi; ite
 export function TaskPopover({ b, item, anchor, onClose, byRegion }: { b: BoardApi; item: Item; anchor: HTMLElement; onClose: () => void; byRegion: () => void }) {
   const { users } = useApp();
   const { columns } = b.data!.board;
-  const person = columns.find((c) => c.type === 'person'), date = dueColumn(columns);
+  const person = columns.find((c) => c.type === 'person'), hasDate = !!dueSource(columns, item);
   const peopleOf = (i: Item) => (person && (i.values[person.id] as number[] | null)) || [];
-  const dueOf = (i: Item) => (date && (i.values[date.id] as string | null)) || '';
+  const dueOf = (i: Item) => dueDate(columns, i) ?? '';
   const kids = b.data!.items.filter((k) => k.parent_id === item.id && !FOLLOW_UP.test(k.name));
   const [people, setPeople] = useState(peopleOf(item));
   const [due, setDue] = useState(dueOf(item));
@@ -100,7 +100,7 @@ export function TaskPopover({ b, item, anchor, onClose, byRegion }: { b: BoardAp
   const newPeople = !same(people, peopleOf(item)), newDue = due !== dueOf(item);
   const targets = [item, ...(withKids ? kids : [])];
   // With nothing changed on the task itself, saving can still bring its subtasks in line with it.
-  const setsPeople = !!person && (newPeople || (!newDue && people.length > 0)), setsDue = !!date && (newDue || (!newPeople && !!due));
+  const setsPeople = !!person && (newPeople || (!newDue && people.length > 0)), setsDue = hasDate && (newDue || (!newPeople && !!due));
   const differ = targets.slice(1).filter((k) => (setsPeople && peopleOf(k).length > 0 && !same(peopleOf(k), people)) || (setsDue && dueOf(k) && dueOf(k) !== due)).length;
   const work = targets.some((t) => (setsPeople && !same(peopleOf(t), people)) || (setsDue && dueOf(t) !== due));
   const save = async () => {
@@ -108,7 +108,7 @@ export function TaskPopover({ b, item, anchor, onClose, byRegion }: { b: BoardAp
     let ok = true;
     const some = setsPeople && people.length > 0;
     for (const t of targets) {
-      const values = { ...(setsDue && dueOf(t) !== due && { [date.id]: due || null }), ...(setsPeople && !some && peopleOf(t).length > 0 && { [person.id]: [] }) };
+      const values = { ...(setsDue && dueOf(t) !== due && withDue(columns, t, due || null)), ...(setsPeople && !some && peopleOf(t).length > 0 && { [person.id]: [] }) };
       if (Object.keys(values).length && !(await b.updateItem(t.id, { values }))) ok = false;
     }
     if (some && !(await b.assignItems(targets.map((t) => t.id), person.id, people, true))) ok = false;
@@ -129,7 +129,7 @@ export function TaskPopover({ b, item, anchor, onClose, byRegion }: { b: BoardAp
             })}
           </div>
         </div> : <p className="muted small">This project has no Person column. Add one on the Table to give tasks an owner.</p>}
-        {date && <label>Due date<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>}
+        {hasDate && <label>Due date<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>}
         {kids.length > 0 && <label className="row gap-s task-kids"><input type="checkbox" checked={withKids} onChange={(e) => setWithKids(e.target.checked)} />Also set {kids.length === 1 ? 'its subtask' : `its ${kids.length} subtasks`}</label>}
         {differ > 0 && <p className="muted small">{differ} {differ === 1 ? 'subtask has' : 'subtasks have'} a different owner or date, which will be replaced.</p>}
         <button type="button" className="link-btn small" onClick={byRegion}>Set owners and dates by region…</button>
