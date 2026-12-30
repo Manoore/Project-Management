@@ -3,9 +3,9 @@ import { clinicTaskRules } from '@/lib/clinic-task';
 import { useApp } from '../Shell';
 import { BULK_DELETE_LIMIT, canManageProject } from '@/lib/permissions';
 import { askConfirm, askText } from '../dialogs';
-import { Fragment, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Column, Group, Item, Timeline } from '@/lib/types';
-import { COLUMN_TYPES, PALETTE, REPEATS } from '@/lib/types';
+import { COLUMN_TYPES, MAX_COLUMN_WIDTH, PALETTE, REPEATS } from '@/lib/types';
 import { Icon } from '../Icon';
 import { Modal, Popover } from '../Popover';
 import { Avatar, AvatarStack, Cell, InlineText, LabelEditor } from '../cells';
@@ -15,6 +15,7 @@ import { toast } from '../api';
 import { openSteps } from './WaitsOn';
 import { dueColumn, itemState } from '@/lib/health';
 import type { ViewProps } from './BoardView';
+import { ColumnResizer, useSavedWidth } from './ColumnResizer';
 
 const DEFAULT_W: Record<string, number> = { status: 140, priority: 130, person: 110, date: 120, timeline: 190, text: 180, numbers: 110, checkbox: 90 };
 export const colWidth = (c: Column) => c.width ?? DEFAULT_W[c.type] ?? 140;
@@ -54,9 +55,14 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [clinicDlg, setClinicDlg] = useState(false);
   const [assignDlg, setAssignDlg] = useState(false);
-  // The task name takes what it needs up to 380px; spare width goes to the end of the row, not the name.
-  const grid = `6px 36px minmax(240px, 380px) ${cols.map((c) => `${colWidth(c)}px`).join(' ')} 48px 1fr`;
-  const style = { '--grid': grid } as CSSProperties;
+  // Spare width goes to the end of the row, not the name.
+  const table = useRef<HTMLDivElement>(null);
+  const [nameWidth, setNameWidth] = useSavedWidth('planascend.taskColumnWidth');
+  const style = {
+    '--grid': `6px 36px var(--name-w) ${cols.map((_, n) => `var(--col-${n})`).join(' ')} 48px 1fr`,
+    '--name-w': nameWidth ? `${nameWidth}px` : 'minmax(240px, 380px)',
+    ...Object.fromEntries(cols.map((c, n) => [`--col-${n}`, `${colWidth(c)}px`])),
+  } as CSSProperties;
 
   const sorted = useMemo(() => {
     if (!sort) return items;
@@ -119,7 +125,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                 aria-label={`${open ? 'Hide' : 'Show'} subtasks of ${i.name}`} title={open ? 'Hide subtasks' : 'Show and add subtasks'}
                 onClick={() => setExpanded((x) => ({ ...x, [i.id]: !open }))}><Icon name="chevron" size={13} /></button>
             ) : <span className="sub-elbow" aria-hidden="true" />}
-            <button className="task-name" onClick={() => openItem(i.id)} title={top ? 'Open task' : 'Open subtask'}>{i.name}</button>
+            <button className="task-name" onClick={() => openItem(i.id)} title={i.name}>{i.name}</button>
             <button className={`open-btn ${i.update_count ? 'has' : ''}`} onClick={() => openItem(i.id)} aria-label={`Open ${i.name}`} title="Open task">
               <Icon name="chat" size={15} />{i.update_count ? <span>{i.update_count}</span> : null}
             </button>
@@ -174,7 +180,7 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
-    <div className="table-view" style={style}>
+    <div className="table-view" style={style} ref={table}>
       {focused && items.length === 0 && !onlyGroups && <p className="muted page-pad">No tasks match. Clear &quot;Showing&quot; above to see every task.</p>}
       {data.groups.map((g) => {
         const all = sorted.filter((i) => i.group_id === g.id);
@@ -199,8 +205,9 @@ export function TableView({ b, items, openItem, onlyGroups, focused }: ViewProps
                     <button className="sort-btn" onClick={() => setSort(sort?.col === '__name' ? (sort.dir === 1 ? { col: '__name', dir: -1 } : null) : { col: '__name', dir: 1 })}>
                       Task{sort?.col === '__name' && (sort.dir === 1 ? ' ↑' : ' ↓')}
                     </button>
+                    <ColumnResizer label="the Task column" name="--name-w" box={table} texts=".task-name" pad={46} min={160} width={nameWidth} save={setNameWidth} />
                   </span>
-                  {cols.map((c) => <ColumnHeader key={c.id} col={c} b={b} sort={sort} setSort={setSort} />)}
+                  {cols.map((c, n) => <ColumnHeader key={c.id} col={c} n={n} table={table} b={b} sort={sort} setSort={setSort} />)}
                   <span className="cell add-col"><AddColumn b={b} /></span>
                 </div>
                 {ordered.map((i) => renderTask(i, g, 0))}
@@ -380,7 +387,7 @@ function PhaseOwner({ g, b }: { g: Group; b: ViewProps['b'] }) {
   );
 }
 
-function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b']; sort: Sort; setSort: (s: Sort) => void }) {
+function ColumnHeader({ col, n, table, b, sort, setSort }: { col: Column; n: number; table: RefObject<HTMLDivElement | null>; b: ViewProps['b']; sort: Sort; setSort: (s: Sort) => void }) {
   const { user: me } = useApp();
   const manage = canManageProject(me, b.data?.board.overview?.owner_id);
   const [el, setEl] = useState<HTMLElement | null>(null);
@@ -414,6 +421,8 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
       <InlineText value={col.title} onSave={(title) => { if (title !== col.title) save({ ...col, title }); }} />
       {sort?.col === col.id && <span className="muted">{sort.dir === 1 ? '↑' : '↓'}</span>}
       <button className="icon-btn col-menu" onClick={(e) => setEl(e.currentTarget)} aria-label={`${col.title} column menu`}><Icon name="dots" size={14} /></button>
+      {me.role !== 'viewer' && <ColumnResizer label={`the ${col.title} column`} name={`--col-${n}`} box={table} max={MAX_COLUMN_WIDTH} width={col.width ?? null}
+        texts={`.grid-row.item > .cell:nth-child(${n + 4}) :is(.cell-text, .cell-status)`} save={(w) => save({ ...col, width: w ?? undefined })} />}
       {el && (
         <Popover anchor={el} onClose={() => { setEl(null); setLabels(false); }} width={labels ? 300 : 210}>
           {labels ? <LabelEditor col={col} onSave={(nc) => { save(nc); setEl(null); setLabels(false); }} /> : (
@@ -433,7 +442,7 @@ function ColumnHeader({ col, b, sort, setSort }: { col: Column; b: ViewProps['b'
                   <input type="checkbox" checked={dueColumn(cols)?.id === col.id} onChange={(e) => b.setColumns(cols.map((x) => (x.type !== 'date' ? x : x.id === col.id ? { ...x, role: e.target.checked ? 'due' as const : undefined } : e.target.checked ? { ...x, role: undefined } : x)))} />Due date for reports
                 </label>
               )}
-              <label className="menu-field">Width<input type="range" min={80} max={400} step={10} value={colWidth(col)} onChange={(e) => save({ ...col, width: Number(e.target.value) })} /></label>
+              <label className="menu-field">Width<input type="range" min={80} max={MAX_COLUMN_WIDTH} step={10} value={colWidth(col)} onChange={(e) => save({ ...col, width: Number(e.target.value) })} /></label>
               <button onClick={() => move(-1)}><Icon name="chevron" className="flip" />Move left</button>
               <button onClick={() => move(1)}><Icon name="chevron" />Move right</button>
               {manage && <><hr />

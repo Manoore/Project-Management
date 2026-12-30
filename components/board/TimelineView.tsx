@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Item, Timeline } from '@/lib/types';
 import { addDays, diffDays, labelOf, MONTH_NAMES, parseDate, todayStr } from '../util';
 import type { ViewProps } from './BoardView';
+import { ColumnResizer, useSavedWidth } from './ColumnResizer';
 
 type DragState = { id: number; mode: 'move' | 'end' | 'start'; x: number; orig: Timeline; delta: number };
 
@@ -14,6 +15,8 @@ export function TimelineView({ b, items, openItem }: ViewProps) {
   const [colorBy, setColorBy] = useState<'group' | 'status'>('group');
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const [namesWidth, setNamesWidth] = useSavedWidth('planascend.timelineNamesWidth');
+  const ganttRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const col = cols.find((c) => c.id === colId) ?? cols[0];
   const dayW = zoom === 'week' ? 34 : 12;
@@ -95,16 +98,16 @@ export function TimelineView({ b, items, openItem }: ViewProps) {
         {cols.length > 1 && <label>Dates from <select value={col.id} onChange={(e) => setColId(e.target.value)}>{cols.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
         <span className="muted small push">Drag bars to reschedule{col.type === 'timeline' ? ', drag the ends to resize' : ''}.</span>
       </div>
-      <div className="gantt" onPointerMove={moveDrag} onPointerUp={endDrag}>
+      <div className="gantt" ref={ganttRef} style={{ '--names-w': namesWidth ? `${namesWidth}px` : undefined } as CSSProperties} onPointerMove={moveDrag} onPointerUp={endDrag}>
         <div className="gantt-names">
-          <div className="gantt-corner" />
+          <div className="gantt-corner"><ColumnResizer label="task names" name="--names-w" box={ganttRef} texts=".gantt-name" pad={30} min={120} width={namesWidth} save={setNamesWidth} /></div>
           {data.groups.map((g) => {
             const rows = items.filter((i) => i.group_id === g.id).sort((a, z) => a.position - z.position);
             if (!rows.length) return null;
             return (
               <div key={g.id}>
                 <div className="gantt-group" style={{ color: g.color }}>{g.title}</div>
-                {rows.map((i) => <button key={i.id} className="gantt-name" onClick={() => openItem(i.id)}>{i.name}</button>)}
+                {rows.map((i) => <button key={i.id} className="gantt-name" title={i.name} onClick={() => openItem(i.id)}>{i.name}</button>)}
               </div>
             );
           })}
