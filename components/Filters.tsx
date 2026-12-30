@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
+import { SHOW_GOALS } from '@/lib/features';
 import { useApp } from './Shell';
 
 /** The company-wide filters. A choice made on one page carries to the next for the rest of the visit. */
@@ -11,7 +12,8 @@ const listeners = new Set<(f: Filters) => void>();
 
 function read(): Filters {
   if (typeof window === 'undefined') return EMPTY;
-  try { return { ...EMPTY, ...JSON.parse(sessionStorage.getItem(KEY) || '{}') }; } catch { return EMPTY; }
+  // While goals are hidden, one picked before must not narrow a page unseen.
+  try { return { ...EMPTY, ...JSON.parse(sessionStorage.getItem(KEY) || '{}'), ...(SHOW_GOALS ? {} : { goal: '' }) }; } catch { return EMPTY; }
 }
 
 export function useFilters(): [Filters, (patch: Partial<Filters>) => void, () => void] {
@@ -100,7 +102,7 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
   return (
     <div className="filter-bar no-print" role="group" aria-label="Filters">
       {children}
-      {show.includes('goal') && pick('goal', 'Goal', 'All goals', goalList)}
+      {SHOW_GOALS && show.includes('goal') && pick('goal', 'Goal', 'All goals', goalList)}
       {show.includes('department') && pick('department', 'Department', 'All departments', deptList)}
       {show.includes('region') && pick('region', 'Region', 'All regions', regions)}
       {show.includes('location') && pick('location', 'Clinic', 'All clinics', clinics)}

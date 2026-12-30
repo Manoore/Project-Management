@@ -44,7 +44,7 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
           </select>
         </label>
         {!choices.length && <p className="small">{EMPTY_LIST}</p>}
-        <p className="muted small">The project is listed under its department in the sidebar. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
+        <p className="muted small">The project is listed under its department in the sidebar. You can fill in the owner and dates on the project&apos;s Overview next.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy || !name.trim() || !ws}>{busy ? 'Creating…' : 'Create project'}</button>
       </form>

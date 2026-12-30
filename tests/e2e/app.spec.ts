@@ -277,19 +277,18 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
 
-  // Admin sets the company goals that projects line up under
+  // The admin's lists have departments and no company goals
   await page.goto('/admin?tab=lists');
-  await page.getByLabel('New company goals').fill('Patient experience');
-  await page.getByLabel('New company goals').press('Enter');
-  await expect(page.locator('.chip-list li', { hasText: 'Patient experience' })).toBeVisible();
+  await expect(page.getByLabel('New departments')).toBeVisible();
+  await expect(page.getByLabel('New company goals')).toHaveCount(0);
 
   // Project overview: details, health worked out from tasks, and a success measure
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.ov-health .health-pill')).toBeVisible();
   await expect(page.locator('.ov-stat', { hasText: 'Hours planned' })).toBeVisible();
-  // Goal and department are dropdowns from the admin's lists
-  await page.locator('.ov-card label', { hasText: 'Company goal' }).locator('select').selectOption('Patient experience');
+  // Department is a dropdown from the admin's list, and there is no company goal
+  await expect(page.locator('.ov-card label', { hasText: 'Company goal' })).toHaveCount(0);
   await expect(page.locator('.ov-card label', { hasText: 'Department' }).locator('select')).toBeVisible();
   // Phases: rename one in place, add another, and open a phase's tasks
   const phases = page.locator('.ov-phases li');
@@ -569,7 +568,7 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
 
   // Dropdown lists hold every choice list, including default status options
   await page.goto('/admin?tab=lists');
-  await expect(page.locator('.chip-list li', { hasText: 'Awareness of services' })).toBeVisible();
+  await expect(page.locator('.chip-list li', { hasText: 'Marketing' }).first()).toBeVisible();
   await expect(page.locator('.loc-table tr', { hasText: 'Lakeside' })).toBeVisible();
   const opt = page.getByLabel('Status options for new projects option 1');
   await opt.fill('To do');
@@ -926,6 +925,8 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByRole('link', { name: 'CEO / COO report' })).toHaveCount(0);
   await page.goto('/report');
   await expect(page.locator('.report-block').first()).toContainText('active');
+  await expect(page.locator('.report-block').first()).toContainText(/Operations: \d+ of \d+ on track/);
+  await expect(page.getByLabel('Goal', { exact: true })).toHaveCount(0);
   await expect(page.locator('.report')).toContainText('Hospitality standard');
 
   // Dashboards: a card per dashboard with what it covers; picking one opens it underneath
@@ -1058,7 +1059,7 @@ test('import a project from an Excel project sheet', async ({ page }) => {
   await expect(weekly.filter({ hasNotText: 'Jan 8, 2027' })).toHaveCount(1);
 });
 
-test('reporting line, company goal owners, phase owners and My org', async ({ page }) => {
+test('reporting line, phase owners and My org', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
   await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');

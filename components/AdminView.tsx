@@ -9,7 +9,7 @@ import { askDepartment } from './departments';
 import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
-import { FEATURES } from '@/lib/features';
+import { FEATURES, SHOW_GOALS } from '@/lib/features';
 import { AutomationsDialog, describe } from './board/Automations';
 import { relTime } from './util';
 import { isBlockedLabel } from '@/lib/health';
@@ -438,7 +438,7 @@ function DemoCard() {
   return (
     <div className="admin-card">
       <h3>Demo company</h3>
-      <p className="muted small">Fills PlanAscend with a realistic made-up company: 5 projects under 3 goals, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
+      <p className="muted small">Fills PlanAscend with a realistic made-up company: 5 projects, 10 people in 6 departments with weekly hours, 12 locations in 4 regions, success measures, handoffs, a rollout grid, monthly scores and a quarterly review. Demo people can't sign in. Loading again replaces the earlier demo.</p>
       <div className="row gap">
         <button className="btn primary" disabled={busy} onClick={() => run('POST')}>{has ? 'Reload demo data' : 'Load demo data'}</button>
         {has && <button className="btn danger" disabled={busy} onClick={() => run('DELETE')}>Remove demo data</button>}
@@ -621,8 +621,8 @@ function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>
   return (
     <section className="admin-cards">
       <p className="muted small">Every choice list people pick from across PlanAscend. Changes apply right away.</p>
-      <ListCard title="Company goals" hint="Every project names the goal it serves. The CEO / COO report groups projects by these goals."
-        items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
+      {SHOW_GOALS && <ListCard title="Company goals" hint="Every project names the goal it serves. The CEO / COO report groups projects by these goals."
+        items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />}
       <ListCard title="Departments" hint="The departments that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
       <LocationsCard items={data.settings.locations} onSave={(locations) => save({ locations })} onRename={rename}

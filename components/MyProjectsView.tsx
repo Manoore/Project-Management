@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { SHOW_GOALS } from '@/lib/features';
 import { NO_GOAL, type MyProject } from '@/lib/company';
 import { HEALTH } from '@/lib/health';
 import { api } from './api';
@@ -71,7 +72,7 @@ export function MyProjectsView() {
                 <tr key={p.id}>
                   <td>
                     <Link href={`/boards/${p.id}?view=overview`} className="co-name">{p.name}</Link>
-                    <span className="muted small">{[p.owned && !org ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.workspace, p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
+                    <span className="muted small">{[p.owned && !org ? 'You own it' : p.owner && `Owner: ${p.owner}`, p.workspace, !SHOW_GOALS || p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
                   </td>
                   <td><HealthPill status={p.health.status} />{p.health.reasons[0] && <span className="muted small co-reason">{p.health.reasons[0]}</span>}</td>
                   <td>

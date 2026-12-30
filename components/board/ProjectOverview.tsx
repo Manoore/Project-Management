@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Scorecard } from '@/lib/scorecards';
 import { api } from '../api';
-import { hasFeature } from '@/lib/features';
+import { hasFeature, SHOW_GOALS } from '@/lib/features';
 import { MEASURE_SOURCES } from '@/lib/types';
 import type { Measure, MeasureFrequency, MeasureSource, Overview } from '@/lib/types';
 import { HEALTH, itemState, projectHealth } from '@/lib/health';
@@ -76,9 +76,9 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
         <section className="ov-card">
           <h3><Icon name="flag" size={15} />Project details</h3>
           <fieldset className="idea-form" disabled={readOnly}>
-            <label className="span2">Company goal
+            {SHOW_GOALS && <label className="span2">Company goal
               <ListSelect value={ov.goal} options={goals} empty="Which company goal does this serve?" onChange={(goal) => save({ goal })} />
-            </label>
+            </label>}
             <label>Department
               <ListSelect value={ov.department} options={departments} empty="Pick the department that runs it" onChange={async (department) => { if (await save({ department })) reload(); }} />
             </label>
@@ -147,8 +147,8 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
           </div>
         </section>
       )}
-      {user.role === 'admin' && (!goals.length || !departments.length) && (
-        <p className="muted small">Tip: set the company goals and departments people pick from in Admin → Dropdown lists.</p>
+      {user.role === 'admin' && ((SHOW_GOALS && !goals.length) || !departments.length) && (
+        <p className="muted small">Tip: set the {SHOW_GOALS && 'company goals and '}departments people pick from in Admin → Dropdown lists.</p>
       )}
     </div>
   );
