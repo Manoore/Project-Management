@@ -272,6 +272,13 @@ CREATE TABLE IF NOT EXISTS wm_audit (
   id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, user_name TEXT NOT NULL DEFAULT '',
   action TEXT NOT NULL, detail TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE INDEX IF NOT EXISTS wm_audit_time ON wm_audit(created_at DESC);
+-- The projects and departments each person starred, for their own sidebar.
+CREATE TABLE IF NOT EXISTS wm_favorites (
+  user_id INTEGER NOT NULL REFERENCES wm_users(id) ON DELETE CASCADE,
+  board_id INTEGER REFERENCES wm_boards(id) ON DELETE CASCADE,
+  workspace_id INTEGER REFERENCES wm_workspaces(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (num_nonnulls(board_id, workspace_id) = 1), UNIQUE (user_id, board_id), UNIQUE (user_id, workspace_id));
 
 -- Departments were typed straight into the sidebar before every dropdown used the company's list: put them on that list,
 -- after any already there. Leaves out the demo and the starter "General". Runs once, so one an admin removes stays removed.

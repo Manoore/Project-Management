@@ -594,12 +594,12 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await expect(page.getByRole('heading', { name: 'Company view' })).toBeVisible();
 
   // Filters: region narrows the Company view, and the choice carries to other pages
-  await page.getByLabel('Region').selectOption('West');
+  await page.getByLabel('Region', { exact: true }).selectOption('West');
   await expect(page.locator('.co-name', { hasText: 'Free blood pressure checks' })).toBeVisible();
   await expect(page.locator('.co-name', { hasText: 'Standardize clinic signage' })).toHaveCount(0);
-  await page.getByLabel('Clinic').selectOption('Elm Grove');
+  await page.getByLabel('Clinic', { exact: true }).selectOption('Elm Grove');
   await page.getByRole('link', { name: 'Scorecards' }).click();
-  await expect(page.getByLabel('Clinic')).toHaveValue('Elm Grove');
+  await expect(page.getByLabel('Clinic', { exact: true })).toHaveValue('Elm Grove');
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Hospitality standard' });
   await expect(page.locator('.score-loc', { hasText: 'Elm Grove' })).toBeVisible();
   await expect(page.locator('.score-region', { hasText: 'North' })).toHaveCount(0);
@@ -1282,6 +1282,8 @@ test('projects limited by department: every way in is closed, own work stays ope
   expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
   await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [person]: [] } } });
   expect(await code(mia, 'get', `/boards/${audit}`)).toBe(403);
+  // Starring it doesn't open the way to a closed project
+  expect(await code(mia, 'patch', '/me', { favorite: { kind: 'board', id: audit, on: true } })).toBe(403);
   // So does owning a phase
   await owner.request.patch(`/api/groups/${task.group_id}`, { data: { owner_id: miaId } });
   expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
@@ -1368,4 +1370,37 @@ test('viewers can look but not change', async ({ page }) => {
   await expect(page.locator('.ov-card label', { hasText: 'Department' }).locator('select')).toHaveValue('New sites');
   await expect(page.getByText('Project owner')).toBeVisible();
   await expect(page.getByText('Sponsor', { exact: true })).toHaveCount(0);
+});
+
+test('favorites: star projects and departments, each person their own', async ({ page, browser }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(`ada-${stamp}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill('correct-horse-42');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('/');
+  const fav = page.getByRole('region', { name: 'Favorites' });
+  await expect(fav).toContainText('Click the star');
+  const me = await (await page.request.get('/api/me')).json();
+  const ws = me.workspaces.find((w: { boards: unknown[] }) => w.boards.length) as { id: number; name: string; boards: { id: number; name: string }[] };
+  const project = ws.boards[0];
+  const inList = (label: string) => page.locator('.ws').getByRole('button', { name: label, exact: true });
+  await inList(`Add ${project.name} to favorites`).click();
+  await inList(`Add ${ws.name} to favorites`).click();
+  // They are still there after a reload; the department opens to its projects
+  await expect.poll(async () => (await (await page.request.get('/api/me')).json()).favorites).toEqual({ boards: [project.id], workspaces: [ws.id] });
+  await page.reload();
+  await expect(fav.getByRole('link', { name: project.name, exact: true })).toHaveCount(1);
+  await fav.getByRole('button', { name: ws.name, exact: true }).click();
+  await expect(fav.getByRole('link', { name: project.name, exact: true })).toHaveCount(2);
+  await fav.getByRole('link', { name: project.name, exact: true }).last().click();
+  await page.waitForURL(`/boards/${project.id}`);
+  // The star at the top of the project takes it off again
+  await page.locator('.board-head').getByRole('button', { name: `Remove ${project.name} from favorites` }).click();
+  await expect(fav.getByRole('link', { name: project.name, exact: true })).toHaveCount(1);
+  // Nobody else sees them, and a made-up project is ignored
+  const other = await browser.newPage();
+  await other.request.post('/api/auth/signup', { data: { name: 'Fay Fan', email: `fay-${stamp}@example.com`, password: 'correct-horse-42' } });
+  await other.request.patch('/api/me', { data: { favorite: { kind: 'board', id: 99999999, on: true } } });
+  expect((await (await other.request.get('/api/me')).json()).favorites).toEqual({ boards: [], workspaces: [] });
+  await other.close();
 });

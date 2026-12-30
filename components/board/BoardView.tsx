@@ -7,7 +7,7 @@ import { api, attempt } from '../api';
 import { Icon } from '../Icon';
 import { Popover } from '../Popover';
 import { Avatar, InlineText, LabelPill } from '../cells';
-import { useApp } from '../Shell';
+import { FavoriteStar, useApp } from '../Shell';
 import { useBoard, type BoardApi } from './useBoard';
 import { TableView } from './TableView';
 import { KanbanView } from './KanbanView';
@@ -123,6 +123,7 @@ export function BoardView({ id }: { id: number }) {
         <div className="board-title-row">
           <h1><InlineText value={data.board.name} onSave={async (name) => { await b.saveBoard({ name }); reload(); }} /></h1>
           <div className="row gap">
+            <FavoriteStar kind="board" id={data.board.id} name={data.board.name} />
             {user.role === 'admin' && <button className="btn" onClick={() => setShowAuto(true)}><Icon name="bolt" />Automate{data.automations.length ? ` / ${data.automations.length}` : ''}</button>}
             <button className="icon-btn" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="Board menu"><Icon name="dots" /></button>
           </div>
