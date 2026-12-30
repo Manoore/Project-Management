@@ -225,6 +225,11 @@ test('admin page, clickable dashboard reports, and ideas to projects', async ({ 
 
   // Roles & features: a view-only role without Scorecards, given to Ben
   await page.getByRole('button', { name: 'Roles', exact: true }).click();
+  // A role of your own can't be called Admin, so there is only ever one Admin to pick
+  await page.getByLabel('New role name').fill('admin');
+  await page.getByRole('button', { name: 'Add role' }).click();
+  await expect(page.getByText('Pick another name for your own role.')).toBeVisible();
+  await expect(page.locator('.roles-table .inline-text', { hasText: /^admin$/i })).toHaveCount(0);
   await page.getByLabel('New role name').fill('Clinic manager');
   await page.getByRole('button', { name: 'Add role' }).click();
   await page.getByLabel('Edit level for Clinic manager').selectOption('viewer');

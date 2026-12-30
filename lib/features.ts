@@ -23,6 +23,10 @@ export function hasFeature(user: Pick<User, 'role' | 'features' | 'off'>, ...any
   return on.some((f) => user.features!.includes(f));
 }
 
+/** Admin, Member and Viewer are always there, so a role of your own can't take one of their names and look like it. */
+export const isBuiltInRole = (name: string) => ['admin', 'member', 'viewer'].includes(name.trim().toLowerCase());
+export const BUILT_IN_ROLE = 'Admin, Member and Viewer are already there for everyone. Pick another name for your own role.';
+
 export function cleanFeatures(input: unknown): Feature[] {
   return Array.isArray(input) ? FEATURE_IDS.filter((f) => input.includes(f)) : [];
 }

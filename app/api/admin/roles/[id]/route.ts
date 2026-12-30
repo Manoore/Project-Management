@@ -1,6 +1,6 @@
 import { q, tx } from '@/lib/db';
 import { body, id, json, requireAdmin, route, text, HttpError } from '@/lib/api';
-import { cleanFeatures } from '@/lib/features';
+import { BUILT_IN_ROLE, cleanFeatures, isBuiltInRole } from '@/lib/features';
 
 export const PATCH = route(async (req, user, p) => {
   requireAdmin(user);
@@ -10,6 +10,7 @@ export const PATCH = route(async (req, user, p) => {
     const cur = (await c.query('SELECT id FROM wm_roles WHERE id = $1 FOR UPDATE', [rid])).rows[0];
     if (!cur) throw new HttpError(404, 'Role not found');
     if (b.name !== undefined) {
+      if (isBuiltInRole(text(b.name, 'Role name', 60))) throw new HttpError(400, BUILT_IN_ROLE);
       const clash = (await c.query('SELECT 1 FROM wm_roles WHERE name = $1 AND id <> $2', [text(b.name, 'Role name', 60), rid])).rowCount;
       if (clash) throw new HttpError(409, 'A role with that name already exists');
       await c.query('UPDATE wm_roles SET name = $1 WHERE id = $2', [text(b.name, 'Role name', 60), rid]);
