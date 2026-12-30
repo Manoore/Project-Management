@@ -11,7 +11,7 @@ export const POST = route(async (req) => {
   const name = departments.find((d) => d.trim().toLowerCase() === asked.toLowerCase());
   if (departments.length && !name) throw new HttpError(400, `"${asked}" is not on the department list. An admin can add it in Admin → Dropdown lists.`);
   // One that is already there is reused, so picking a department twice never makes two of it.
-  const [there] = await q('SELECT id FROM wm_workspaces WHERE lower(btrim(name)) = lower($1) ORDER BY id LIMIT 1', [name ?? asked]);
+  const [there] = await q('SELECT id FROM wm_workspaces WHERE lower(btrim(name)) = lower($1) ORDER BY is_demo, id LIMIT 1', [name ?? asked]);
   if (there) return json(there);
   const [w] = await q('INSERT INTO wm_workspaces (name, color, position) VALUES ($1, $2, (SELECT COALESCE(MAX(position),0)+1 FROM wm_workspaces)) RETURNING id',
     [name ?? asked, PALETTE[Math.floor(Math.random() * 11)]]);

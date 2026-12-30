@@ -28,7 +28,7 @@ export function HealthPill({ status }: { status: keyof typeof HEALTH }) {
 
 /** The project's details, health and success measures, above its task list. */
 export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardApi; readOnly: boolean; onFocus: (f: Focus) => void; onDelete: () => void }) {
-  const { users, userById, goals, departments, user, locations } = useApp();
+  const { users, userById, goals, departments, user, locations, reload } = useApp();
   const [editing, setEditing] = useState<Measure | null>(null);
   const data = b.data!;
   const ov = data.board.overview;
@@ -80,7 +80,7 @@ export function ProjectOverview({ b, readOnly, onFocus, onDelete }: { b: BoardAp
               <ListSelect value={ov.goal} options={goals} empty="Which company goal does this serve?" onChange={(goal) => save({ goal })} />
             </label>
             <label>Department
-              <ListSelect value={ov.department} options={departments} empty="Pick the department that runs it" onChange={(department) => save({ department })} />
+              <ListSelect value={ov.department} options={departments} empty="Pick the department that runs it" onChange={async (department) => { if (await save({ department })) reload(); }} />
             </label>
             {person('owner_id', 'Project owner')}
             <label>Start<input type="date" value={ov.start} onChange={(e) => save({ start: e.target.value })} /></label>
