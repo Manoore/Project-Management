@@ -152,6 +152,8 @@ export interface CompanyRules {
 export const DEFAULT_RULES: CompanyRules = { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 };
 export interface BoardSummary { id: number; workspace_id: number; name: string; position: number }
 export interface Board extends BoardSummary { description: string; columns: Column[]; overview: Overview }
+/** What a person starred, oldest first. */
+export interface Favorites { boards: number[]; workspaces: number[] }
 export interface DashboardSummary { id: number; workspace_id: number; name: string }
 export interface Workspace { id: number; name: string; color: string; boards: BoardSummary[]; dashboards: DashboardSummary[] }
 

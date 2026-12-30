@@ -3,7 +3,7 @@ import { askConfirm, askText, DialogHost } from './dialogs';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { EmailPref, HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
+import type { EmailPref, Favorites, HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
 import { canOpenHandoffs } from '@/lib/handoff-access';
 import { hasFeature } from '@/lib/features';
 import { askDepartment } from './departments';
@@ -16,9 +16,13 @@ import { ChangePasswordDialog, ClaimAdminDialog, EmailPrefDialog } from './Accou
 import { setCompanyTimeZone } from '@/lib/health';
 import { NewProjectDialog } from './NewProjectDialog';
 
+const FAVORITE_LIST = { board: 'boards', workspace: 'workspaces' } as const;
+
 interface AppState {
-  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean;
+  user: User; users: User[]; userById: Map<number, User>; workspaces: Workspace[]; favorites: Favorites; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean;
   reload: () => Promise<void>;
+  /** Stars or unstars a project or department for the signed-in person. */
+  setFavorite: (kind: keyof typeof FAVORITE_LIST, id: number, on: boolean) => Promise<void>;
 }
 const AppCtx = createContext<AppState | null>(null);
 export function useApp() {
@@ -27,7 +31,7 @@ export function useApp() {
   return v;
 }
 
-type Me = { user: User; users: User[]; workspaces: Workspace[]; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; timeZone: string; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
+type Me = { user: User; users: User[]; workspaces: Workspace[]; favorites: Favorites; unread: number; orgName: string; goals: string[]; departments: string[]; locations: Location[]; regionManagers?: Record<string, number>; statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess; timeZone: string; adminSetup?: boolean; emailDefault?: EmailPref; mail?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -43,9 +47,15 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { const t = setInterval(reload, 60000); return () => clearInterval(t); }, [reload]);
 
+  const setFavorite = useCallback(async (kind: keyof typeof FAVORITE_LIST, id: number, on: boolean) => {
+    const list = FAVORITE_LIST[kind];
+    setMe((m) => m && ({ ...m, favorites: { ...m.favorites, [list]: [...m.favorites[list].filter((x) => x !== id), ...(on ? [id] : [])] } }));
+    if (!await attempt(api('/me', 'PATCH', { favorite: { kind, id, on } }))) await reload();
+  }, [reload]);
+
   const value = useMemo<AppState | null>(() => me && ({
-    ...me, userById: new Map(me.users.map((u) => [u.id, u])), reload,
-  }), [me, reload]);
+    ...me, userById: new Map(me.users.map((u) => [u.id, u])), reload, setFavorite,
+  }), [me, reload, setFavorite]);
 
   if (!value) {
     return <div className="center-screen">{error ? <p>{error} <button className="btn" onClick={reload}>Retry</button></p> : <div className="spinner" />}</div>;
@@ -62,12 +72,22 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** The star that adds a project or department to the person's favorites, or takes it off. */
+export function FavoriteStar({ kind, id, name, className = '' }: { kind: keyof typeof FAVORITE_LIST; id: number; name: string; className?: string }) {
+  const { favorites, setFavorite } = useApp();
+  const on = favorites[FAVORITE_LIST[kind]].includes(id);
+  const label = on ? `Remove ${name} from favorites` : `Add ${name} to favorites`;
+  return <button type="button" className={`icon-btn fav-star ${on ? 'on' : ''} ${className}`} aria-label={label} aria-pressed={on} title={on ? 'Remove from favorites' : 'Add to favorites'}
+    onClick={() => setFavorite(kind, id, !on)}><Icon name="star" size={15} /></button>;
+}
+
 function Sidebar() {
-  const { user, users, workspaces, departments, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
+  const { user, users, workspaces, favorites, departments, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
   const [dialog, setDialog] = useState<'password' | 'admin' | 'email' | null>(null);
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [openFav, setOpenFav] = useState<Record<number, boolean>>({});
   const [bellEl, setBellEl] = useState<HTMLElement | null>(null);
   const [addEl, setAddEl] = useState<{ el: HTMLElement; ws: number } | null>(null);
   const [userEl, setUserEl] = useState<HTMLElement | null>(null);
@@ -97,6 +117,17 @@ function Sidebar() {
     router.push('/');
   };
 
+  // Starred things this person can still open: departments first, then projects, each in the order they were starred.
+  const favDepartments = favorites.workspaces.flatMap((id) => workspaces.find((w) => w.id === id) ?? []);
+  const allBoards = workspaces.flatMap((w) => w.boards);
+  const favBoards = favorites.boards.flatMap((id) => allBoards.find((b) => b.id === id) ?? []);
+  const boardLink = (b: { id: number; name: string }) => (
+    <div key={b.id} className="ws-item">
+      <Link href={`/boards/${b.id}`} className={path === `/boards/${b.id}` ? 'active' : ''}><Icon name="board" size={15} />{b.name}</Link>
+      <FavoriteStar kind="board" id={b.id} name={b.name} />
+    </div>
+  );
+
   const f = filter.trim().toLowerCase();
   return (
     <aside className="sidebar">
@@ -122,6 +153,24 @@ function Sidebar() {
       </nav>
       {bellEl && <Popover anchor={bellEl} onClose={() => setBellEl(null)} width={360}><Inbox onDone={() => setBellEl(null)} /></Popover>}
       <div className="side-section">
+        <section className="favorites" aria-label="Favorites">
+          <div className="side-head"><span>Favorites</span></div>
+          {favDepartments.map((w) => (
+            <div key={w.id}>
+              <div className="ws-row">
+                <button className="ws-toggle" aria-expanded={!!openFav[w.id]} onClick={() => setOpenFav({ ...openFav, [w.id]: !openFav[w.id] })}>
+                  <span className="ws-mark" aria-hidden="true" style={{ background: w.color }}>{w.name[0]?.toUpperCase()}</span>
+                  <span className="fav-name">{w.name}</span>
+                  <Icon name={openFav[w.id] ? 'down' : 'chevron'} size={14} />
+                </button>
+                <FavoriteStar kind="workspace" id={w.id} name={w.name} />
+              </div>
+              {openFav[w.id] && <div className="fav-items nested">{w.boards.map(boardLink)}{!w.boards.length && <p className="muted small pad">No projects yet</p>}</div>}
+            </div>
+          ))}
+          {favBoards.length > 0 && <div className="fav-items">{favBoards.map(boardLink)}</div>}
+          {!favDepartments.length && !favBoards.length && <p className="muted small fav-hint">Click the star next to a project or department to keep it here.</p>}
+        </section>
         <div className="side-head"><span>Departments</span><button className="icon-btn" title="Add department" onClick={() => addDepartment()}><Icon name="plus" /></button></div>
         <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a project" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {workspaces.map((w) => {
@@ -132,17 +181,16 @@ function Sidebar() {
             <div key={w.id} className="ws">
               <div className="ws-row">
                 <button className="ws-toggle" onClick={() => setOpen({ ...open, [w.id]: !isOpen })}>
-                  <span className="ws-mark" style={{ background: w.color }}>{w.name[0]?.toUpperCase()}</span>
+                  <span className="ws-mark" aria-hidden="true" style={{ background: w.color }}>{w.name[0]?.toUpperCase()}</span>
                   <span className="ws-name">{w.name}</span>
                   <Icon name={isOpen ? 'down' : 'chevron'} size={14} />
                 </button>
+                <FavoriteStar kind="workspace" id={w.id} name={w.name} />
                 <button className="icon-btn" title="Add to department" onClick={(e) => setAddEl({ el: e.currentTarget, ws: w.id })}><Icon name="plus" /></button>
               </div>
               {isOpen && (
                 <div className="ws-items">
-                  {boards.map((b) => (
-                    <Link key={b.id} href={`/boards/${b.id}`} className={path === `/boards/${b.id}` ? 'active' : ''}><Icon name="board" size={15} />{b.name}</Link>
-                  ))}
+                  {boards.map(boardLink)}
                   {dashes.map((d) => (
                     <Link key={`d${d.id}`} href={`/dashboards/${d.id}`} className={path === `/dashboards/${d.id}` ? 'active' : ''}><Icon name="dashboard" size={15} />{d.name}</Link>
                   ))}

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { NO_GOAL, totalsOf, type CompanyData } from '@/lib/company';
+import { SHOW_GOALS } from '@/lib/features';
 import type { Scorecard } from '@/lib/scorecards';
 import type { WorkloadData } from '@/lib/workload';
 import type { CompanyRules, Handoff, Review } from '@/lib/types';
@@ -19,7 +20,7 @@ type All = {
 
 /** One page for leadership, live any time and printable. */
 export function ReportView() {
-  const { orgName } = useApp();
+  const { orgName, departments } = useApp();
   const [d, setD] = useState<All | null>(null);
   const [error, setError] = useState('');
   const [places, setPlaces, clearPlaces] = useFilters();
@@ -45,6 +46,10 @@ export function ReportView() {
     .map((g) => ({ ...g, projects: g.projects.filter((p) => projectMatches({ ...p, goal: p.goal === NO_GOAL ? '' : p.goal }, places, regionOf)) }))
     .filter((g) => g.projects.length);
   const projects = goals.flatMap((g) => g.projects);
+  // By goal while goals are shown, otherwise by department in the order of the company's list, with "No department" last.
+  const groups = SHOW_GOALS ? goals : [...new Set([...departments, ...projects.map((p) => p.department).sort()])].filter(Boolean).concat('')
+    .map((name) => ({ name: name || 'No department', projects: projects.filter((p) => p.department === name) }))
+    .filter((g) => g.projects.some((p) => p.health.status !== 'done'));
   const ids = new Set(projects.map((p) => p.id));
   const today = todayStr();
   const t = narrowed ? totalsOf(projects, goals.filter((g) => g.name !== NO_GOAL).length) : d.company.totals;
@@ -84,7 +89,7 @@ export function ReportView() {
         <h2>1 · Are the projects doing what we wanted?</h2>
         <dl className="report-dl">
           <dt>Projects</dt><dd>{t.active} active: <b className="ok">{t.on_track} on track</b>, <b className="warn">{t.at_risk} at risk</b>, <b className="bad">{t.behind} behind</b></dd>
-          <dt>By goal</dt><dd>{goals.length === 0 ? 'No projects match these filters.' : goals.map((g) => {
+          <dt>{SHOW_GOALS ? 'By goal' : 'By department'}</dt><dd>{groups.length === 0 ? (projects.length ? 'No active projects.' : 'No projects match these filters.') : groups.map((g) => {
             const active = g.projects.filter((p) => p.health.status !== 'done');
             return <span key={g.name} className="block">{g.name}: {active.filter((p) => p.health.status === 'on_track').length} of {active.length} on track</span>;
           })}</dd>
