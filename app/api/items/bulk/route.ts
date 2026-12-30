@@ -1,3 +1,4 @@
+import { boardsOfItems, requireBoards } from '@/lib/access';
 import { q, tx } from '@/lib/db';
 import { body, id, json, route, HttpError } from '@/lib/api';
 import { BULK_DELETE_LIMIT, canManageProject } from '@/lib/permissions';
@@ -10,6 +11,7 @@ export const POST = route(async (req, user) => {
   const b = await body(req);
   if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 500) throw new HttpError(400, 'Select some tasks');
   const ids = b.ids.map(id);
+  if (user.limited) await requireBoards(user, await boardsOfItems(ids));
   if (b.action === 'delete') {
     if (ids.length > BULK_DELETE_LIMIT) {
       // Deleting many tasks at once is the owner's or an admin's call, in every project they span.

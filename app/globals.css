@@ -472,6 +472,7 @@ code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; }
 .admin-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .admin-card h3 { font-size: 15px; }
 .admin-card p { margin: 0; }
+.dept-limit { margin: 0 0 14px; }
 .grow { flex: 1; }
 .drill-list { list-style: none; margin: 0; padding: 0; }
 .drill-list li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line-2); }

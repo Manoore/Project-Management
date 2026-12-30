@@ -259,7 +259,7 @@ export async function createBoardShell(c: PoolClient, workspaceId: number, name:
   return b.rows[0].id;
 }
 
-export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false) {
+export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false, department = '') {
   const status = defaultColumn('status');
   if (!sample) {
     // New boards use the company's own status options from Admin → Lists.
@@ -281,7 +281,7 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   const b = await c.query<{ id: number }>(
     'INSERT INTO wm_boards (workspace_id, name, columns, position, overview) VALUES ($1, $2, $3, $4, $5) RETURNING id',
     // Whoever creates a project owns it until they hand it on.
-    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p, JSON.stringify({ owner_id: userId })]);
+    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p, JSON.stringify({ owner_id: userId, ...(department ? { department } : {}) })]);
   const boardId = b.rows[0].id;
   const groupTitles = sample ? ['This sprint', 'Next up', 'Completed'] : ['To do', 'Later'];
   const groups: number[] = [];

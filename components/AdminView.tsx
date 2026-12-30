@@ -16,7 +16,7 @@ import { isBlockedLabel } from '@/lib/health';
 type AdminUser = User & { created_at: string; last_sign_in: string | null };
 type AdminWorkspace = { id: number; name: string; color: string; boards: number; items: number };
 type AdminAutomation = Automation & { board_name: string; columns: Board['columns']; groups: Pick<Group, 'id' | 'title'>[] | null };
-type Data = { settings: Settings; roles: CustomRole[]; users: AdminUser[]; workspaces: AdminWorkspace[]; automations: AdminAutomation[]; mail: boolean; signupEnvLocked: boolean };
+type Data = { settings: Settings; roles: CustomRole[]; users: AdminUser[]; workspaces: AdminWorkspace[]; automations: AdminAutomation[]; unplaced: { id: number; name: string }[]; mail: boolean; signupEnvLocked: boolean };
 
 const TABS = [
   { id: 'members', name: 'Members', icon: 'person' },
@@ -58,12 +58,12 @@ export function AdminView() {
 
   const saveSettings = async (patch: Partial<Settings>) => {
     const s = await attempt(api<Settings>('/admin/settings', 'PATCH', patch));
-    if (s) { setData({ ...data, settings: s }); toast('Settings saved'); reload(); }
+    if (s) { setData((d) => d && { ...d, settings: s }); toast('Settings saved'); reload(); }
   };
   const renamePlace = async (kind: 'clinic' | 'region', from: string, to: string) => {
     const r = await attempt(api<{ locations: Location[]; regionManagers: Record<string, number> }>('/admin/locations', 'POST', { kind, from, to }));
     if (r) {
-      setData({ ...data, settings: { ...data.settings, locations: r.locations, regionManagers: r.regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
+      setData((d) => d && { ...d, settings: { ...d.settings, locations: r.locations, regionManagers: r.regionManagers } }); toast(`${kind === 'clinic' ? 'Clinic' : 'Region'} renamed everywhere`); reload(); }
   };
 
   return (
@@ -74,7 +74,7 @@ export function AdminView() {
         {TABS.map((t) => <button key={t.id} className={tab === t.id ? 'tab active' : 'tab'} onClick={() => setTab(t.id)}><Icon name={t.icon} size={15} />{t.name}</button>)}
       </div>
       <div className="admin-body">
-        {tab === 'members' && <Members data={data} reload={load} />}
+        {tab === 'members' && <Members data={data} reload={load} save={saveSettings} />}
         {tab === 'roles' && <><PagesOff data={data} save={saveSettings} /><Roles data={data} reload={async () => { await load(); await reload(); }} /></>}
         {tab === 'access' && <Access data={data} save={saveSettings} />}
         {tab === 'workspaces' && <Workspaces data={data} reload={async () => { await load(); await reload(); }} />}
@@ -89,7 +89,7 @@ export function AdminView() {
   );
 }
 
-function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+function Members({ data, reload, save }: { data: Data; reload: () => Promise<void>; save: (p: Partial<Settings>) => void }) {
   const { user: me, reload: reloadApp } = useApp();
   const [links, setLinks] = useState<Record<number, string>>({});
   const [q, setQ] = useState('');
@@ -117,6 +117,12 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
       toast(m ? `${u.name} now reports to ${m.name}` : `${u.name} reports to nobody`);
     }
   };
+  const setDepartment = async (u: AdminUser, department: string) => {
+    if (await attempt(api(`/people/${u.id}`, 'PATCH', { department }))) {
+      await reload(); reloadApp();
+      toast(department ? `${u.name} is now in ${department}` : `${u.name} has no department`);
+    }
+  };
   const list = data.users.filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <section>
@@ -125,8 +131,9 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         <div className="search"><Icon name="search" size={15} /><input placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <p className="muted small">People join by signing up at <code>/signup</code>, subject to the rules under Sign-up &amp; access. Reports to sets the chain from the CEO down, so managers can see their whole org with the My org filter. {Object.entries(ROLE_HELP).map(([r, h]) => <span key={r}><strong>{r}</strong>: {h}. </span>)}</p>
+      <DepartmentLimit data={data} save={save} />
       <table className="admin-table">
-        <thead><tr><th>Person</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
+        <thead><tr><th>Person</th><th>Role</th><th>Department</th><th>Reports to</th><th>Joined</th><th>Last sign-in</th><th /></tr></thead>
         <tbody>
           {list.map((u) => (
             <>
@@ -136,6 +143,12 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                   <select value={u.custom_role_id && u.role !== 'admin' ? `r:${u.custom_role_id}` : u.role} onChange={(e) => setRole(u, e.target.value)} aria-label={`Role for ${u.name}`}>
                     <option value="admin">Admin</option><option value="member">Member</option><option value="viewer">Viewer</option>
                     {data.roles.length > 0 && <optgroup label="Your roles">{data.roles.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>}
+                  </select>
+                </td>
+                <td>
+                  <select value={u.department} onChange={(e) => setDepartment(u, e.target.value)} aria-label={`Department for ${u.name}`}>
+                    <option value="">No department</option>
+                    {[...new Set([...data.settings.departments, u.department].filter(Boolean))].map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </td>
                 <td>
@@ -152,7 +165,7 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
                 </td>
               </tr>
               {links[u.id] && (
-                <tr key={`l${u.id}`}><td colSpan={6}>
+                <tr key={`l${u.id}`}><td colSpan={7}>
                   <div className="reset-link">
                     <input readOnly value={links[u.id]} onFocus={(e) => e.target.select()} aria-label={`Reset link for ${u.name}`} />
                     <button className="btn" onClick={async () => { await navigator.clipboard.writeText(links[u.id]); toast('Link copied'); }}>Copy</button>
@@ -165,6 +178,27 @@ function Members({ data, reload }: { data: Data; reload: () => Promise<void> }) 
         </tbody>
       </table>
     </section>
+  );
+}
+
+/** The switch that limits projects by department, with what still needs a department before it is turned on. */
+function DepartmentLimit({ data, save }: { data: Data; save: (p: Partial<Settings>) => void }) {
+  const on = data.settings.limitByDepartment;
+  const people = data.users.filter((u) => u.role !== 'admin' && !u.department);
+  const some = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`;
+  return (
+    <div className="admin-card dept-limit">
+      <div className="row between gap">
+        <div>
+          <h3>Limit projects by department</h3>
+          <p className="muted small">{on ? 'On. People' : 'Off, so everyone can open every project. When on, people'} open only their department&apos;s projects, plus any they own or have work in. Admins open everything. A project&apos;s department is set on its Overview tab.</p>
+        </div>
+        <label className="switch"><input type="checkbox" checked={on} onChange={(e) => save({ limitByDepartment: e.target.checked })} aria-label="Limit projects by department" /><span /></label>
+      </div>
+      {!data.settings.departments.length && <p className="small">Your department list is empty. Add departments in <a href="/admin?tab=lists">Dropdown lists</a> first.</p>}
+      {people.length > 0 && <p className="small">{people.length} {people.length === 1 ? 'person has' : 'people have'} no department: {some(people.map((u) => u.name))}. {on ? 'They see' : 'They would see'} only projects they own or have work in.</p>}
+      {data.unplaced.length > 0 && <p className="small">{data.unplaced.length} {data.unplaced.length === 1 ? 'project has' : 'projects have'} no department: {some(data.unplaced.map((b) => b.name))}. Only {data.unplaced.length === 1 ? 'its' : 'their'} owner, people with work in {data.unplaced.length === 1 ? 'it' : 'them'} and admins {on ? 'see' : 'would see'} {data.unplaced.length === 1 ? 'it' : 'them'}.</p>}
+    </div>
   );
 }
 

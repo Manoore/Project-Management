@@ -1,3 +1,4 @@
+import { requireBoards } from '@/lib/access';
 import { tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanValue, loadBoard, runAutomations, syncDoneAt } from '@/lib/board-logic';
@@ -6,6 +7,7 @@ import type { CellValue, Item } from '@/lib/types';
 
 export const POST = route(async (req, user) => {
   const b = await body(req);
+  await requireBoards(user, [id(b.board_id)]);
   const board = await loadBoard(id(b.board_id));
   let groupId = id(b.group_id);
   const name = text(b.name, 'Task name', 255);

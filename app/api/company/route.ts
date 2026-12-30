@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { openBoards } from '@/lib/access';
 import { q } from '@/lib/db';
 import { json, route, requireFeature } from '@/lib/api';
 import { getSettings } from '@/lib/auth';
@@ -13,10 +14,11 @@ export const GET = route(async (_req, user) => {
   requireFeature(user, 'company', 'report');
   // Alerts run after the response is sent, so a page never waits on them.
   after(() => runTimedRules());
+  const open = await openBoards(user);
   const [boards, items, users, settings, phases] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
-       FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),
-    q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),
+       FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id WHERE ($1::int[] IS NULL OR b.id = ANY($1)) ORDER BY w.position, b.position, b.id`, [open && [...open]]),
+    q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items WHERE ($1::int[] IS NULL OR board_id = ANY($1))', [open && [...open]]),
     q<{ id: number; name: string; manager_id: number | null }>('SELECT id, name, manager_id FROM wm_users'),
     getSettings(),
     q<{ board_id: number; owner_id: number }>('SELECT board_id, owner_id FROM wm_groups WHERE owner_id IS NOT NULL'),
@@ -29,12 +31,12 @@ export const GET = route(async (_req, user) => {
     data = narrowCompany(data, (p) => p.people.some((id) => org.has(id)));
   }
   const shown = new Set(data.goals.flatMap((g) => g.projects.map((p) => p.id)));
-  const open = (await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`))
+  const waiting = (await q<Handoff>(`${HANDOFF_SELECT} WHERE h.status = 'open' ORDER BY h.created_at`))
     .filter((h) => canSeeHandoff(h, user, settings.handoffAccess) && shown.has(h.board_id));
-  const stuck = open.filter((h) => handoffStuck(h, settings.rules.stuckDays));
-  data.totals.handoffs = open.length;
+  const stuck = waiting.filter((h) => handoffStuck(h, settings.rules.stuckDays));
+  data.totals.handoffs = waiting.length;
   data.goalDetails = settings.goalDetails ?? {};
-  data.handoffBoards = open.map((h) => h.board_id);
+  data.handoffBoards = waiting.map((h) => h.board_id);
   data.attention.unshift(...stuck.map((h) => ({
     board_id: h.board_id, kind: 'handoff' as const, title: h.ask,
     detail: `${h.from_team || names.get(h.from_user ?? 0) || 'A department'} to ${h.to_team || names.get(h.to_user ?? 0) || 'another department'} · ${h.board_name}`,

@@ -1,3 +1,4 @@
+import { openBoards } from '@/lib/access';
 import { q } from '@/lib/db';
 import { rolledState, subtasksByParent, todayISO } from '@/lib/health';
 import type { Board, DashboardCard, Item } from '@/lib/types';
@@ -22,12 +23,13 @@ export const POST = route(async (req, user) => {
 /** Every dashboard with a short summary of what it covers, for the picker. */
 export const GET = route(async (_req, user) => {
   requireFeature(user, 'dashboards');
+  const open = await openBoards(user);
   const [dashboards, boards, items] = await Promise.all([
     q<{ id: number; name: string; board_ids: number[]; widgets: { type: string; title: string }[]; workspace_id: number; workspace: string; workspace_color: string }>(
       `SELECT d.id, d.name, d.board_ids, d.widgets, d.workspace_id, w.name AS workspace, w.color AS workspace_color
        FROM wm_dashboards d JOIN wm_workspaces w ON w.id = d.workspace_id ORDER BY w.position, d.id`),
-    q<Board>('SELECT id, workspace_id, name, columns FROM wm_boards WHERE id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
-    q<Item>('SELECT id, board_id, parent_id, values, updated_at FROM wm_items WHERE board_id IN (SELECT unnest(board_ids) FROM wm_dashboards)'),
+    q<Board>('SELECT id, workspace_id, name, columns FROM wm_boards WHERE id IN (SELECT unnest(board_ids) FROM wm_dashboards) AND ($1::int[] IS NULL OR id = ANY($1))', [open && [...open]]),
+    q<Item>('SELECT id, board_id, parent_id, values, updated_at FROM wm_items WHERE board_id IN (SELECT unnest(board_ids) FROM wm_dashboards) AND ($1::int[] IS NULL OR board_id = ANY($1))', [open && [...open]]),
   ]);
   const boardById = new Map(boards.map((b) => [b.id, b]));
   const byBoard = new Map<number, Item[]>();

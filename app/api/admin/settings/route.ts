@@ -2,6 +2,7 @@ import { q } from '@/lib/db';
 import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
 import { cleanLabels, getSettings } from '@/lib/auth';
 import { cleanHandoffAccess } from '@/lib/handoff-access';
+import { audit } from '@/lib/trash';
 import { resyncScopes } from '@/lib/scope';
 import { cleanFeatures } from '@/lib/features';
 import { validTimeZone } from '@/lib/health';
@@ -56,6 +57,7 @@ export const PATCH = route(async (req, user) => {
     if (b.timeZone !== '' && !validTimeZone(b.timeZone)) throw new HttpError(400, 'Pick a time zone from the list');
     patch.timeZone = b.timeZone;
   }
+  if (b.limitByDepartment !== undefined) patch.limitByDepartment = b.limitByDepartment === true;
   if (b.pagesOff !== undefined) patch.pagesOff = cleanFeatures(b.pagesOff);
   if (b.handoffAccess !== undefined) patch.handoffAccess = cleanHandoffAccess(b.handoffAccess, (await getSettings()).handoffAccess);
   if (b.rules !== undefined) {
@@ -71,6 +73,7 @@ export const PATCH = route(async (req, user) => {
       overdueDays: days(r.overdueDays, cur.overdueDays),
     };
   }
+  if (patch.limitByDepartment !== undefined) await audit(null, user, 'changed access', `limit projects by department: ${patch.limitByDepartment ? 'on' : 'off'}`);
   for (const [k, v] of Object.entries(patch)) {
     await q('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
   }

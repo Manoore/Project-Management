@@ -9,7 +9,8 @@ export const POST = route(async (req, user) => {
   const boardId = await tx(async (c) => {
     const w = await c.query('SELECT 1 FROM wm_workspaces WHERE id = $1', [ws]);
     if (!w.rowCount) throw new HttpError(404, 'Department not found');
-    return createBoard(c, ws, name, user.id, b.sample === true);
+    // While projects are limited by department, a new one starts in its creator's, so their colleagues can open it.
+    return createBoard(c, ws, name, user.id, b.sample === true, user.limited ? user.department : '');
   });
   return json({ id: boardId }, 201);
 });

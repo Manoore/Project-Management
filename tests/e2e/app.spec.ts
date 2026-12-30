@@ -1169,6 +1169,89 @@ test('assign many tasks at once, and stuck tasks alert the project owner', async
   expect(own.stuck_told).toBeNull();
 });
 
+test('projects limited by department: every way in is closed, own work stays open', async ({ browser }) => {
+  const owner = await (await browser.newContext()).newPage();
+  const mia = await (await browser.newContext()).newPage();
+  await owner.request.post('/api/auth/signin', { data: { email: `ada-${stamp}@example.com`, password: 'correct-horse-42' } });
+  await signUp(mia, 'Mia Marketing', `mia-${stamp}@example.com`);
+  const get = async (p: Page, u: string) => (await p.request.get(`/api${u}`)).json();
+  const code = async (p: Page, method: 'get' | 'post' | 'patch' | 'delete', u: string, data?: unknown) => (await p.request[method](`/api${u}`, data ? { data } : undefined)).status();
+  const me = await get(owner, '/me');
+  const miaId = (await get(mia, '/me')).user.id as number;
+  const { departments: before, handoffAccess } = (await get(owner, '/admin')).settings as { departments: string[]; handoffAccess: Record<string, unknown> };
+  await owner.request.patch('/api/admin/settings', { data: { departments: [...new Set([...before, 'Marketing', 'Finance'])], handoffAccess: { ...handoffAccess, visibility: 'everyone' } } });
+  const make = async (name: string, department: string) => {
+    const id = (await (await owner.request.post('/api/boards', { data: { workspace_id: me.workspaces[0].id, name } })).json()).id as number;
+    await owner.request.patch(`/api/boards/${id}`, { data: { overview: { department } } });
+    return id;
+  };
+  const brand = await make('Brand refresh', 'Marketing'), audit = await make('Yearly audit', 'Finance');
+  const full = await get(owner, `/boards/${audit}`);
+  const task = full.items[0], person = full.board.columns.find((c: { type: string }) => c.type === 'person').id as string;
+  // While the limit is off, everyone opens everything
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+
+  // An admin sets the department and turns the limit on
+  await owner.goto('/admin');
+  await owner.getByLabel('Department for Mia Marketing').selectOption('Marketing');
+  await expect(owner.getByText('Mia Marketing is now in Marketing')).toBeVisible();
+  await owner.locator('.dept-limit .switch').click();
+  await expect(owner.getByLabel('Limit projects by department')).toBeChecked();
+  // Nobody moves themselves to another department
+  expect(await code(mia, 'patch', `/people/${miaId}`, { department: 'Finance' })).toBe(403);
+
+  // The sidebar, the lists and direct links all leave Finance out
+  await mia.goto('/');
+  await expect(mia.locator('.ws-items a', { hasText: 'Brand refresh' })).toBeVisible();
+  await expect(mia.locator('.ws-items a', { hasText: 'Yearly audit' })).toHaveCount(0);
+  await mia.goto(`/boards/${audit}`);
+  await expect(mia.getByText('This project is limited to its department.')).toBeVisible();
+  for (const u of ['/me', '/company', '/my-projects?scope=org', '/workload', '/assignments', '/scorecards', '/handoffs', '/dashboards', '/notifications']) {
+    const r = await mia.request.get(`/api${u}`);
+    expect(r.status(), u).toBe(200);
+    expect(await r.text(), u).not.toContain('Yearly audit');
+  }
+  expect(await (await mia.request.get('/api/company')).text()).toContain('Brand refresh');
+  expect(await code(mia, 'get', `/boards/${brand}`)).toBe(200);
+  expect(await code(mia, 'get', `/boards/${audit}?part=board`)).toBe(403);
+  expect(await code(mia, 'patch', `/boards/${audit}`, { name: 'Taken' })).toBe(403);
+  expect(await code(mia, 'get', `/items/${task.id}`)).toBe(403);
+  expect(await code(mia, 'patch', `/items/${task.id}`, { values: { [person]: [miaId] } })).toBe(403);
+  expect(await code(mia, 'post', `/items/${task.id}/updates`, { body: 'Hello' })).toBe(403);
+  expect(await code(mia, 'patch', `/groups/${task.group_id}`, { title: 'Taken' })).toBe(403);
+  expect(await code(mia, 'get', `/scorecards/${audit}`)).toBe(403);
+  expect(await code(mia, 'post', '/items', { board_id: audit, group_id: task.group_id, name: 'Sneaky' })).toBe(403);
+  expect(await code(mia, 'post', '/items/bulk', { action: 'delete', ids: [task.id] })).toBe(403);
+
+  // A project she makes starts in her department
+  const own = (await (await mia.request.post('/api/boards', { data: { workspace_id: me.workspaces[0].id, name: 'Mia plan' } })).json()).id;
+  expect((await get(mia, `/boards/${own}`)).board.overview.department).toBe('Marketing');
+
+  // Work in it opens the project; taking the work away closes it
+  await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [person]: [miaId] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [person]: [] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(403);
+  // So does owning a phase
+  await owner.request.patch(`/api/groups/${task.group_id}`, { data: { owner_id: miaId } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  await owner.request.patch(`/api/groups/${task.group_id}`, { data: { owner_id: null } });
+  // And running a clinic whose tasks are tracked there
+  const places = (await get(owner, '/admin')).settings.locations;
+  await owner.request.patch('/api/admin/settings', { data: { locations: [...places, { name: 'Dept test clinic', region: '', lead_id: miaId }] } });
+  await owner.request.patch(`/api/boards/${audit}`, { data: { overview: { scope: 'locations', locations: ['Dept test clinic'] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(403);
+  await owner.request.patch(`/api/items/${task.id}`, { data: { per_clinic: true } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+
+  // Admins open everything, and turning the limit off opens it all again
+  expect(await code(owner, 'get', `/boards/${own}`)).toBe(200);
+  await owner.request.patch('/api/admin/settings', { data: { limitByDepartment: false, locations: places, departments: before, handoffAccess } });
+  await owner.request.patch(`/api/items/${task.id}`, { data: { per_clinic: false } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  for (const b of [brand, audit, own]) await owner.request.delete(`/api/boards/${b}`);
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);

@@ -1,3 +1,4 @@
+import { openBoards } from '@/lib/access';
 import { q } from '@/lib/db';
 import { json, route } from '@/lib/api';
 import { companyView, phaseOwnerMap, type MyProject } from '@/lib/company';
@@ -11,10 +12,11 @@ import type { Board, Item } from '@/lib/types';
  * ?scope=org widens it to everyone who reports to them, directly or further down.
  */
 export const GET = route(async (req, user) => {
+  const open = await openBoards(user);
   const [boards, items, users, settings, phases] = await Promise.all([
     q<Board & { workspace_name: string }>(`SELECT b.id, b.workspace_id, b.name, b.description, b.columns, b.position, b.overview, w.name AS workspace_name
-       FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id ORDER BY w.position, b.position, b.id`),
-    q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items'),
+       FROM wm_boards b JOIN wm_workspaces w ON w.id = b.workspace_id WHERE ($1::int[] IS NULL OR b.id = ANY($1)) ORDER BY w.position, b.position, b.id`, [open && [...open]]),
+    q<Item>('SELECT id, board_id, group_id, name, position, values, created_at, updated_at FROM wm_items WHERE ($1::int[] IS NULL OR board_id = ANY($1))', [open && [...open]]),
     q<{ id: number; name: string; manager_id: number | null }>('SELECT id, name, manager_id FROM wm_users'),
     getSettings(),
     q<{ board_id: number; owner_id: number }>('SELECT board_id, owner_id FROM wm_groups WHERE owner_id IS NOT NULL'),

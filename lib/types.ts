@@ -30,6 +30,8 @@ export interface User {
   custom_role_id?: number | null; role_name?: string | null; features?: Feature[] | null;
   /** Pages an admin turned off for everyone. */
   off?: Feature[];
+  /** True when an admin limits projects by department and this person isn't an admin. */
+  limited?: boolean;
 }
 /** A role an admin names, such as Clinic manager: whether its people can edit, and which features they can open. */
 export interface CustomRole { id: number; name: string; base: 'member' | 'viewer'; features: Feature[]; people?: number }
@@ -41,6 +43,8 @@ export interface Settings {
   statusLabels: Label[]; priorityLabels: Label[]; handoffAccess: HandoffAccess;
   /** Pages turned off for everyone, admins included, such as during a pilot. */
   pagesOff: Feature[];
+  /** People other than admins open only their department's projects and the ones they have work in. */
+  limitByDepartment: boolean;
   /** Per company goal (priority): who owns it and the one number it is measured by. */
   goalDetails: Record<string, GoalDetail>;
   /** Region name to the person who runs it. Clinic tasks land in their My tasks. */
@@ -65,7 +69,7 @@ export const EMAIL_PREFS: { id: EmailPref; label: string }[] = [
   { id: 'daily', label: 'Once a day, as a summary' },
   { id: 'off', label: 'Off' },
 ];
-export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], goalDetails: {}, regionManagers: {}, timeZone: '', rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
+export const DEFAULT_SETTINGS: Settings = { orgName: '', emailDefault: 'off', allowSignup: true, allowedDomains: [], defaultRole: 'member', goals: [], departments: [], locations: [], statusLabels: [], priorityLabels: [], handoffAccess: { visibility: 'involved', restrict: false, routes: [] }, pagesOff: ['dashboards', 'ideas'], limitByDepartment: false, goalDetails: {}, regionManagers: {}, timeZone: '', rules: { handoffTasks: true, confirmDays: 3, stuckAlerts: true, stuckDays: 3, overdueAlerts: true, overdueDays: 3 } };
 
 export type MeasureFrequency = 'weekly' | 'monthly' | 'quarterly';
 export interface Measure {

@@ -1,6 +1,7 @@
 import { hasFeature, type Feature } from './features';
 import { NextResponse, after } from 'next/server';
 import { sendInstantEmails } from './notify-email';
+import { requireAddress } from './access';
 import { currentUser } from './auth';
 import { dbTiming } from './db';
 import type { User } from './types';
@@ -29,6 +30,7 @@ export function route(fn: (req: Request, user: User, params: Record<string, stri
         else if (user.role === 'viewer' && req.method !== 'GET' && !/^\/api\/(auth|notifications|me)\//.test(new URL(req.url).pathname + '/')) {
           res = json({ error: 'You have view-only access. Ask an admin to change your role.' }, 403);
         } else {
+          await requireAddress(user, new URL(req.url).pathname);
           res = await fn(req, user, (await ctx?.params) ?? {});
           // A change may have made notifications: email them after the response is sent.
           if (req.method !== 'GET') after(() => sendInstantEmails());

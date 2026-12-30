@@ -43,6 +43,11 @@ export const POST = route(async (req, user) => {
     if (p.plan.project.name && names.indexOf(names[i]) !== i) p.plan.warnings.push(`Another tab also creates a project called "${p.plan.project.name}"`);
   });
 
+  if (user.limited) for (const { plan } of plans) {
+    const mine = !!user.department && plan.project.department.trim().toLowerCase() === user.department.trim().toLowerCase();
+    if (!mine && plan.overview.owner_id !== user.id) plan.warnings.push(`This project ${plan.project.department ? `belongs to ${plan.project.department}` : 'has no department'}, so you may not be able to open it once it is imported`);
+  }
+
   if (b.preview === true) {
     return json({
       projects: plans.map(({ sheet, plan }) => ({ sheet: sheet.name, summary: plan.summary, warnings: plan.warnings, errors: plan.errors, workspace_id: plan.workspaceId, department: plan.project.department })),
