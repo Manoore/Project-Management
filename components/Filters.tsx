@@ -88,7 +88,8 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
   const regions = [...new Set(allLocs.map((l) => regionOf.get(l) || 'Other'))].sort();
   const clinics = allLocs.filter((l) => !filters.region || (regionOf.get(l) || 'Other') === filters.region).sort();
   const goalList = [...new Set([...goals, ...extraGoals])].filter(Boolean);
-  const deptList = [...new Set([...departments, ...extraDepartments])].filter(Boolean);
+  // The company's list; what the page holds is only offered while that list is empty.
+  const deptList = [...new Set(departments.length ? departments : extraDepartments)].filter(Boolean);
   const active = more || show.some((k) => filters[k]);
 
   const pick = (k: FilterKey, label: string, all: string, options: string[]) => (

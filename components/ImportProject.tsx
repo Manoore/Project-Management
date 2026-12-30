@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { api } from './api';
+import { choiceNamed, departmentChoices, departmentId } from './departments';
+import { useApp } from './Shell';
 import { Icon } from './Icon';
 import type { Workspace } from '@/lib/types';
 
@@ -20,7 +22,9 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [file, setFile] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
-  const fallback = String(defaultWs ?? workspaces[0]?.id ?? '');
+  const { departments, user } = useApp();
+  const choices = departmentChoices(departments, workspaces, defaultWs);
+  const fallback = defaultWs ? String(defaultWs) : choiceNamed(choices, user.department) ?? choices[0]?.value ?? '';
   const [ws, setWs] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<{ id: number; name: string }[] | null>(null);
   const [error, setError] = useState('');
@@ -40,7 +44,7 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
       const p = await api<Preview>('/boards/import', 'POST', { sheets: all, preview: true });
       const used = all.filter((t) => p.projects.some((x) => x.sheet === t.name));
       setSheets(used); setPreview(p);
-      setWs(Object.fromEntries(p.projects.map((x) => [x.sheet, String(x.workspace_id ?? fallback)])));
+      setWs(Object.fromEntries(p.projects.map((x) => [x.sheet, choiceNamed(choices, x.department) ?? fallback])));
     } catch (e) {
       setError(e instanceof Error && /zip|xlsx|spreadsheet|invalid/i.test(e.message) ? 'That file could not be read. Save it as an Excel workbook (.xlsx) and try again.' : (e as Error).message);
     } finally { setBusy(false); }
@@ -50,8 +54,10 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
     if (!sheets || !preview) return;
     setBusy(true); setError('');
     try {
+      const picked = new Map<string, number>();
+      for (const t of sheets) { const v = ws[t.name] || fallback; if (!picked.has(v)) picked.set(v, await departmentId(v)); }
       const r = await api<{ id: number; ids: number[] }>('/boards/import', 'POST', {
-        sheets: sheets.map((t) => ({ ...t, workspace_id: Number(ws[t.name] || fallback) })),
+        sheets: sheets.map((t) => ({ ...t, workspace_id: picked.get(ws[t.name] || fallback) })),
       });
       if (r.ids.length === 1) onCreated(r.ids[0]);
       else { setCreated(r.ids.map((id, i) => ({ id, name: preview.projects[i]?.summary.name ?? `Project ${i + 1}` }))); setBusy(false); }
@@ -88,7 +94,7 @@ export function ImportProject({ workspaces, defaultWs, onCreated }: {
               {x.errors.length === 0 && (
                 <label>Department{many ? ` for ${x.summary.name}` : ''}
                   <select value={ws[x.sheet] ?? fallback} onChange={(e) => setWs({ ...ws, [x.sheet]: e.target.value })} aria-label={many ? `Department for ${x.summary.name}` : 'Import into department'}>
-                    {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                   </select>
                 </label>
               )}

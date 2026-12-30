@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { IDEA_KINDS, IDEA_STAGES, type Idea, type IdeaStage } from '@/lib/types';
+import { departmentChoices, departmentId } from './departments';
 import { api, attempt, toast } from './api';
 import { Avatar } from './cells';
 import { Icon } from './Icon';
@@ -101,11 +102,12 @@ export function IdeasView() {
 function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
   idea: Idea | null; canEdit: boolean; onClose: () => void; onSaved: (i: Idea) => void; onDeleted: (id: number) => void;
 }) {
-  const { users, workspaces, reload } = useApp();
+  const { users, workspaces, departments, reload } = useApp();
+  const choices = departmentChoices(departments, workspaces, idea?.workspace_id);
   const router = useRouter();
   const [f, setF] = useState({
     title: idea?.title ?? '', description: idea?.description ?? '', kind: idea?.kind ?? 'project', stage: idea?.stage ?? 'idea',
-    priority: idea?.priority ?? 'medium', owner_id: idea?.owner_id ?? '', workspace_id: idea?.workspace_id ?? workspaces[0]?.id ?? '',
+    priority: idea?.priority ?? 'medium', owner_id: idea?.owner_id ?? '', workspace_id: String(idea?.workspace_id ?? choices[0]?.value ?? ''),
     details: idea?.details ?? {} as Record<string, string>,
   });
   const [busy, setBusy] = useState(false);
@@ -116,7 +118,7 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
 
   const save = async () => {
     setBusy(true);
-    const payload = { ...f, stage: f.stage === 'converted' ? undefined : f.stage, owner_id: f.owner_id || null, workspace_id: f.workspace_id || null };
+    const payload = { ...f, stage: f.stage === 'converted' ? undefined : f.stage, owner_id: f.owner_id || null, workspace_id: f.workspace_id ? await attempt(departmentId(f.workspace_id)) : null };
     const r = await attempt(idea ? api<Idea>(`/ideas/${idea.id}`, 'PATCH', payload) : api<Idea>('/ideas', 'POST', payload));
     setBusy(false);
     if (r) { onSaved(r); toast(idea ? 'Idea saved' : 'Idea added'); if (!idea) onClose(); }
@@ -124,8 +126,10 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
   const convert = async () => {
     if (!idea || !f.workspace_id) return;
     setBusy(true);
-    await attempt(api(`/ideas/${idea.id}`, 'PATCH', { ...f, stage: undefined, owner_id: f.owner_id || null }));
-    const r = await attempt(api<{ board_id: number }>(`/ideas/${idea.id}/convert`, 'POST', { workspace_id: f.workspace_id, name: convertName || f.title }));
+    const ws = await attempt(departmentId(f.workspace_id));
+    if (!ws) { setBusy(false); return; }
+    await attempt(api(`/ideas/${idea.id}`, 'PATCH', { ...f, stage: undefined, owner_id: f.owner_id || null, workspace_id: ws }));
+    const r = await attempt(api<{ board_id: number }>(`/ideas/${idea.id}/convert`, 'POST', { workspace_id: ws, name: convertName || f.title }));
     setBusy(false);
     if (r) { await reload(); toast('Project created'); router.push(`/boards/${r.board_id}`); }
   };
@@ -146,7 +150,7 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
         </label>
         <label>Priority<select value={f.priority} onChange={(e) => set('priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
         <label>Owner<select value={f.owner_id} onChange={(e) => set('owner_id', e.target.value ? Number(e.target.value) : '')}><option value="">Nobody yet</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-        <label>Department<select value={f.workspace_id} onChange={(e) => set('workspace_id', e.target.value ? Number(e.target.value) : '')}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label>Department<select value={f.workspace_id} onChange={(e) => set('workspace_id', e.target.value)}>{choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <span />
         {Object.entries(f.details).map(([k, v]) => (
           <label key={k} className="span2">
@@ -189,14 +193,15 @@ function IdeaDialog({ idea, canEdit, onClose, onSaved, onDeleted }: {
 }
 
 function NewProjectDialog({ onClose }: { onClose: () => void }) {
-  const { workspaces, reload } = useApp();
+  const { workspaces, departments, reload } = useApp();
+  const choices = departmentChoices(departments, workspaces);
   const router = useRouter();
   const [name, setName] = useState('');
-  const [ws, setWs] = useState<number | ''>(workspaces[0]?.id ?? '');
+  const [ws, setWs] = useState(choices[0]?.value ?? '');
   const [busy, setBusy] = useState(false);
   const create = async () => {
     setBusy(true);
-    const r = await attempt(api<{ id: number }>('/boards', 'POST', { workspace_id: ws, name }));
+    const r = await attempt(departmentId(ws).then((id) => api<{ id: number }>('/boards', 'POST', { workspace_id: id, name })));
     setBusy(false);
     if (r) { await reload(); router.push(`/boards/${r.id}`); }
   };
@@ -204,7 +209,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
     <Modal title="New project" onClose={onClose}>
       <div className="form-stack-auth">
         <label>Project name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>Department<select value={ws} onChange={(e) => setWs(Number(e.target.value))}>{workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label>Department<select value={ws} onChange={(e) => setWs(e.target.value)}>{choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         <button className="btn primary" disabled={busy || !name.trim() || !ws} onClick={create}>Create project</button>
       </div>
     </Modal>

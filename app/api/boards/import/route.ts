@@ -1,5 +1,6 @@
 import { q, tx } from '@/lib/db';
 import { body, json, route, HttpError } from '@/lib/api';
+import { listedDepartment } from '@/lib/board-logic';
 import { getSettings } from '@/lib/auth';
 import { createFromPlan, parseSheet, planImport, type Cell, type Person } from '@/lib/import';
 import { refreshAutoMeasures } from '@/lib/scorecards';
@@ -65,7 +66,11 @@ export const POST = route(async (req, user) => {
   });
   const ids = await tx(async (c) => {
     const out: number[] = [];
-    for (const t of targets) out.push(await createFromPlan(c, t.plan, t.ws, user, settings));
+    for (const t of targets) {
+      // A sheet with no department takes the one it was put in.
+      if (!t.plan.overview.department) t.plan.overview.department = await listedDepartment(c, t.ws);
+      out.push(await createFromPlan(c, t.plan, t.ws, user, settings));
+    }
     return out;
   });
   for (const id of ids) await refreshAutoMeasures(id);

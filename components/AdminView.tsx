@@ -5,6 +5,7 @@ import { useBoard } from './board/useBoard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EMAIL_PREFS, type Automation, type Board, type CustomRole, type Group, type HandoffAccess, type HandoffRoute, type Label, type Location, type Role, type Settings, type User } from '@/lib/types';
 import { api, attempt, toast } from './api';
+import { askDepartment } from './departments';
 import { Avatar, InlineText } from './cells';
 import { Icon } from './Icon';
 import { useApp } from './Shell';
@@ -314,19 +315,20 @@ function AuditLog() {
 
 function Workspaces({ data, reload }: { data: Data; reload: () => Promise<void> }) {
   const rename = async (w: AdminWorkspace) => {
-    const name = await askText({ title: 'Rename department', label: 'Department name', value: w.name, action: 'Save' });
-    if (name?.trim() && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
+    const name = await askDepartment(`Rename ${w.name}`, data.settings.departments, data.workspaces.map((x) => x.name), 'Save');
+    if (name && await attempt(api(`/workspaces/${w.id}`, 'PATCH', { name }))) reload();
   };
   const remove = async (w: AdminWorkspace) => {
     if (await askConfirm({ title: 'Delete department', message: `Delete department "${w.name}" with its ${w.boards} ${w.boards === 1 ? 'project' : 'projects'} and ${w.items} ${w.items === 1 ? 'task' : 'tasks'}? It goes to the Trash tab, where you can restore it for 30 days.` }) && await attempt(api(`/workspaces/${w.id}`, 'DELETE'))) reload();
   };
   const add = async () => {
-    const name = await askText({ title: 'New department', label: 'Department name', value: 'New department' });
-    if (name?.trim() && await attempt(api('/workspaces', 'POST', { name }))) reload();
+    const name = await askDepartment('New department', data.settings.departments, data.workspaces.map((x) => x.name));
+    if (name && await attempt(api('/workspaces', 'POST', { name }))) reload();
   };
   return (
     <section>
       <div className="row between admin-head"><h2>{data.workspaces.length} {data.workspaces.length === 1 ? 'department' : 'departments'}</h2><button className="btn primary" onClick={add}><Icon name="plus" />New department</button></div>
+      <p className="muted small">These are the departments in the sidebar, each holding its projects. New ones come from the Departments list in <a href="/admin?tab=lists">Dropdown lists</a>.</p>
       <table className="admin-table">
         <thead><tr><th>Department</th><th>Projects</th><th>Tasks</th><th /></tr></thead>
         <tbody>

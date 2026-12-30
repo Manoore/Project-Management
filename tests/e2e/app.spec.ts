@@ -436,13 +436,21 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
 
-  // Naming a new workspace happens in an in-app dialog, not a browser prompt
+  // A new department is picked from the company's list, in an in-app dialog, not typed
+  const listed = (await (await page.request.get('/api/admin')).json()).settings.departments as string[];
+  await page.request.patch('/api/admin/settings', { data: { departments: [...listed, 'Clinics'] } });
+  await page.reload();
   page.on('dialog', () => { throw new Error('Browser dialog should not appear'); });
   await page.getByTitle('Add department').click();
   const dlg = page.getByRole('dialog', { name: 'New department' });
-  await dlg.getByLabel('Department name').fill('Clinics');
+  await expect(dlg.locator('input')).toHaveCount(0);
+  await dlg.getByLabel('Department').selectOption('Clinics');
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
+  // One that isn't on the list is refused, and picking one twice doesn't make two
+  expect((await page.request.post('/api/workspaces', { data: { name: 'Made up' } })).status()).toBe(400);
+  await page.request.post('/api/workspaces', { data: { name: 'clinics' } });
+  expect((await (await page.request.get('/api/me')).json()).workspaces.filter((w: { name: string }) => w.name === 'Clinics')).toHaveLength(1);
 
   // Break a task into subtasks: each is a full task, shown as an indented row under its parent
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -1322,15 +1330,18 @@ test('viewers can look but not change', async ({ page }) => {
   await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
   await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automate/ })).toBeVisible();
-  // New project: name it, start a new workspace for it, and land on its Overview without a Sponsor field
+  // New project: name it, pick a listed department that isn't in the sidebar yet, and land on its Overview without a Sponsor field
+  const lists = (await (await page.request.get('/api/admin')).json()).settings.departments as string[];
+  await page.request.patch('/api/admin/settings', { data: { departments: [...lists, 'New sites'] } });
+  await page.reload();
   await page.getByRole('button', { name: 'New project' }).click();
   await page.getByLabel('Project name').fill('Open Elm Grove clinic');
-  await page.getByLabel('Department', { exact: true }).selectOption('new');
-  await page.getByLabel('New department name').fill('Clinics');
+  await page.getByLabel('Department', { exact: true }).selectOption('New sites');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.locator('.board-title-row h1')).toContainText('Open Elm Grove clinic');
-  await expect(page.locator('.ws', { hasText: 'Clinics' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();
+  await expect(page.locator('.ws', { hasText: 'New sites' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();
   await page.getByRole('button', { name: 'Overview' }).or(page.getByRole('tab', { name: 'Overview' })).first().click();
+  await expect(page.locator('.ov-card label', { hasText: 'Department' }).locator('select')).toHaveValue('New sites');
   await expect(page.getByText('Project owner')).toBeVisible();
   await expect(page.getByText('Sponsor', { exact: true })).toHaveCount(0);
 });

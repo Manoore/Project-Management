@@ -19,6 +19,8 @@ test('only owners and admins delete, and deletes can be restored from the trash'
   expect((await dee.request.post('/api/auth/claim-admin', { data: { code: 'test-setup-code-0123456789' } })).ok()).toBeTruthy();
 
   // Cleo makes a department and a project, so she owns that project. Dee (admin) adds one of her own there.
+  const listed = (await (await dee.request.get('/api/admin')).json()).settings.departments as string[];
+  await dee.request.patch('/api/admin/settings', { data: { departments: [...listed, `Trash test ${stamp}`] } });
   const ws = (await (await cleo.request.post('/api/workspaces', { data: { name: `Trash test ${stamp}` } })).json()).id as number;
   const mine = (await (await cleo.request.post('/api/boards', { data: { workspace_id: ws, name: `Cleo plan ${stamp}` } })).json()).id as number;
   const theirs = (await (await dee.request.post('/api/boards', { data: { workspace_id: ws, name: `Dee plan ${stamp}` } })).json()).id as number;
