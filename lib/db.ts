@@ -273,6 +273,23 @@ CREATE TABLE IF NOT EXISTS wm_audit (
   action TEXT NOT NULL, detail TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE INDEX IF NOT EXISTS wm_audit_time ON wm_audit(created_at DESC);
 
+-- Departments were typed straight into the sidebar before every dropdown used the company's list: put them on that list,
+-- after any already there. Leaves out the demo and the starter "General". Runs once, so one an admin removes stays removed.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM wm_settings WHERE key = 'migrated_departments') THEN
+    INSERT INTO wm_settings (key, value)
+    SELECT 'departments', COALESCE((SELECT value FROM wm_settings WHERE key = 'departments'), '[]'::jsonb) || jsonb_agg(n.name ORDER BY n.position, n.id)
+    FROM (SELECT DISTINCT ON (lower(btrim(w.name))) btrim(w.name) AS name, w.position, w.id FROM wm_workspaces w
+      WHERE NOT w.is_demo AND lower(btrim(w.name)) NOT IN ('', 'general') AND NOT EXISTS (
+        SELECT 1 FROM wm_settings s CROSS JOIN LATERAL jsonb_array_elements_text(s.value) d(name)
+        WHERE s.key = 'departments' AND lower(btrim(d.name)) = lower(btrim(w.name)))
+      ORDER BY lower(btrim(w.name)), w.id) n
+    HAVING COUNT(*) > 0
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+    INSERT INTO wm_settings (key, value) VALUES ('migrated_departments', 'true');
+  END IF;
+END $$;
+
 -- Projects whose Overview named one department while they sat under another in the sidebar.
 ${FILE_PROJECTS}`;
 
