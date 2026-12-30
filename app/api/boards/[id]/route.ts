@@ -2,6 +2,7 @@ import { q, tx } from '@/lib/db';
 import { body, id, json, route, text, HttpError } from '@/lib/api';
 import { cleanColumns, cleanOverview, loadBoard } from '@/lib/board-logic';
 import { getSettings } from '@/lib/auth';
+import { fileProjects } from '@/lib/file-projects';
 import { scopedLocations } from '@/lib/scope';
 import { audit, requireManage, trashProject } from '@/lib/trash';
 import { refreshAutoMeasures } from '@/lib/scorecards';
@@ -45,6 +46,8 @@ export const PATCH = route(async (req, user, p) => {
       if ((next.owner_id ?? null) !== (cur.overview.owner_id ?? null) && cur.overview.owner_id) requireManage(user, cur.overview.owner_id, 'change the project owner');
       next.locations = scopedLocations(next, (await getSettings()).locations);
       await c.query('UPDATE wm_boards SET overview = $1 WHERE id = $2', [JSON.stringify(next), boardId]);
+      // The sidebar follows the department picked on the Overview.
+      if (next.department && next.department !== cur.overview.department) await fileProjects(c);
     });
   }
   if (b.columns !== undefined) {

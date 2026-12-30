@@ -1,8 +1,9 @@
-import { q } from '@/lib/db';
+import { q, tx } from '@/lib/db';
 import { body, json, requireAdmin, route, HttpError } from '@/lib/api';
 import { cleanLabels, getSettings } from '@/lib/auth';
 import { cleanHandoffAccess } from '@/lib/handoff-access';
 import { audit } from '@/lib/trash';
+import { fileProjects } from '@/lib/file-projects';
 import { resyncScopes } from '@/lib/scope';
 import { cleanFeatures } from '@/lib/features';
 import { validTimeZone } from '@/lib/health';
@@ -77,6 +78,8 @@ export const PATCH = route(async (req, user) => {
   for (const [k, v] of Object.entries(patch)) {
     await q('INSERT INTO wm_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, JSON.stringify(v)]);
   }
+  // A project waiting for its department to be on the list moves there now.
+  if (patch.departments) await tx(fileProjects);
   // Company-wide and region-wide projects follow the locations list, so re-apply their scope.
   if (patch.locations) await resyncScopes(patch.locations as Location[]);
   return json(await getSettings());

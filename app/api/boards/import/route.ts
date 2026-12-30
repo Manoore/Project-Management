@@ -67,8 +67,8 @@ export const POST = route(async (req, user) => {
   const ids = await tx(async (c) => {
     const out: number[] = [];
     for (const t of targets) {
-      // A sheet with no department takes the one it was put in.
-      if (!t.plan.overview.department) t.plan.overview.department = await listedDepartment(c, t.ws);
+      // The department picked in the dialog wins over the one written on the sheet, so the Overview and the sidebar agree.
+      t.plan.overview.department = (await listedDepartment(c, t.ws)) || t.plan.overview.department;
       out.push(await createFromPlan(c, t.plan, t.ws, user, settings));
     }
     return out;

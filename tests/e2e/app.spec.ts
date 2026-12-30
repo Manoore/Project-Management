@@ -1212,6 +1212,24 @@ test('projects limited by department: every way in is closed, own work stays ope
     return id;
   };
   const brand = await make('Brand refresh', 'Marketing'), audit = await make('Yearly audit', 'Finance');
+  // Picking a department on the Overview also moves the project there in the sidebar
+  const folderOf = async (board: number) => ((await get(owner, '/me')).workspaces as { name: string; boards: { id: number }[] }[]).find((w) => w.boards.some((b) => b.id === board))?.name;
+  expect([await folderOf(brand), await folderOf(audit)]).toEqual(['Marketing', 'Finance']);
+  // One that isn't on the list yet moves as soon as an admin adds it
+  const later = await make('Payroll switch', 'Payroll');
+  expect(await folderOf(later)).toBe(me.workspaces[0].name);
+  const listNow = (await get(owner, '/admin')).settings.departments as string[];
+  await owner.request.patch('/api/admin/settings', { data: { departments: [...listNow, 'Payroll'] } });
+  expect(await folderOf(later)).toBe('Payroll');
+  await owner.request.delete(`/api/boards/${later}`);
+  // On the page itself, the sidebar follows straight away
+  await owner.goto(`/boards/${brand}`);
+  await owner.getByRole('tab', { name: 'Overview' }).click();
+  const pickDept = owner.locator('.ov-card label', { hasText: 'Department' }).locator('select');
+  for (const d of ['Finance', 'Marketing']) {
+    await pickDept.selectOption(d);
+    await expect(owner.locator('.ws', { hasText: d }).locator('.ws-items a', { hasText: 'Brand refresh' })).toBeVisible();
+  }
   const full = await get(owner, `/boards/${audit}`);
   const task = full.items[0], person = full.board.columns.find((c: { type: string }) => c.type === 'person').id as string;
   // While the limit is off, everyone opens everything

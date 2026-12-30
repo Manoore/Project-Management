@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool, types, type PoolClient } from 'pg';
+import { FILE_PROJECTS } from './file-projects';
 
 /** Per-request database timing, reported to the browser in a Server-Timing header. */
 export const dbTiming = new AsyncLocalStorage<{ n: number; ms: number }>();
@@ -271,7 +272,9 @@ CREATE TABLE IF NOT EXISTS wm_audit (
   id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES wm_users(id) ON DELETE SET NULL, user_name TEXT NOT NULL DEFAULT '',
   action TEXT NOT NULL, detail TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE INDEX IF NOT EXISTS wm_audit_time ON wm_audit(created_at DESC);
-`;
+
+-- Projects whose Overview named one department while they sat under another in the sidebar.
+${FILE_PROJECTS}`;
 
 // Changes whenever SCHEMA does.
 const SCHEMA_VERSION = (() => { let h = 0; for (let i = 0; i < SCHEMA.length; i++) h = (h * 31 + SCHEMA.charCodeAt(i)) | 0; return `v${(h >>> 0).toString(36)}`; })();
