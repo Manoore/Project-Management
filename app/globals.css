@@ -1010,3 +1010,26 @@ button.place-plan:hover { background: var(--accent-soft); color: var(--accent-2)
 .rollout-grid .col-resizer { right: 0; }
 .gantt-corner { position: relative; }
 @media print { .col-resizer { display: none; } }
+
+/* My tasks: one week as a calendar */
+.wk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.wk-bar h2 { font-size: 17px; margin: 0 6px 0 2px; }
+.wk-bar label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wk-day { border-right: 1px solid var(--line); min-height: 320px; padding: 0 6px 8px; min-width: 0; }
+.wk-day:last-child { border-right: 0; }
+.wk-day h3 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 -6px 6px; padding: 8px 10px; background: var(--bg-2); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+.wk-day.today h3 { background: var(--accent); color: #fff; }
+.wk ul, .wk-late ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wk-card { display: block; color: var(--ink); background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; overflow-wrap: anywhere; }
+.wk-card:hover { background: var(--bg-2); }
+.wk-card strong { display: block; font-weight: 600; }
+.wk-card.done strong { text-decoration: line-through; color: var(--muted); }
+.wk-card .small { display: block; }
+.wk-late { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 14px; }
+.wk-late h3 { font-size: 14px; margin: 0 0 8px; }
+.wk-late ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: 240px; overflow: auto; }
+@media (max-width: 900px) {
+  .wk { grid-template-columns: 1fr; }
+  .wk-day { border-right: 0; min-height: 0; }
+}

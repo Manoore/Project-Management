@@ -407,6 +407,24 @@ test('project overview, company view and my week', async ({ page }) => {
   await when.getByRole('button', { name: 'All' }).click();
   await filters.getByLabel('Status', { exact: true }).selectOption('Anything stuck');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(1);
+  // Calendar: one week at a time, by arrows or by date, with the week kept when a task is opened
+  await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^This week/ })).toBeVisible();
+  await expect(page.locator('.wk-day.today')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(page.getByRole('heading', { name: /^Next week/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await expect(page.getByRole('heading', { name: /^Last week/ })).toBeVisible();
+  await page.getByRole('button', { name: 'This week', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^This week/ })).toBeVisible();
+  await page.getByLabel('Go to').fill('2031-03-06');
+  await expect(page.getByRole('region', { name: 'Tue Mar 4, 2031' })).toContainText('Book the speakers');
+  await expect(page.locator('.wk-card')).toHaveCount(1);
+  await page.locator('.wk-card').click();
+  await page.waitForURL(/\/boards\//);
+  await page.goBack();
+  await expect(page.locator('.wk-card')).toContainText('Subtask of Plan webinar');
   // The next tests count this project's subtasks
   for (const x of [made, loose]) await page.request.delete(`/api/items/${(await x.json()).id}`);
 });
