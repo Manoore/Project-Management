@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { departmentRows, NO_GOAL, totalsOf, type CompanyData, type CompanyProject } from '@/lib/company';
 import { HEALTH } from '@/lib/health';
 import { api, attempt } from './api';
-import { FilterBar, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
+import { FilterBar, FilterPick, filterSummary, projectMatches, useFilters, useRegionOf } from './Filters';
 import { HealthPill } from './board/ProjectOverview';
 import { canOpenHandoffs } from '@/lib/handoff-access';
 import { hasFeature } from '@/lib/features';
@@ -14,7 +14,7 @@ import { useApp } from './Shell';
 import { relTime, shortDate } from './util';
 import { Avatar } from './cells';
 import { myOrg } from '@/lib/org';
-import type { GoalDetail } from '@/lib/types';
+import type { User } from '@/lib/types';
 
 type Filter = 'all' | 'on_track' | 'at_risk' | 'behind' | 'overdue' | 'stuck';
 const FILTER_TEXT: Record<Filter, string> = {
@@ -38,18 +38,20 @@ const METRIC: Record<Metric, { label: string; only?: string; count: (p: CompanyP
   behind: { label: 'Behind', count: (p) => (p.health.status === 'behind' ? 1 : 0) },
 };
 
-/** Every project on one page, grouped by workspace or by company goal. */
+/** Every project on one page, grouped by department or by person. */
 export function CompanyView() {
-  const { user, users, userById, handoffAccess, workspaces, goals: goalList } = useApp();
-  // Workspaces by default, so the page matches the sidebar; goal grouping is one click away.
-  const [groupBy, setGroupBy] = useState<'workspace' | 'goal'>('workspace');
-  useEffect(() => { if (localStorage.getItem('loomwork.companyGroup') === 'goal') setGroupBy('goal'); }, []);
-  const pickGroup = (g: 'workspace' | 'goal') => { setGroupBy(g); localStorage.setItem('loomwork.companyGroup', g); };
+  const { user, users, userById, handoffAccess, workspaces } = useApp();
+  // Departments by default, so the page matches the sidebar; grouping by person is one click away.
+  const [groupBy, setGroupBy] = useState<'workspace' | 'person'>('workspace');
+  useEffect(() => { if (localStorage.getItem('loomwork.companyGroup') === 'person') setGroupBy('person'); }, []);
+  const pickGroup = (g: 'workspace' | 'person') => { setGroupBy(g); localStorage.setItem('loomwork.companyGroup', g); };
   const [data, setData] = useState<CompanyData | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [drill, setDrill] = useState<{ dept: string; metric: Metric } | null>(null);
-  const [places, setPlaces, clearPlaces] = useFilters();
+  const [picked, setPlaces, clearPlaces] = useFilters();
+  // This page has no goal filter, so one picked on the report must not narrow it unseen.
+  const places = { ...picked, goal: '' };
   const regionOf = useRegionOf();
   const load = () => api<CompanyData>('/company').then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -61,12 +63,11 @@ export function CompanyView() {
   const [orgOnly, setOrgOnly] = useState(false);
   // One person: projects they own, or have a phase or task in.
   const [person, setPerson] = useState<number | null>(null);
-  const [editGoal, setEditGoal] = useState<{ name: string; detail: GoalDetail } | null>(null);
 
   if (error) return <div className="page-pad"><p className="form-error">{error}</p></div>;
   if (!data) return <div className="center-screen"><div className="spinner" /></div>;
-  // Goal, team, region and clinic narrow every number on the page, not just the list.
-  const fits = (p: CompanyProject) => projectMatches({ ...p, goal: p.goal === NO_GOAL ? '' : p.goal }, places, regionOf)
+  // Department, region, clinic and person narrow every number on the page, not just the list.
+  const fits = (p: CompanyProject) => projectMatches(p, places, regionOf)
     && (!orgOnly || p.people.some((id) => org.has(id)))
     && (person === null || p.people.includes(person));
   // People who own or work on at least one project, for the person filter.
@@ -75,17 +76,16 @@ export function CompanyView() {
   const goals = data.goals.map((g) => ({ ...g, projects: g.projects.filter(fits) })).filter((g) => g.projects.length);
   const all = goals.flatMap((g) => g.projects);
   const ids = new Set(all.map((p) => p.id));
-  const narrowed = [filterSummary(places, ['goal', 'department', 'region', 'location']), orgOnly ? 'My org' : '', person !== null ? userById.get(person)?.name ?? '' : ''].filter(Boolean).join(', ');
+  const narrowed = [filterSummary(places, ['department', 'region', 'location']), orgOnly ? 'My org' : '', person !== null ? userById.get(person)?.name ?? '' : ''].filter(Boolean).join(', ');
   const t = narrowed
     ? { ...totalsOf(all, goals.filter((g) => g.name !== NO_GOAL).length), handoffs: data.handoffBoards.filter((id) => ids.has(id)).length }
     : data.totals;
   const departments = narrowed ? departmentRows(all) : data.departments;
   const attention = narrowed ? data.attention.filter((a) => ids.has(a.board_id)) : data.attention;
-  // Sections to show: one per workspace (in sidebar order) or one per company goal.
-  const sections: { key: string; name: string; color?: string; projects: CompanyProject[]; detail?: GoalDetail; isGoal?: boolean }[] = groupBy === 'goal'
-    ? [...goals.map((g) => ({ key: g.name, name: g.name, projects: g.projects, detail: g.detail, isGoal: g.name !== NO_GOAL })),
-      // Goals with no projects yet still show, so their owner and measure can be set.
-      ...(narrowed ? [] : goalList.filter((n) => !goals.some((g) => g.name === n)).map((n) => ({ key: n, name: n, projects: [] as CompanyProject[], detail: data.goalDetails?.[n], isGoal: true })))]
+  // Sections to show: one per department (in sidebar order), or one per person with every project they own or have work in.
+  const sections: { key: string; name: string; color?: string; person?: User; projects: CompanyProject[] }[] = groupBy === 'person'
+    ? [...inProjects.filter((u) => person === null || u.id === person).map((u) => ({ key: `p${u.id}`, name: u.name, person: u, projects: all.filter((p) => p.people.includes(u.id)) })),
+      { key: 'nobody', name: 'Nobody yet', projects: all.filter((p) => !inProjects.some((u) => p.people.includes(u.id))) }].filter((s) => s.projects.length)
     : workspaces.map((w) => ({ key: `w${w.id}`, name: w.name, color: w.color, projects: all.filter((p) => p.workspace_id === w.id) }))
       .filter((w) => w.projects.length);
   const keep = (p: CompanyProject) => {
@@ -94,8 +94,9 @@ export function CompanyView() {
     if (filter === 'stuck') return p.health.blocked > 0;
     return p.health.status === filter;
   };
+  const inDepts = new Set(all.filter((p) => p.health.status !== 'done').map((p) => p.workspace_id)).size;
   const stats: { id: Filter; n: number; label: string; hint: string; color?: string }[] = [
-    { id: 'all', n: t.active, label: 'Active projects', hint: `Across ${t.goals} company ${t.goals === 1 ? 'goal' : 'goals'}` },
+    { id: 'all', n: t.active, label: 'Active projects', hint: `In ${inDepts} ${inDepts === 1 ? 'department' : 'departments'}` },
     { id: 'on_track', n: t.on_track, label: 'On track', hint: 'Tasks on plan', color: HEALTH.on_track.color },
     { id: 'at_risk', n: t.at_risk, label: 'At risk', hint: 'Slipping, can still recover', color: HEALTH.at_risk.color },
     { id: 'behind', n: t.behind, label: 'Behind', hint: 'Will miss its date', color: HEALTH.behind.color },
@@ -115,19 +116,18 @@ export function CompanyView() {
               <button className={orgOnly ? 'on' : ''} aria-pressed={orgOnly} onClick={() => setOrgOnly(true)}>My org</button>
             </div>
           )}
-          <select className="co-person" value={person ?? ''} onChange={(e) => setPerson(e.target.value ? Number(e.target.value) : null)} aria-label="Filter by person">
-            <option value="">Anyone</option>
-            {inProjects.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
           <span className="muted small">Group by</span>
           <div className="seg" role="group" aria-label="Group projects by">
             <button className={groupBy === 'workspace' ? 'on' : ''} aria-pressed={groupBy === 'workspace'} onClick={() => pickGroup('workspace')}>Department</button>
-            <button className={groupBy === 'goal' ? 'on' : ''} aria-pressed={groupBy === 'goal'} onClick={() => pickGroup('goal')}>Company goal</button>
+            <button className={groupBy === 'person' ? 'on' : ''} aria-pressed={groupBy === 'person'} onClick={() => pickGroup('person')}>Individual</button>
           </div>
         </div>
       </div>
-      <FilterBar show={['goal', 'department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={clearPlaces}
-        extraGoals={data.goals.map((g) => g.name).filter((g) => g !== NO_GOAL)} extraDepartments={data.departments.map((d) => d.name).filter((d) => d !== 'No department')} />
+      <FilterBar show={['department', 'region', 'location']} filters={places} onChange={setPlaces} onClear={() => { clearPlaces(); setPerson(null); }} active={person !== null}
+        extraDepartments={data.departments.map((d) => d.name).filter((d) => d !== 'No department')}>
+        <FilterPick label="Individual" all="Anyone" value={person === null ? '' : String(person)} onChange={(v) => setPerson(v ? Number(v) : null)}
+          options={inProjects.map((u) => ({ value: String(u.id), label: u.name }))} />
+      </FilterBar>
       <div className="co-stats">
         {stats.map((s) => (
           <button key={s.id} className={`co-stat ${filter === s.id ? 'on' : ''}`} onClick={() => setFilter(filter === s.id && s.id !== 'all' ? 'all' : s.id)} aria-pressed={filter === s.id}>
@@ -150,29 +150,14 @@ export function CompanyView() {
           )}
           {sections.map((g) => {
             const list = g.projects.filter(keep);
-            // A company goal stays on the page when nothing under it is active, so it can still be edited.
-            if (!list.length && !(g.isGoal && filter === 'all' && !narrowed)) return null;
-            const d = g.detail;
-            const owner = d?.owner_id ? userById.get(d.owner_id) : undefined;
-            const canEdit = g.isGoal && (user.role === 'admin' || (!!d?.owner_id && d.owner_id === user.id));
-            const count = (h: string) => g.projects.filter((p) => p.health.status === h).length;
-            const roll = ([['behind', 'behind'], ['at_risk', 'at risk'], ['on_track', 'on track']] as const).map(([h, l]) => [count(h), l, h] as const).filter(([n]) => n);
-            const late = g.projects.reduce((n, p) => n + p.health.overdue, 0);
+            if (!list.length) return null;
             return (
               <section key={g.key} className="co-goal">
                 <header>
                   {g.color && <span className="ws-mark" style={{ background: g.color }}>{g.name[0]?.toUpperCase()}</span>}
+                  {g.person && <Avatar user={g.person} size={24} />}
                   <h2>{g.name}</h2><span className="muted small">{list.length} {list.length === 1 ? 'project' : 'projects'}</span>
-                  {canEdit && <button className="link-btn push" onClick={() => setEditGoal({ name: g.name, detail: d ?? { owner_id: null, measure: '', target: '', current: '', updated_at: null } })}>{d ? 'Edit goal' : 'Set owner and measure'}</button>}
                 </header>
-                {g.isGoal && (d || roll.length > 0) && (
-                  <div className="co-priority" aria-label={`${g.name} summary`}>
-                    {owner && <span className="row gap-s"><Avatar user={owner} size={20} />{owner.name}</span>}
-                    {d?.measure && <span><strong>{d.measure}</strong>{d.target && ` · goal ${d.target}`}{d.current && ` · now ${d.current}`}{d.updated_at && <span className="muted small"> ({relTime(d.updated_at)})</span>}</span>}
-                    <span className="co-roll">{roll.map(([n, l, h]) => <span key={h} style={{ color: HEALTH[h].color }}>{n} {l}</span>)}{late > 0 && <span className="overdue">{late} tasks overdue</span>}</span>
-                  </div>
-                )}
-                {list.length === 0 ? <p className="muted small">{g.projects.length ? 'All its projects are done.' : 'No projects under this goal yet. Pick it as the company goal on a project\'s Overview.'}</p> : (
                 <table className="admin-table co-table">
                   <thead><tr><th>Project and owner</th><th>Status</th><th>Progress</th><th>Success measure</th><th>Next date</th></tr></thead>
                   <tbody>
@@ -180,7 +165,7 @@ export function CompanyView() {
                       <tr key={p.id}>
                         <td>
                           <Link href={`/boards/${p.id}?view=overview`} className="co-name">{p.name}</Link>
-                          <span className="muted small">{[p.owner, p.department, groupBy === 'goal' ? p.workspace : p.goal === NO_GOAL ? '' : p.goal].filter(Boolean).join(' · ')}</span>
+                          <span className="muted small">{[p.owner, p.department, groupBy === 'person' ? p.workspace : ''].filter(Boolean).join(' · ')}</span>
                         </td>
                         <td><HealthPill status={p.health.status} />{p.health.reasons[0] && <span className="muted small co-reason">{p.health.reasons[0]}</span>}</td>
                         <td>
@@ -203,15 +188,10 @@ export function CompanyView() {
                     ))}
                   </tbody>
                 </table>
-                )}
               </section>
             );
           })}
           {!sections.some((g) => g.projects.some(keep)) && <p className="muted">{narrowed ? `No projects match these filters (${narrowed}). Region and clinic look at the locations picked on each project's Rollout tab.` : 'No projects match.'}</p>}
-          {user.role === 'admin' && data.totals.goals === 0 && (
-            <p className="muted small">Tip: add your company goals in <Link href="/admin?tab=lists">Admin → Dropdown lists</Link>, then pick one on each project&apos;s Overview tab.</p>
-          )}
-
           <section className="co-goal">
             <header><h2>By department</h2></header>
             <table className="admin-table">
@@ -234,11 +214,6 @@ export function CompanyView() {
             </table>
           </section>
         </div>
-
-        {editGoal && (
-          <GoalDialog name={editGoal.name} detail={editGoal.detail} admin={user.role === 'admin'} users={users}
-            onClose={() => setEditGoal(null)} onSaved={() => { setEditGoal(null); load(); }} />
-        )}
 
         {drill && (() => {
           const m = METRIC[drill.metric];
@@ -280,35 +255,5 @@ export function CompanyView() {
         </aside>
       </div>
     </div>
-  );
-}
-
-function GoalDialog({ name, detail, admin, users, onClose, onSaved }: {
-  name: string; detail: GoalDetail; admin: boolean; users: { id: number; name: string }[]; onClose: () => void; onSaved: () => void;
-}) {
-  const [f, setF] = useState(detail);
-  const [busy, setBusy] = useState(false);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    const patch = { name, measure: f.measure, target: f.target, current: f.current, ...(admin ? { owner_id: f.owner_id } : {}) };
-    if (await attempt(api(`/company/goals`, 'PATCH', patch))) onSaved(); else setBusy(false);
-  };
-  return (
-    <Modal title={name} onClose={onClose}>
-      <form onSubmit={save}>
-        <fieldset className="idea-form">
-          <label className="span2">Who owns this goal
-            <select value={f.owner_id ?? ''} disabled={!admin} onChange={(e) => setF({ ...f, owner_id: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Not set</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </label>
-          <label className="span2">What it is measured by<input value={f.measure} placeholder="e.g. PEP live in every clinic" onChange={(e) => setF({ ...f, measure: e.target.value })} /></label>
-          <label>Goal<input value={f.target} placeholder="e.g. 33 of 33" onChange={(e) => setF({ ...f, target: e.target.value })} /></label>
-          <label>Where it is now<input value={f.current} placeholder="e.g. 12 of 33" onChange={(e) => setF({ ...f, current: e.target.value })} /></label>
-        </fieldset>
-        <p className="muted small">The projects under this goal roll up here: how many are behind, at risk or on track, worst first.</p>
-        <div className="row gap idea-actions"><span className="grow" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save</button></div>
-      </form>
-    </Modal>
   );
 }

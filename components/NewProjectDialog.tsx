@@ -1,34 +1,29 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from './api';
+import { choiceNamed, departmentChoices, departmentId, EMPTY_LIST } from './departments';
 import { ImportProject } from './ImportProject';
 import { Modal } from './Popover';
+import { useApp } from './Shell';
 import type { Workspace } from '@/lib/types';
 
-/** Names a new project and picks the workspace it belongs to (or starts a new one). */
+/** Names a new project and picks its department from the company's list. */
 export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: {
   workspaces: Workspace[]; defaultWs?: number; onClose: () => void; onCreated: (boardId: number) => void;
 }) {
   const [name, setName] = useState('');
-  const [ws, setWs] = useState(String(defaultWs ?? workspaces[0]?.id ?? 'new'));
-  const [wsName, setWsName] = useState('');
+  const { departments, user } = useApp();
+  const choices = departmentChoices(departments, workspaces, defaultWs);
+  const [ws, setWs] = useState(defaultWs ? String(defaultWs) : choiceNamed(choices, user.department) ?? choices[0]?.value ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'blank' | 'import'>('blank');
-  // A workspace made on an earlier try is reused, so a failed project save never leaves duplicates.
-  const made = useRef<{ name: string; id: number } | null>(null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true); setError('');
     try {
-      let workspaceId = Number(ws);
-      if (ws === 'new') {
-        const wsLabel = wsName.trim() || 'My department';
-        if (made.current?.name !== wsLabel) made.current = { name: wsLabel, id: (await api<{ id: number }>('/workspaces', 'POST', { name: wsLabel })).id };
-        workspaceId = made.current.id;
-      }
-      const board = await api<{ id: number }>('/boards', 'POST', { workspace_id: workspaceId, name: name.trim() });
+      const board = await api<{ id: number }>('/boards', 'POST', { workspace_id: await departmentId(ws), name: name.trim() });
       onCreated(board.id);
     } catch (err) { setError((err as Error).message); setBusy(false); }
   };
@@ -45,18 +40,13 @@ export function NewProjectDialog({ workspaces, defaultWs, onClose, onCreated }: 
         </label>
         <label>Department
           <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Department">
-            {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            <option value="new">+ New department…</option>
+            {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </label>
-        {ws === 'new' && (
-          <label>New department name
-            <input maxLength={80} value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="e.g. Operations" />
-          </label>
-        )}
-        <p className="muted small">A department is a folder for related projects, like Operations or Marketing. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
+        {!choices.length && <p className="small">{EMPTY_LIST}</p>}
+        <p className="muted small">The project is listed under its department in the sidebar. You can fill in the goal, owner and dates on the project&apos;s Overview next.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="btn primary" disabled={busy || !name.trim()}>{busy ? 'Creating…' : 'Create project'}</button>
+        <button className="btn primary" disabled={busy || !name.trim() || !ws}>{busy ? 'Creating…' : 'Create project'}</button>
       </form>
       )}
     </Modal>

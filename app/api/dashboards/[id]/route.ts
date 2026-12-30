@@ -1,3 +1,4 @@
+import { openBoards } from '@/lib/access';
 import { q } from '@/lib/db';
 import { body, id, json, route, text, HttpError, requireFeature } from '@/lib/api';
 import type { Board, Dashboard, Group, Item, Widget } from '@/lib/types';
@@ -8,7 +9,9 @@ export const GET = route(async (_req, user, p) => {
   requireFeature(user, 'dashboards');
   const [dashboard] = await q<Dashboard>('SELECT id, workspace_id, name, board_ids, widgets FROM wm_dashboards WHERE id = $1', [id(p.id)]);
   if (!dashboard) throw new HttpError(404, 'Dashboard not found');
-  const ids = dashboard.board_ids;
+  // A shared dashboard shows each person only the projects they can open.
+  const open = await openBoards(user, dashboard.board_ids);
+  const ids = dashboard.board_ids.filter((b) => !open || open.has(b));
   const [boards, groups, items] = await Promise.all([
     q<Board>('SELECT id, workspace_id, name, description, columns, position FROM wm_boards WHERE id = ANY($1) ORDER BY position', [ids]),
     q<Group>('SELECT id, board_id, title, color, position, owner_id FROM wm_groups WHERE board_id = ANY($1) ORDER BY position', [ids]),

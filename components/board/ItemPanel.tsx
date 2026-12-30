@@ -212,8 +212,11 @@ function HandoffEditor({ b, itemId }: { b: BoardApi; itemId: number }) {
               {!targets.length && <span className="muted small">An admin sets which departments {fromTeam || 'your department'} can hand work to in Admin → Handoffs.</span>}
             </label>
           ) : (
-            <label>Their department<input list="ho-teams" value={edit.to_team} placeholder="e.g. Operations" onChange={(e) => setEdit({ ...edit, to_team: e.target.value })} />
-              <datalist id="ho-teams">{departments.map((d) => <option key={d} value={d} />)}</datalist>
+            <label>Their department
+              <select value={edit.to_team} onChange={(e) => setEdit({ ...edit, to_team: e.target.value })}>
+                <option value="">No department</option>
+                {[...new Set([...departments, edit.to_team].filter(Boolean))].map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
             </label>
           )}
           <div className="row gap"><span className="grow" /><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary">Save</button></div>

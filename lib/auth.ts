@@ -45,6 +45,7 @@ export async function currentUser(): Promise<User | null> {
     `SELECT u.id, u.name, u.email, u.color, u.role, u.department, u.hours_per_week, u.manager_id, u.email_pref,
             u.custom_role_id, r.name AS role_name, CASE WHEN u.role = 'admin' THEN NULL ELSE r.features END AS features,
             (SELECT value FROM wm_settings WHERE key = 'pagesOff') AS off,
+            u.role <> 'admin' AND COALESCE((SELECT value = 'true'::jsonb FROM wm_settings WHERE key = 'limitByDepartment'), FALSE) AS limited,
             (SELECT value FROM wm_settings WHERE key = 'timeZone') AS tz
      FROM wm_sessions s JOIN wm_users u ON u.id = s.user_id LEFT JOIN wm_roles r ON r.id = u.custom_role_id
      WHERE s.id = $1 AND s.expires_at > NOW()`, [id]);

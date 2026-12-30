@@ -15,8 +15,8 @@ export function SendToTeamDialog({ b, itemId, onClose, onSent }: { b: BoardApi; 
   const item = b.data!.items.find((i) => i.id === itemId)!;
   const fromTeam = user.department || b.data!.board.overview?.department || '';
   const routed = handoffTargets(handoffAccess, fromTeam);
-  // Teams on offer: the allowed routes when Admin limits them, otherwise every department and every team people are on.
-  const teams = routed ?? [...new Set([...departments, ...users.map((u) => u.department).filter(Boolean)])].sort();
+  // Teams on offer: the allowed routes when Admin limits them, otherwise every department on the company's list.
+  const teams = routed ?? departments;
   const [f, setF] = useState({ to_team: '', to_user: 0, ask: '', due: inDays(3), note: '' });
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));

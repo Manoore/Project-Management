@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countTasks, endOfWeek, fitsFilter, NO_TASK_FILTER, whenOf, type ListedTask, type TaskFilter } from '../../lib/task-list.ts';
+import { countTasks, endOfWeek, fitsFilter, NO_TASK_FILTER, startOfWeek, weekPlan, whenOf, type ListedTask, type TaskFilter } from '../../lib/task-list.ts';
 
 const today = '2026-12-30'; // a Wednesday
 let next = 1;
@@ -15,6 +15,28 @@ test('weeks end on Sunday', () => {
   assert.equal(endOfWeek(today), '2027-01-03');
   assert.equal(endOfWeek('2027-01-03'), '2027-01-03');
   assert.equal(endOfWeek('2027-01-04'), '2027-01-10');
+});
+
+test('the week calendar', () => {
+  assert.equal(startOfWeek(today), '2026-12-28');
+  assert.equal(startOfWeek('2027-01-03'), '2026-12-28');
+  assert.equal(startOfWeek(today, -1), '2026-12-21');
+  const tasks = [
+    task({ name: 'late', due: '2026-12-22', overdue: true }), task({ name: 'late this week', due: '2026-12-28', overdue: true }),
+    task({ name: 'sunday', due: '2027-01-03' }), task({ name: 'finished', due: '2026-12-22', done: true, done_on: '2026-12-29' }),
+    task({ name: 'finished, no date', done: true, done_on: '2026-12-29' }), task({ name: 'undated' }),
+    task({ name: 'not mine', kind: 'delegated', due: '2026-12-30' }),
+    task({ id: 900, name: 'clinic', kind: 'clinic', due: '2026-12-31', clinics: ['A'] }), task({ id: 900, name: 'clinic', kind: 'clinic', due: '2026-12-31', clinics: ['B'] }),
+  ];
+  const names = (p: ReturnType<typeof weekPlan>) => p.days.map((d) => d.cards.map((c) => c.task.name).join('+'));
+  const now = weekPlan(tasks, '2026-12-28', today);
+  assert.deepEqual(names(now), ['late this week', 'finished, no date', '', 'clinic', '', '', 'sunday']);
+  assert.deepEqual(now.days[3].cards[0].places, ['A', 'B']);
+  assert.deepEqual(now.overdue.map((c) => c.task.name), ['late']);
+  assert.equal(now.undated, 1);
+  const last = weekPlan(tasks, '2026-12-21', today);
+  assert.deepEqual(names(last), ['', 'late+finished', '', '', '', '', '']);
+  assert.equal(last.overdue.length, 0);
 });
 
 test('current, future and past cover every task once', () => {

@@ -5,11 +5,12 @@ import type { ListedTask } from '@/lib/task-list';
 import { api } from './api';
 import { TaskTable, useTaskFilter } from './TaskTable';
 
-/** The switch between the two views of My tasks. */
-export function MyTasksSwitch({ view }: { view: 'week' | 'all' }) {
+/** The switch between the three views of My tasks. */
+export function MyTasksSwitch({ view }: { view: 'week' | 'calendar' | 'all' }) {
   return (
     <div className="seg push" role="group" aria-label="View">
       <Link href="/" className={view === 'week' ? 'on' : ''} aria-current={view === 'week' ? 'page' : undefined}>This week</Link>
+      <Link href="/?view=calendar" className={view === 'calendar' ? 'on' : ''} aria-current={view === 'calendar' ? 'page' : undefined}>Calendar</Link>
       <Link href="/?view=all" className={view === 'all' ? 'on' : ''} aria-current={view === 'all' ? 'page' : undefined}>All my tasks</Link>
     </div>
   );

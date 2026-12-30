@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from './Shell';
 
 /** The company-wide filters. A choice made on one page carries to the next for the rest of the visit. */
@@ -74,11 +74,13 @@ export function FilterPick({ label, all, value, options, onChange }: {
 }
 
 /** A row of dropdowns. `show` picks which filters make sense on the page. */
-export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], extraDepartments = [], extraLocations = [], onlyLocations }: {
+export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], extraDepartments = [], extraLocations = [], onlyLocations, active: more = false, children }: {
   show: FilterKey[]; filters: Filters; onChange: (p: Partial<Filters>) => void; onClear: () => void;
   extraGoals?: string[]; extraDepartments?: string[]; extraLocations?: string[];
   /** Offer only these locations, e.g. the ones a project rolls out to. */
   onlyLocations?: string[];
+  /** The page's own dropdowns, shown first, and whether one of them is picked. */
+  children?: ReactNode; active?: boolean;
 }) {
   const { goals, departments, locations } = useApp();
   const regionOf = new Map(locations.map((l) => [l.name, l.region || 'Other']));
@@ -86,8 +88,9 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
   const regions = [...new Set(allLocs.map((l) => regionOf.get(l) || 'Other'))].sort();
   const clinics = allLocs.filter((l) => !filters.region || (regionOf.get(l) || 'Other') === filters.region).sort();
   const goalList = [...new Set([...goals, ...extraGoals])].filter(Boolean);
-  const deptList = [...new Set([...departments, ...extraDepartments])].filter(Boolean);
-  const active = show.some((k) => filters[k]);
+  // The company's list; what the page holds is only offered while that list is empty.
+  const deptList = [...new Set(departments.length ? departments : extraDepartments)].filter(Boolean);
+  const active = more || show.some((k) => filters[k]);
 
   const pick = (k: FilterKey, label: string, all: string, options: string[]) => (
     <FilterPick label={label} all={all} value={filters[k]} onChange={(v) => onChange({ [k]: v })}
@@ -96,6 +99,7 @@ export function FilterBar({ show, filters, onChange, onClear, extraGoals = [], e
 
   return (
     <div className="filter-bar no-print" role="group" aria-label="Filters">
+      {children}
       {show.includes('goal') && pick('goal', 'Goal', 'All goals', goalList)}
       {show.includes('department') && pick('department', 'Department', 'All departments', deptList)}
       {show.includes('region') && pick('region', 'Region', 'All regions', regions)}

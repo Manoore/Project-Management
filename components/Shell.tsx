@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { EmailPref, HandoffAccess, Label, Location, Notification, User, Workspace } from '@/lib/types';
 import { canOpenHandoffs } from '@/lib/handoff-access';
 import { hasFeature } from '@/lib/features';
+import { askDepartment } from './departments';
 import { api, attempt } from './api';
 import { Icon, Logo } from './Icon';
 import { Popover } from './Popover';
@@ -62,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar() {
-  const { user, users, workspaces, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
+  const { user, users, workspaces, departments, unread, reload, orgName, handoffAccess, adminSetup } = useApp();
   const [dialog, setDialog] = useState<'password' | 'admin' | 'email' | null>(null);
   const path = usePathname();
   const router = useRouter();
@@ -75,12 +76,15 @@ function Sidebar() {
   const [newIn, setNewIn] = useState<number | 'any' | null>(null);
   const currentWs = workspaces.find((w) => w.boards.some((b) => path === `/boards/${b.id}`))?.id;
 
-  const create = async (kind: 'board' | 'dashboard' | 'workspace', ws?: number) => {
-    const label = kind === 'workspace' ? 'Department name' : kind === 'board' ? 'Project name' : 'Dashboard name';
-    const title = kind === 'board' ? 'New project' : kind === 'dashboard' ? 'New dashboard' : 'New department';
+  const addDepartment = async () => {
+    const name = await askDepartment('New department', departments, workspaces.map((w) => w.name));
+    if (name) { await attempt(api('/workspaces', 'POST', { name })); await reload(); }
+  };
+  const create = async (kind: 'board' | 'dashboard', ws?: number) => {
+    const label = kind === 'board' ? 'Project name' : 'Dashboard name';
+    const title = kind === 'board' ? 'New project' : 'New dashboard';
     const name = await askText({ title, label, value: title });
     if (!name) return;
-    if (kind === 'workspace') { await attempt(api('/workspaces', 'POST', { name })); await reload(); return; }
     const r = await attempt(api<{ id: number }>(kind === 'board' ? '/boards' : '/dashboards', 'POST', { workspace_id: ws, name }));
     await reload();
     if (r) router.push(`/${kind}s/${r.id}`);
@@ -118,7 +122,7 @@ function Sidebar() {
       </nav>
       {bellEl && <Popover anchor={bellEl} onClose={() => setBellEl(null)} width={360}><Inbox onDone={() => setBellEl(null)} /></Popover>}
       <div className="side-section">
-        <div className="side-head"><span>Departments</span><button className="icon-btn" title="Add department" onClick={() => create('workspace')}><Icon name="plus" /></button></div>
+        <div className="side-head"><span>Departments</span><button className="icon-btn" title="Add department" onClick={() => addDepartment()}><Icon name="plus" /></button></div>
         <div className="side-search"><Icon name="search" size={14} /><input placeholder="Find a project" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         {workspaces.map((w) => {
           const boards = w.boards.filter((b) => !f || b.name.toLowerCase().includes(f));

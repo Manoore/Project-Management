@@ -40,6 +40,37 @@ export function endOfWeek(day: string) {
   return shift(day, dow === 0 ? 0 : 7 - dow);
 }
 
+/** The Monday that starts the week a day is in, some weeks away: -1 is the week before. */
+export const startOfWeek = (day: string, weeks = 0) => shift(endOfWeek(day), weeks * 7 - 6);
+
+/** One card on the week calendar. A clinic task waiting at several clinics on one day is one card. */
+export interface WeekCard { task: ListedTask; places: string[] }
+export interface WeekPlan { days: { day: string; cards: WeekCard[] }[]; overdue: WeekCard[]; undated: number }
+
+/**
+ * A person's own work laid out on the seven days from `monday`, by due date. Finished work with no due date sits on the day it was finished.
+ * The week that holds today also lists what is overdue from earlier weeks; `undated` counts open work with no due date.
+ */
+export function weekPlan(tasks: ListedTask[], monday: string, today: string): WeekPlan {
+  const own = tasks.filter((t) => t.kind !== 'delegated');
+  const cards = (list: ListedTask[]) => {
+    const out = new Map<string, WeekCard>();
+    for (const t of list) {
+      const key = t.kind === 'clinic' ? `clinic|${t.id}|${t.due}|${t.status}` : t.key;
+      const card = out.get(key) ?? { task: t, places: [] };
+      if (t.kind === 'clinic') card.places.push(...t.clinics);
+      out.set(key, card);
+    }
+    return [...out.values()].sort((a, b) => Number(a.task.done) - Number(b.task.done) || (a.task.due ?? '').localeCompare(b.task.due ?? '') || a.task.name.localeCompare(b.task.name));
+  };
+  const dayOf = (t: ListedTask) => t.due ?? t.done_on;
+  return {
+    days: Array.from({ length: 7 }, (_, i) => shift(monday, i)).map((day) => ({ day, cards: cards(own.filter((t) => dayOf(t) === day)) })),
+    overdue: monday === startOfWeek(today) ? cards(own.filter((t) => t.overdue && t.due! < monday)) : [],
+    undated: own.filter((t) => !t.done && !t.due).length,
+  };
+}
+
 export type DatePick = '' | 'overdue' | 'today' | 'week' | 'next_week' | 'next30' | 'none' | 'done7' | 'done30' | 'between';
 export const DATE_PICKS: { value: DatePick; label: string }[] = [
   { value: 'overdue', label: 'Overdue' }, { value: 'today', label: 'Due today' }, { value: 'week', label: 'Due this week' },

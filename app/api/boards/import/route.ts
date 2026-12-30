@@ -1,5 +1,6 @@
 import { q, tx } from '@/lib/db';
 import { body, json, route, HttpError } from '@/lib/api';
+import { listedDepartment } from '@/lib/board-logic';
 import { getSettings } from '@/lib/auth';
 import { createFromPlan, parseSheet, planImport, type Cell, type Person } from '@/lib/import';
 import { refreshAutoMeasures } from '@/lib/scorecards';
@@ -43,6 +44,11 @@ export const POST = route(async (req, user) => {
     if (p.plan.project.name && names.indexOf(names[i]) !== i) p.plan.warnings.push(`Another tab also creates a project called "${p.plan.project.name}"`);
   });
 
+  if (user.limited) for (const { plan } of plans) {
+    const mine = !!user.department && plan.project.department.trim().toLowerCase() === user.department.trim().toLowerCase();
+    if (!mine && plan.overview.owner_id !== user.id) plan.warnings.push(`This project ${plan.project.department ? `belongs to ${plan.project.department}` : 'has no department'}, so you may not be able to open it once it is imported`);
+  }
+
   if (b.preview === true) {
     return json({
       projects: plans.map(({ sheet, plan }) => ({ sheet: sheet.name, summary: plan.summary, warnings: plan.warnings, errors: plan.errors, workspace_id: plan.workspaceId, department: plan.project.department })),
@@ -60,7 +66,11 @@ export const POST = route(async (req, user) => {
   });
   const ids = await tx(async (c) => {
     const out: number[] = [];
-    for (const t of targets) out.push(await createFromPlan(c, t.plan, t.ws, user, settings));
+    for (const t of targets) {
+      // A sheet with no department takes the one it was put in.
+      if (!t.plan.overview.department) t.plan.overview.department = await listedDepartment(c, t.ws);
+      out.push(await createFromPlan(c, t.plan, t.ws, user, settings));
+    }
     return out;
   });
   for (const id of ids) await refreshAutoMeasures(id);

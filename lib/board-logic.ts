@@ -259,7 +259,15 @@ export async function createBoardShell(c: PoolClient, workspaceId: number, name:
   return b.rows[0].id;
 }
 
-export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false) {
+/** The company's department that a sidebar department stands for, or '' when its name isn't on the list. */
+export async function listedDepartment(c: PoolClient, workspaceId: number): Promise<string> {
+  const r = await c.query<{ name: string }>(`SELECT d.name FROM wm_settings s CROSS JOIN LATERAL jsonb_array_elements_text(s.value) d(name)
+    JOIN wm_workspaces w ON lower(btrim(w.name)) = lower(btrim(d.name)) WHERE s.key = 'departments' AND w.id = $1 LIMIT 1`, [workspaceId]);
+  return r.rows[0]?.name ?? '';
+}
+
+export async function createBoard(c: PoolClient, workspaceId: number, name: string, userId: number, sample = false, department = '') {
+  const dept = (await listedDepartment(c, workspaceId)) || department;
   const status = defaultColumn('status');
   if (!sample) {
     // New boards use the company's own status options from Admin → Lists.
@@ -281,7 +289,7 @@ export async function createBoard(c: PoolClient, workspaceId: number, name: stri
   const b = await c.query<{ id: number }>(
     'INSERT INTO wm_boards (workspace_id, name, columns, position, overview) VALUES ($1, $2, $3, $4, $5) RETURNING id',
     // Whoever creates a project owns it until they hand it on.
-    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p, JSON.stringify({ owner_id: userId })]);
+    [workspaceId, name, JSON.stringify(columns), pos.rows[0].p, JSON.stringify({ owner_id: userId, ...(dept ? { department: dept } : {}) })]);
   const boardId = b.rows[0].id;
   const groupTitles = sample ? ['This sprint', 'Next up', 'Completed'] : ['To do', 'Later'];
   const groups: number[] = [];

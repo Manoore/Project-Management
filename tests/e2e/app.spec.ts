@@ -315,12 +315,12 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.ov-card tr', { hasText: 'Clinics at standard' })).toBeVisible();
 
-  // Company view groups the project under its goal, and its counts filter the list
+  // Company view groups the project under the people on it, and its counts filter the list
   await page.getByRole('link', { name: 'Company view' }).click();
   // By default projects sit under their workspace, like the sidebar
   await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'General' }) }).locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  const goalBox = page.locator('.co-goal', { hasText: 'Patient experience' });
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Individual' }).click();
+  const goalBox = page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Ada Owner' }) });
   await expect(goalBox.locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
   await expect(goalBox).toContainText('Sign-ups in launch month');
   await expect(goalBox).toContainText('+1 more');
@@ -407,6 +407,24 @@ test('project overview, company view and my week', async ({ page }) => {
   await when.getByRole('button', { name: 'All' }).click();
   await filters.getByLabel('Status', { exact: true }).selectOption('Anything stuck');
   await expect(rows.filter({ hasText: 'Plan webinar' })).toHaveCount(1);
+  // Calendar: one week at a time, by arrows or by date, with the week kept when a task is opened
+  await page.getByRole('link', { name: 'Calendar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^This week/ })).toBeVisible();
+  await expect(page.locator('.wk-day.today')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(page.getByRole('heading', { name: /^Next week/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await expect(page.getByRole('heading', { name: /^Last week/ })).toBeVisible();
+  await page.getByRole('button', { name: 'This week', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^This week/ })).toBeVisible();
+  await page.getByLabel('Go to').fill('2031-03-06');
+  await expect(page.getByRole('region', { name: 'Tue Mar 4, 2031' })).toContainText('Book the speakers');
+  await expect(page.locator('.wk-card')).toHaveCount(1);
+  await page.locator('.wk-card').click();
+  await page.waitForURL(/\/boards\//);
+  await page.goBack();
+  await expect(page.locator('.wk-card')).toContainText('Subtask of Plan webinar');
   // The next tests count this project's subtasks
   for (const x of [made, loose]) await page.request.delete(`/api/items/${(await x.json()).id}`);
 });
@@ -418,13 +436,21 @@ test('in-app dialogs, and handoffs between teams', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('/');
 
-  // Naming a new workspace happens in an in-app dialog, not a browser prompt
+  // A new department is picked from the company's list, in an in-app dialog, not typed
+  const listed = (await (await page.request.get('/api/admin')).json()).settings.departments as string[];
+  await page.request.patch('/api/admin/settings', { data: { departments: [...listed, 'Clinics'] } });
+  await page.reload();
   page.on('dialog', () => { throw new Error('Browser dialog should not appear'); });
   await page.getByTitle('Add department').click();
   const dlg = page.getByRole('dialog', { name: 'New department' });
-  await dlg.getByLabel('Department name').fill('Clinics');
+  await expect(dlg.locator('input')).toHaveCount(0);
+  await dlg.getByLabel('Department').selectOption('Clinics');
   await dlg.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('.ws-name', { hasText: 'Clinics' })).toBeVisible();
+  // One that isn't on the list is refused, and picking one twice doesn't make two
+  expect((await page.request.post('/api/workspaces', { data: { name: 'Made up' } })).status()).toBe(400);
+  await page.request.post('/api/workspaces', { data: { name: 'clinics' } });
+  expect((await (await page.request.get('/api/me')).json()).workspaces.filter((w: { name: string }) => w.name === 'Clinics')).toHaveLength(1);
 
   // Break a task into subtasks: each is a full task, shown as an indented row under its parent
   await page.locator('.ws-items a', { hasText: 'Product launch' }).click();
@@ -545,12 +571,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.locator('.admin-card', { hasText: 'Status options for new projects' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast', { hasText: 'Settings saved' })).toBeVisible();
 
-  // Company view groups demo projects by workspace, or by goal
+  // Company view groups demo projects by department, or by person, and has no goals
   await page.getByRole('link', { name: 'Company view' }).click();
   await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Demo company' }) }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
-  await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
+  await expect(page.getByLabel('Goal', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Individual', { exact: true })).toHaveValue('');
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Individual' }).click();
+  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Priya Nair' }) }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Department' }).click();
 
   // Department numbers open the projects behind them, and from there the tasks
   await page.getByRole('button', { name: /^Operations: \d+ overdue$/ }).click();
@@ -1049,27 +1077,19 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   await page.getByLabel('Ada Owner reports to').selectOption({ label: 'Chris Doyle' });
   await expect(page.locator('.toast').last()).toContainText('loop');
 
-  // Company view: goal owner, measure and the roll-up of its projects
+  // Company view narrows to an org or to one person
   await page.goto('/company');
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  const goal = page.getByLabel('Patient experience summary');
-  await expect(goal).toContainText('Maya Torres');
-  await expect(goal).toContainText('Clinics at 90%+ compliance');
-  await page.locator('.co-goal', { hasText: 'Patient experience' }).getByRole('button', { name: 'Edit goal' }).click();
-  const gd = page.getByRole('dialog', { name: 'Patient experience' });
-  await gd.getByLabel('Where it is now').fill('61%');
-  await gd.getByRole('button', { name: 'Save' }).click();
-  await expect(goal).toContainText('now 61%');
   // My org narrows to work owned by Ada or anyone under her
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   // One person: only the projects Priya owns or works on
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'Everyone' }).click();
   const allCount = await page.locator('.co-name').count();
-  await page.getByLabel('Filter by person').selectOption({ label: 'Priya Nair' });
+  await page.getByLabel('Individual', { exact: true }).selectOption({ label: 'Priya Nair' });
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   expect(await page.locator('.co-name').count()).toBeLessThan(allCount);
-  await page.getByLabel('Filter by person').selectOption('');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.co-name')).toHaveCount(allCount);
 
   // A director owns one phase of a project
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();
@@ -1175,6 +1195,89 @@ test('assign many tasks at once, and stuck tasks alert the project owner', async
   expect(own.stuck_told).toBeNull();
 });
 
+test('projects limited by department: every way in is closed, own work stays open', async ({ browser }) => {
+  const owner = await (await browser.newContext()).newPage();
+  const mia = await (await browser.newContext()).newPage();
+  await owner.request.post('/api/auth/signin', { data: { email: `ada-${stamp}@example.com`, password: 'correct-horse-42' } });
+  await signUp(mia, 'Mia Marketing', `mia-${stamp}@example.com`);
+  const get = async (p: Page, u: string) => (await p.request.get(`/api${u}`)).json();
+  const code = async (p: Page, method: 'get' | 'post' | 'patch' | 'delete', u: string, data?: unknown) => (await p.request[method](`/api${u}`, data ? { data } : undefined)).status();
+  const me = await get(owner, '/me');
+  const miaId = (await get(mia, '/me')).user.id as number;
+  const { departments: before, handoffAccess } = (await get(owner, '/admin')).settings as { departments: string[]; handoffAccess: Record<string, unknown> };
+  await owner.request.patch('/api/admin/settings', { data: { departments: [...new Set([...before, 'Marketing', 'Finance'])], handoffAccess: { ...handoffAccess, visibility: 'everyone' } } });
+  const make = async (name: string, department: string) => {
+    const id = (await (await owner.request.post('/api/boards', { data: { workspace_id: me.workspaces[0].id, name } })).json()).id as number;
+    await owner.request.patch(`/api/boards/${id}`, { data: { overview: { department } } });
+    return id;
+  };
+  const brand = await make('Brand refresh', 'Marketing'), audit = await make('Yearly audit', 'Finance');
+  const full = await get(owner, `/boards/${audit}`);
+  const task = full.items[0], person = full.board.columns.find((c: { type: string }) => c.type === 'person').id as string;
+  // While the limit is off, everyone opens everything
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+
+  // An admin sets the department and turns the limit on
+  await owner.goto('/admin');
+  await owner.getByLabel('Department for Mia Marketing').selectOption('Marketing');
+  await expect(owner.getByText('Mia Marketing is now in Marketing')).toBeVisible();
+  await owner.locator('.dept-limit .switch').click();
+  await expect(owner.getByLabel('Limit projects by department')).toBeChecked();
+  // Nobody moves themselves to another department
+  expect(await code(mia, 'patch', `/people/${miaId}`, { department: 'Finance' })).toBe(403);
+
+  // The sidebar, the lists and direct links all leave Finance out
+  await mia.goto('/');
+  await expect(mia.locator('.ws-items a', { hasText: 'Brand refresh' })).toBeVisible();
+  await expect(mia.locator('.ws-items a', { hasText: 'Yearly audit' })).toHaveCount(0);
+  await mia.goto(`/boards/${audit}`);
+  await expect(mia.getByText('This project is limited to its department.')).toBeVisible();
+  for (const u of ['/me', '/company', '/my-projects?scope=org', '/workload', '/assignments', '/scorecards', '/handoffs', '/dashboards', '/notifications']) {
+    const r = await mia.request.get(`/api${u}`);
+    expect(r.status(), u).toBe(200);
+    expect(await r.text(), u).not.toContain('Yearly audit');
+  }
+  expect(await (await mia.request.get('/api/company')).text()).toContain('Brand refresh');
+  expect(await code(mia, 'get', `/boards/${brand}`)).toBe(200);
+  expect(await code(mia, 'get', `/boards/${audit}?part=board`)).toBe(403);
+  expect(await code(mia, 'patch', `/boards/${audit}`, { name: 'Taken' })).toBe(403);
+  expect(await code(mia, 'get', `/items/${task.id}`)).toBe(403);
+  expect(await code(mia, 'patch', `/items/${task.id}`, { values: { [person]: [miaId] } })).toBe(403);
+  expect(await code(mia, 'post', `/items/${task.id}/updates`, { body: 'Hello' })).toBe(403);
+  expect(await code(mia, 'patch', `/groups/${task.group_id}`, { title: 'Taken' })).toBe(403);
+  expect(await code(mia, 'get', `/scorecards/${audit}`)).toBe(403);
+  expect(await code(mia, 'post', '/items', { board_id: audit, group_id: task.group_id, name: 'Sneaky' })).toBe(403);
+  expect(await code(mia, 'post', '/items/bulk', { action: 'delete', ids: [task.id] })).toBe(403);
+
+  // A project she makes starts in her department
+  const own = (await (await mia.request.post('/api/boards', { data: { workspace_id: me.workspaces[0].id, name: 'Mia plan' } })).json()).id;
+  expect((await get(mia, `/boards/${own}`)).board.overview.department).toBe('Marketing');
+
+  // Work in it opens the project; taking the work away closes it
+  await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [person]: [miaId] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  await owner.request.patch(`/api/items/${task.id}`, { data: { values: { [person]: [] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(403);
+  // So does owning a phase
+  await owner.request.patch(`/api/groups/${task.group_id}`, { data: { owner_id: miaId } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  await owner.request.patch(`/api/groups/${task.group_id}`, { data: { owner_id: null } });
+  // And running a clinic whose tasks are tracked there
+  const places = (await get(owner, '/admin')).settings.locations;
+  await owner.request.patch('/api/admin/settings', { data: { locations: [...places, { name: 'Dept test clinic', region: '', lead_id: miaId }] } });
+  await owner.request.patch(`/api/boards/${audit}`, { data: { overview: { scope: 'locations', locations: ['Dept test clinic'] } } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(403);
+  await owner.request.patch(`/api/items/${task.id}`, { data: { per_clinic: true } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+
+  // Admins open everything, and turning the limit off opens it all again
+  expect(await code(owner, 'get', `/boards/${own}`)).toBe(200);
+  await owner.request.patch('/api/admin/settings', { data: { limitByDepartment: false, locations: places, departments: before, handoffAccess } });
+  await owner.request.patch(`/api/items/${task.id}`, { data: { per_clinic: false } });
+  expect(await code(mia, 'get', `/boards/${audit}`)).toBe(200);
+  for (const b of [brand, audit, own]) await owner.request.delete(`/api/boards/${b}`);
+});
+
 test('viewers can look but not change', async ({ page }) => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(`ben-${stamp}@example.com`);
@@ -1227,15 +1330,18 @@ test('viewers can look but not change', async ({ page }) => {
   await page.locator('.modal').getByRole('button', { name: 'Become admin' }).click();
   await expect(page.getByRole('link', { name: 'Admin' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automate/ })).toBeVisible();
-  // New project: name it, start a new workspace for it, and land on its Overview without a Sponsor field
+  // New project: name it, pick a listed department that isn't in the sidebar yet, and land on its Overview without a Sponsor field
+  const lists = (await (await page.request.get('/api/admin')).json()).settings.departments as string[];
+  await page.request.patch('/api/admin/settings', { data: { departments: [...lists, 'New sites'] } });
+  await page.reload();
   await page.getByRole('button', { name: 'New project' }).click();
   await page.getByLabel('Project name').fill('Open Elm Grove clinic');
-  await page.getByLabel('Department', { exact: true }).selectOption('new');
-  await page.getByLabel('New department name').fill('Clinics');
+  await page.getByLabel('Department', { exact: true }).selectOption('New sites');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.locator('.board-title-row h1')).toContainText('Open Elm Grove clinic');
-  await expect(page.locator('.ws', { hasText: 'Clinics' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();
+  await expect(page.locator('.ws', { hasText: 'New sites' }).locator('.ws-items a', { hasText: 'Open Elm Grove clinic' })).toBeVisible();
   await page.getByRole('button', { name: 'Overview' }).or(page.getByRole('tab', { name: 'Overview' })).first().click();
+  await expect(page.locator('.ov-card label', { hasText: 'Department' }).locator('select')).toHaveValue('New sites');
   await expect(page.getByText('Project owner')).toBeVisible();
   await expect(page.getByText('Sponsor', { exact: true })).toHaveCount(0);
 });

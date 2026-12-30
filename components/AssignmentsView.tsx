@@ -16,7 +16,7 @@ const COLS: { id: ColBy; label: string }[] = [{ id: 'status', label: 'Status' },
 
 /** How many tasks each department and person has, split by status or phase. Every number opens its tasks. */
 export function AssignmentsView() {
-  const { userById, statusLabels } = useApp();
+  const { userById, statusLabels, departments } = useApp();
   const [tasks, setTasks] = useState<AssignedTask[] | null>(null);
   const [error, setError] = useState('');
   const [rowBy, setRowBy] = useState<RowBy>('team');
@@ -28,7 +28,7 @@ export function AssignmentsView() {
   useEffect(() => { api<{ tasks: AssignedTask[] }>('/assignments').then((r) => setTasks(r.tasks), (e) => setError(e.message)); }, []);
 
   const projects = useMemo(() => [...new Map((tasks ?? []).map((t) => [t.board_id, t.board_name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [tasks]);
-  const teams = useMemo(() => [...new Set((tasks ?? []).flatMap((t) => t.teams))].sort(), [tasks]);
+  const teams = useMemo(() => (departments.length ? departments : [...new Set((tasks ?? []).flatMap((t) => t.teams))].sort()), [tasks, departments]);
 
   const shown = useMemo(() => (tasks ?? []).filter((t) =>
     (!project || String(t.board_id) === project) && (!team || (team === UNASSIGNED ? !t.teams.length : t.teams.includes(team))) && (!hideDone || !t.done)), [tasks, project, team, hideDone]);

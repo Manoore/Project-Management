@@ -107,7 +107,7 @@ export function TeamsView() {
                   <tr key={p.id}>
                     <td>
                       <span className="row gap"><Avatar user={userById.get(p.id)} size={26} /><strong>{p.name}</strong></span>
-                      {canEdit(p.id) ? (
+                      {user.role === 'admin' ? (
                         <select className="team-pick" aria-label={`Department for ${p.name}`} value={p.department} onChange={(e) => savePerson(p, { department: e.target.value })}>
                           <option value="">No department</option>{[...new Set([...departments, p.department].filter(Boolean))].map((d) => <option key={d} value={d}>{d}</option>)}
                         </select>
@@ -163,9 +163,9 @@ export function TeamsView() {
         <Modal title={drill.title} onClose={() => setDrill(null)}>
           {drill.tasks.length === 0 ? <p className="muted">No tasks here.</p> : (
             <ul className="drill-list">
-              {drill.tasks.map((t) => (
-                <li key={`${t.id}`}>
-                  <Link href={`/boards/${t.board_id}?item=${t.id}`} onClick={() => setDrill(null)}>{t.name}</Link>
+              {drill.tasks.map((t, i) => (
+                <li key={t.id || `hidden-${i}`}>
+                  {t.id ? <Link href={`/boards/${t.board_id}?item=${t.id}`} onClick={() => setDrill(null)}>{t.name}</Link> : <span className="muted">{t.name}</span>}
                   <span className="muted small">{t.board_name}</span>
                   <span className={`small ${t.overdue ? 'overdue' : ''}`}>{t.due ? shortDate(t.due) : ''}</span>
                   <strong className="small">{fmt(t.hours)} hr</strong>

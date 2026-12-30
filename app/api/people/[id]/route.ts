@@ -1,13 +1,22 @@
-import { q } from '@/lib/db';
+import { one, q } from '@/lib/db';
+import { audit } from '@/lib/trash';
 import { reportsUnder } from '@/lib/org';
 import { body, id, json, route, HttpError } from '@/lib/api';
 
-/** A person's team and the hours a week they can give to projects. Admins can set anyone's; others only their own. */
+/** A person's department, reporting line and weekly hours for projects. Admins set all three; others only their own hours. */
 export const PATCH = route(async (req, user, p) => {
   const uid = id(p.id);
   if (uid !== user.id && user.role !== 'admin') throw new HttpError(403, 'Only admins can change other people');
   const b = await body(req);
-  if (b.department !== undefined) await q('UPDATE wm_users SET department = $1 WHERE id = $2', [String(b.department).trim().slice(0, 60), uid]);
+  if (b.department !== undefined) {
+    // It decides which projects someone can open, so nobody moves themselves.
+    if (user.role !== 'admin') throw new HttpError(403, 'Only admins set someone\'s department');
+    const target = await one<{ name: string; department: string }>('SELECT name, department FROM wm_users WHERE id = $1', [uid]);
+    if (!target) throw new HttpError(404, 'Person not found');
+    const next = String(b.department).trim().slice(0, 80);
+    if (next !== target.department) await audit(null, user, 'changed department', `${target.name} from ${target.department || 'none'} to ${next || 'none'}`);
+    await q('UPDATE wm_users SET department = $1 WHERE id = $2', [next, uid]);
+  }
   if (b.hours_per_week !== undefined) {
     const n = Number(b.hours_per_week);
     if (!Number.isFinite(n) || n < 0 || n > 80) throw new HttpError(400, 'Hours must be between 0 and 80');
