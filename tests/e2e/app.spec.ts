@@ -315,12 +315,12 @@ test('project overview, company view and my week', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.ov-card tr', { hasText: 'Clinics at standard' })).toBeVisible();
 
-  // Company view groups the project under its goal, and its counts filter the list
+  // Company view groups the project under the people on it, and its counts filter the list
   await page.getByRole('link', { name: 'Company view' }).click();
   // By default projects sit under their workspace, like the sidebar
   await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'General' }) }).locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  const goalBox = page.locator('.co-goal', { hasText: 'Patient experience' });
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Individual' }).click();
+  const goalBox = page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Ada Owner' }) });
   await expect(goalBox.locator('.co-name', { hasText: 'Product launch' })).toBeVisible();
   await expect(goalBox).toContainText('Sign-ups in launch month');
   await expect(goalBox).toContainText('+1 more');
@@ -545,12 +545,14 @@ test('demo company, dropdown lists, teams, rollout, scorecards and report', asyn
   await page.locator('.admin-card', { hasText: 'Status options for new projects' }).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast', { hasText: 'Settings saved' })).toBeVisible();
 
-  // Company view groups demo projects by workspace, or by goal
+  // Company view groups demo projects by department, or by person, and has no goals
   await page.getByRole('link', { name: 'Company view' }).click();
   await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Demo company' }) }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  await expect(page.locator('.co-goal', { hasText: 'Patient experience' }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
-  await expect(page.locator('.co-goal', { hasText: 'Awareness of services' }).locator('.co-name', { hasText: 'Standardize clinic signage' })).toBeVisible();
+  await expect(page.getByLabel('Goal', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Individual', { exact: true })).toHaveValue('');
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Individual' }).click();
+  await expect(page.locator('.co-goal', { has: page.locator('h2', { hasText: 'Priya Nair' }) }).locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
+  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Department' }).click();
 
   // Department numbers open the projects behind them, and from there the tasks
   await page.getByRole('button', { name: /^Operations: \d+ overdue$/ }).click();
@@ -1049,27 +1051,19 @@ test('reporting line, company goal owners, phase owners and My org', async ({ pa
   await page.getByLabel('Ada Owner reports to').selectOption({ label: 'Chris Doyle' });
   await expect(page.locator('.toast').last()).toContainText('loop');
 
-  // Company view: goal owner, measure and the roll-up of its projects
+  // Company view narrows to an org or to one person
   await page.goto('/company');
-  await page.getByRole('group', { name: 'Group projects by' }).getByRole('button', { name: 'Company goal' }).click();
-  const goal = page.getByLabel('Patient experience summary');
-  await expect(goal).toContainText('Maya Torres');
-  await expect(goal).toContainText('Clinics at 90%+ compliance');
-  await page.locator('.co-goal', { hasText: 'Patient experience' }).getByRole('button', { name: 'Edit goal' }).click();
-  const gd = page.getByRole('dialog', { name: 'Patient experience' });
-  await gd.getByLabel('Where it is now').fill('61%');
-  await gd.getByRole('button', { name: 'Save' }).click();
-  await expect(goal).toContainText('now 61%');
   // My org narrows to work owned by Ada or anyone under her
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'My org' }).click();
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   // One person: only the projects Priya owns or works on
   await page.getByRole('group', { name: 'Whose projects' }).getByRole('button', { name: 'Everyone' }).click();
   const allCount = await page.locator('.co-name').count();
-  await page.getByLabel('Filter by person').selectOption({ label: 'Priya Nair' });
+  await page.getByLabel('Individual', { exact: true }).selectOption({ label: 'Priya Nair' });
   await expect(page.locator('.co-name', { hasText: 'Hospitality standard' })).toBeVisible();
   expect(await page.locator('.co-name').count()).toBeLessThan(allCount);
-  await page.getByLabel('Filter by person').selectOption('');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.co-name')).toHaveCount(allCount);
 
   // A director owns one phase of a project
   await page.locator('.ws-items a', { hasText: 'Hospitality standard' }).click();

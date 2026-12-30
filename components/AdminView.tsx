@@ -585,7 +585,7 @@ function Lists({ data, save, rename }: { data: Data; save: (p: Partial<Settings>
   return (
     <section className="admin-cards">
       <p className="muted small">Every choice list people pick from across PlanAscend. Changes apply right away.</p>
-      <ListCard title="Company goals" hint="Every project names the goal it serves. The Company view groups projects by these goals."
+      <ListCard title="Company goals" hint="Every project names the goal it serves. The CEO / COO report groups projects by these goals."
         items={data.settings.goals} placeholder="e.g. Patient experience" onSave={(goals) => save({ goals })} />
       <ListCard title="Departments" hint="The departments that run projects and take handoffs."
         items={data.settings.departments} placeholder="e.g. Operations" onSave={(departments) => save({ departments })} />
